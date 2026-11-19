@@ -1,0 +1,22 @@
+{
+ "schema": "groundtruth.basemap/1",
+ "mission_id": "vr_petrel_kauai_waimea",
+ "source": "Sentinel-2 via Cesium ion asset 3954 (baked once, offline)",
+ "frame_origin": {
+  "lat": 22.047956,
+  "lon": -159.699905,
+  "height_m": 624.13
+ },
+ "min_e": -1000.0,
+ "max_e": 1000.0,
+ "min_n": -1000.0,
+ "max_n": 1000.0,
+ "px": 1024,
+ "tile_level": 13,
+ "profile": "geodetic",
+ "attribution": "Imagery: Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2021). Via Cesium ion.",
+ "ion_attributions": [
+  "Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2021)."
+ ],
+ "map_credit": "Sentinel-2 cloudless by EOX \u00b7 Copernicus data 2021 \u00b7 Cesium ion"
+}

@@ -1,0 +1,25 @@
+# Ground Truth scripted gamepad pilot: a banked turn, then a dive into the terrain (gt-flight3, 2026-11-10; format Flow/GTInputScript.h).
+# Run:  PLAY_INPUT_SCRIPT=Scripts/input_crash_check.txt Scripts/play_petrel.sh          (assist defaults to Off; crashes are on)
+# What it checks: the banked aircraft and camera in the Fly view; the terrain-proximity warning in the last second before the impact; the CRASHED
+# Fly beat; the Debrief with CRASHED, the track and the impact cross; then A = "Fly again" (back to the Brief, no Wall, no Choose, no Drop).
+
+Wall 2.5 PadA
+Brief 2.0 PadA
+
+# A full right turn (the wall assist keeps it in the canyon), a picture mid-turn, then level.
+Fly 1.0 LeftX 1.0 2.5
+Fly 2.6 shot fly_banked_right
+Fly 4.0 LeftX -1.0 2.0
+Fly 5.6 shot fly_banked_left
+
+# Then full stick down (a dive into the canyon floor; the guard is off). The warning shows for about the last second and a half.
+Fly 7.0 LeftY -1.0 20.0
+Fly 11.5 shot fly_dive_warning
+Fly 12.2 shot fly_dive_late
+
+# After the crash beat the Debrief shows CRASHED, the track and the impact; A flies again.
+Debrief 3.0 shot debrief_crashed
+Debrief 4.0 PadA
+
+# A safety net: quit if anything went differently (the second flight starts again after the Brief's own timer).
+Any 100 quit

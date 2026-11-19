@@ -1,0 +1,366 @@
+[
+  {
+    "event": "ui_move",
+    "source_mp3": "elevenlabs_raw/ui_move/sfx_Singl_20261109_190310.mp3",
+    "wav": "elevenlabs_wav/ui_move.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Single soft UI cursor tick, very short clean digital click with a tiny pitched blip, futuristic cockpit interface, subtle, dry, no reverb, no music",
+    "requested_seconds": 0.5,
+    "raw_seconds": 0.48,
+    "kept_from_to_seconds": [
+      0.0,
+      0.09
+    ],
+    "trimmed_seconds": 0.09,
+    "peak_db_raw": -6.7,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "ui_confirm",
+    "source_mp3": "elevenlabs_raw/ui_confirm/sfx_UI_co_20261109_190311.mp3",
+    "wav": "elevenlabs_wav/ui_confirm.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "UI confirm sound, warm two-note rising chime, clean glassy synth, satisfying and positive, short, cockpit interface selection, dry, no music",
+    "requested_seconds": 0.8,
+    "raw_seconds": 0.8,
+    "kept_from_to_seconds": [
+      0.0,
+      0.6
+    ],
+    "trimmed_seconds": 0.6,
+    "peak_db_raw": -8.5,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "ui_back",
+    "source_mp3": "elevenlabs_raw/ui_back/sfx_UI_ba_20261109_190313.mp3",
+    "wav": "elevenlabs_wav/ui_back.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "UI back button sound, single short falling tick, soft descending blip, clean digital interface, dry, no music",
+    "requested_seconds": 0.5,
+    "raw_seconds": 0.48,
+    "kept_from_to_seconds": [
+      0.0,
+      0.12
+    ],
+    "trimmed_seconds": 0.12,
+    "peak_db_raw": -27.1,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "ui_error",
+    "source_mp3": "elevenlabs_raw/ui_error/sfx_UI_no_20261109_190315.mp3",
+    "wav": "elevenlabs_wav/ui_error.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "UI not allowed sound, dull low short tick, muted soft thud with a slight downward blip, interface error, understated, dry, no music",
+    "requested_seconds": 0.5,
+    "raw_seconds": 0.48,
+    "kept_from_to_seconds": [
+      0.0,
+      0.16
+    ],
+    "trimmed_seconds": 0.16,
+    "peak_db_raw": -28.4,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "gate_pass",
+    "source_mp3": "elevenlabs_raw/gate_pass/sfx_Game__20261109_190318.mp3",
+    "wav": "elevenlabs_wav/gate_pass.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Game checkpoint gate passed, bright rewarding chime, clean glassy bell with a quick sparkle tail, satisfying and energetic, single hit, no music",
+    "requested_seconds": 1.0,
+    "raw_seconds": 1.0,
+    "kept_from_to_seconds": [
+      0.0,
+      1.0
+    ],
+    "trimmed_seconds": 1.0,
+    "peak_db_raw": -7.8,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "gate_bullseye",
+    "source_mp3": "elevenlabs_raw/gate_bullseye/sfx_Perfe_20261109_190320.mp3",
+    "wav": "elevenlabs_wav/gate_bullseye.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Perfect bullseye bonus layer, shimmering rising sparkle, magical glassy shimmer sweep upward, short, to be layered over a chime, no music",
+    "requested_seconds": 1.0,
+    "raw_seconds": 1.0,
+    "kept_from_to_seconds": [
+      0.0,
+      1.0
+    ],
+    "trimmed_seconds": 1.0,
+    "peak_db_raw": -10.2,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "radar_beep",
+    "source_mp3": "elevenlabs_raw/radar_beep/sfx_Radar_20261109_190321.mp3",
+    "wav": "elevenlabs_wav/radar_beep.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Radar warning beep, soft two-tone electronic beep, short, clear but not harsh, cockpit threat alert, dry, no music",
+    "requested_seconds": 0.5,
+    "raw_seconds": 0.48,
+    "kept_from_to_seconds": [
+      0.0,
+      0.18
+    ],
+    "trimmed_seconds": 0.18,
+    "peak_db_raw": -20.4,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "lock_acquired",
+    "source_mp3": "elevenlabs_raw/lock_acquired/sfx_Missi_20261109_190323.mp3",
+    "wav": "elevenlabs_wav/lock_acquired.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Missile lock style alarm, sustained low ominous warning tone, steady pulsing, clearly bad, cockpit warning, no music",
+    "requested_seconds": 1.0,
+    "raw_seconds": 1.0,
+    "kept_from_to_seconds": [
+      0.0,
+      0.88
+    ],
+    "trimmed_seconds": 0.88,
+    "peak_db_raw": -0.3,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "break_lock",
+    "source_mp3": "elevenlabs_raw/break_lock/sfx_Relie_20261109_190325.mp3",
+    "wav": "elevenlabs_wav/break_lock.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Relief sound, falling release sweep, soft descending whoosh with a gentle tone settling, danger over, short, no music",
+    "requested_seconds": 0.8,
+    "raw_seconds": 0.8,
+    "kept_from_to_seconds": [
+      0.0,
+      0.672
+    ],
+    "trimmed_seconds": 0.672,
+    "peak_db_raw": -0.0,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "relay_reached",
+    "source_mp3": "elevenlabs_raw/relay_reached/sfx_Missi_20261109_190327.mp3",
+    "wav": "elevenlabs_wav/relay_reached.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Mission complete motif, rising three-note synth chime, triumphant but clean, short, game objective reached, no drums, no voices",
+    "requested_seconds": 1.5,
+    "raw_seconds": 1.48,
+    "kept_from_to_seconds": [
+      0.0,
+      1.004
+    ],
+    "trimmed_seconds": 1.004,
+    "peak_db_raw": -1.2,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "boost_cue",
+    "source_mp3": "elevenlabs_raw/boost_cue/sfx_Speed_20261109_190330.mp3",
+    "wav": "elevenlabs_wav/boost_cue.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Speed boost whoosh, quick rising pitch sweep of rushing air with a light turbine surge, short, no music",
+    "requested_seconds": 1.0,
+    "raw_seconds": 1.0,
+    "kept_from_to_seconds": [
+      0.0,
+      0.664
+    ],
+    "trimmed_seconds": 0.664,
+    "peak_db_raw": 0.0,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "slow_cue",
+    "source_mp3": "elevenlabs_raw/slow_cue/sfx_Slowi_20261109_190331.mp3",
+    "wav": "elevenlabs_wav/slow_cue.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Slowing down cue, quick falling pitch sweep of air easing off with a light turbine spool-down, short, no music",
+    "requested_seconds": 1.0,
+    "raw_seconds": 1.0,
+    "kept_from_to_seconds": [
+      0.0,
+      0.9
+    ],
+    "trimmed_seconds": 0.9,
+    "peak_db_raw": -0.4,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "acquire_start",
+    "source_mp3": "elevenlabs_raw/acquire_start/sfx_Tacti_20261109_191522.mp3",
+    "wav": "elevenlabs_wav/acquire_start.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Tactical target acquisition warning, rising electronic swell with a sharp pulsing alert tone at the end, high-tech cockpit, tense and urgent but not harsh, no voice, no music",
+    "requested_seconds": 1.5,
+    "raw_seconds": 1.48,
+    "kept_from_to_seconds": [
+      0.0,
+      1.412
+    ],
+    "trimmed_seconds": 1.412,
+    "peak_db_raw": 0.0,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "acquire_input_ok",
+    "source_mp3": "elevenlabs_raw/acquire_input_ok/sfx_Targe_20261109_191523.mp3",
+    "wav": "elevenlabs_wav/acquire_input_ok.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Target lock confirmation ping, single clean bright electronic ping with a short laser zap tail, satisfying, high-tech, dry, no music",
+    "requested_seconds": 1.0,
+    "raw_seconds": 1.0,
+    "kept_from_to_seconds": [
+      0.0,
+      1.0
+    ],
+    "trimmed_seconds": 1.0,
+    "peak_db_raw": -8.5,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "acquire_fail",
+    "source_mp3": "elevenlabs_raw/acquire_fail/sfx_Signa_20261109_191525.mp3",
+    "wav": "elevenlabs_wav/acquire_fail.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Signal glitch failure, digital static burst with a descending power-down sweep, corrupted data feel, short, no voice, no music",
+    "requested_seconds": 1.0,
+    "raw_seconds": 1.0,
+    "kept_from_to_seconds": [
+      0.0,
+      0.836
+    ],
+    "trimmed_seconds": 0.836,
+    "peak_db_raw": 0.0,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "acquire_success",
+    "source_mp3": "elevenlabs_raw/acquire_success/sfx_Targe_20261109_191526.mp3",
+    "wav": "elevenlabs_wav/acquire_success.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Target data acquired success hit, powerful cinematic impact with a bright rising shimmer and a short whoosh of release, triumphant, high-tech, no voice, no music",
+    "requested_seconds": 2.0,
+    "raw_seconds": 2.0,
+    "kept_from_to_seconds": [
+      0.0,
+      2.0
+    ],
+    "trimmed_seconds": 2.0,
+    "peak_db_raw": -2.4,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "scan_wave",
+    "source_mp3": "elevenlabs_raw/scan_wave/sfx_Sonar_20261109_191528.mp3",
+    "wav": "elevenlabs_wav/scan_wave.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Sonar scan wave sweeping outward, expanding electronic ripple with a low sub sweep and a high shimmering trail, futuristic radar scan, no voice, no music",
+    "requested_seconds": 3.0,
+    "raw_seconds": 3.0,
+    "kept_from_to_seconds": [
+      0.0,
+      2.688
+    ],
+    "trimmed_seconds": 2.688,
+    "peak_db_raw": -5.3,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "data_tag_pop",
+    "source_mp3": "elevenlabs_raw/data_tag_pop/sfx_Small_20261109_191530.mp3",
+    "wav": "elevenlabs_wav/data_tag_pop.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Small holographic data tag popping up, quick soft blip with a tiny rising chirp, clean futuristic interface, dry, no music",
+    "requested_seconds": 0.5,
+    "raw_seconds": 0.48,
+    "kept_from_to_seconds": [
+      0.0,
+      0.25
+    ],
+    "trimmed_seconds": 0.25,
+    "peak_db_raw": -0.4,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false
+  },
+  {
+    "event": "autolaunch_tick",
+    "source_mp3": "elevenlabs_raw/ui_move/sfx_Singl_20261109_190310.mp3",
+    "wav": "elevenlabs_wav/autolaunch_tick.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Single soft UI cursor tick, very short clean digital click with a tiny pitched blip, futuristic cockpit interface, subtle, dry, no reverb, no music",
+    "requested_seconds": 0.5,
+    "raw_seconds": 0.48,
+    "kept_from_to_seconds": [
+      0.0,
+      0.09
+    ],
+    "trimmed_seconds": 0.09,
+    "peak_db_raw": -6.7,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false,
+    "alias_of": "ui_move",
+    "note": "generated ticks for this event came back near-silent; reuses the click of ui_move"
+  },
+  {
+    "event": "debrief_tick",
+    "source_mp3": "elevenlabs_raw/ui_move/sfx_Singl_20261109_190310.mp3",
+    "wav": "elevenlabs_wav/debrief_tick.wav",
+    "provider": "ElevenLabs text-to-sound-effects",
+    "generated": "2026-11-09",
+    "prompt": "Single soft UI cursor tick, very short clean digital click with a tiny pitched blip, futuristic cockpit interface, subtle, dry, no reverb, no music",
+    "requested_seconds": 0.5,
+    "raw_seconds": 0.48,
+    "kept_from_to_seconds": [
+      0.0,
+      0.09
+    ],
+    "trimmed_seconds": 0.09,
+    "peak_db_raw": -6.7,
+    "peak_db_after_normalise": -3.0,
+    "audited_by_ear": false,
+    "alias_of": "ui_move",
+    "note": "generated ticks for this event came back near-silent; reuses the click of ui_move"
+  }
+]

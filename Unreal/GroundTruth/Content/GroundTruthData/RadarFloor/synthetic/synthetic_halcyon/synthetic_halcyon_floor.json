@@ -1,0 +1,140 @@
+{
+ "aircraft_id": "HALCYON",
+ "content_hash": "790f3c943fb48991745d15fd2599a8c7a6c3e8311888b2cfa241023eb6564102",
+ "curvature": {
+  "applied": true,
+  "convention": "Tangent frame at the antenna. Terrain at horizontal distance d is lowered by d^2/(2 R_eff) before the line-of-sight test; the floor is raised by the same amount on the way back to elevation above the ellipsoid. Meshes are the true 3-D points in the mesh-origin ENU frame.",
+  "drop_m_at_500_1500_6000_10000_m": [
+   0.02,
+   0.177,
+   2.825,
+   7.848
+  ],
+  "earth_radius_m": 6371000,
+  "effective_radius_m": 6371000.0,
+  "refraction_k": 0.0
+ },
+ "datum": {
+  "horizontal": "WGS84 longitude/latitude, degrees",
+  "vertical": "same as the input terrain; for FOBHGT1 / Cesium World Terrain this is WGS84 ELLIPSOIDAL metres, not orthometric (sea-level) height"
+ },
+ "files": {
+  "floor": "synthetic_halcyon_floor.fobhgt",
+  "ground": "synthetic_halcyon_ground.fobhgt",
+  "mesh_lod0": "synthetic_halcyon_floor_lod0.glb",
+  "mesh_lod1": "synthetic_halcyon_floor_lod1.glb"
+ },
+ "files_sha256": {
+  "floor": "bd4e222f38bd871905c86669076873d32f64c9afedc3a5779488ef11b18d8d6d",
+  "ground": "827f68a8bca9cd8b97c72073bca328503a0a8e32eda6e4cc1c4a2b70f3cfdd9c",
+  "mesh_lod0": "6e182322961c960ae8c2daa965130eaaf05c30dac859b3b1892691c54f9f40b0",
+  "mesh_lod1": "a894a7f439afd95958b8a842435b172fa7aab100751e26feb9facf39112b1b01"
+ },
+ "generator": {
+  "name": "groundtruth radar_floor",
+  "version": "1.0.0"
+ },
+ "grid": {
+  "cell_m_east": 24.9805,
+  "cell_m_north": 25.0,
+  "columns": 401,
+  "east": 7.063364515892536,
+  "format": "FOBHGT1",
+  "north": 45.04499163170374,
+  "registration": "node (samples sit at the grid nodes; row 0 = north, column 0 = west)",
+  "requested_box_m": 10000.0,
+  "requested_cell_m": 25.0,
+  "rows": 401,
+  "south": 44.95500836829626,
+  "west": 6.936635484107464
+ },
+ "illustrative": true,
+ "label": "ILLUSTRATIVE. Synthetic radar floor over SYNTHETIC fictional terrain; not a real place, not a real radar, not validated sensor coverage.",
+ "mesh_attributes": {
+  "COLOR_0.G": "1 where floor AGL <= 0.5 m (contact with ground)",
+  "COLOR_0.R": "floor AGL / agl_ref_m, clamped 0..1",
+  "agl_ref_m": 200.0,
+  "axis_mapping": "glTF (x, y, z) = (east, up, -north), metres, origin = mesh_origin"
+ },
+ "mesh_origin": {
+  "height_m": 1300.62,
+  "lat": 45.0,
+  "lon": 7.0,
+  "note": "ENU tangent frame of the GLB meshes; place the mesh with a globe anchor at this point"
+ },
+ "meshes": {
+  "lod0": {
+   "file": "synthetic_halcyon_floor_lod0.glb",
+   "stride": 1,
+   "triangles": 320000,
+   "vertex_cols": 401,
+   "vertex_rows": 401,
+   "vertices": 160801
+  },
+  "lod1": {
+   "file": "synthetic_halcyon_floor_lod1.glb",
+   "stride": 4,
+   "triangles": 20000,
+   "vertex_cols": 101,
+   "vertex_rows": 101,
+   "vertices": 10201
+  }
+ },
+ "method": {
+  "algorithm": "per-cell line-of-sight march (horizon sweep) over a rectilinear ENU raster; one ray per target node, no azimuth gaps",
+  "floor_clamped_to_ground": true,
+  "ray_step_m": 12.5,
+  "work_cell_m": 25.0
+ },
+ "mission_id": "synthetic_halcyon",
+ "radar": {
+  "antenna_absolute_m": 2364.511,
+  "antenna_height_m": 18.0,
+  "enu_from_mesh_origin_m": [
+   -1500.25,
+   500.084
+  ],
+  "ground_elevation_m": 2346.511,
+  "lat": 45.00449665845654,
+  "lon": 6.9809781585586625,
+  "max_range_m": 7000,
+  "note": "generic fictional radar; max_range_m is metadata for gameplay and is not applied to the floor"
+ },
+ "rasters": {
+  "floor": {
+   "file": "synthetic_halcyon_floor.fobhgt",
+   "meaning": "absolute elevation (m) of the radar shadow boundary, clamped to the ground (floor >= ground). margin = aircraft absolute altitude - floor; margin < 0 means hidden from the radar. Range is NOT applied: the floor is pure terrain masking."
+  },
+  "ground": {
+   "file": "synthetic_halcyon_ground.fobhgt",
+   "meaning": "terrain elevation (m) sampled from the same source at the same nodes; floor AGL = floor - ground"
+  }
+ },
+ "schema": "groundtruth.radar_floor/1",
+ "stats": {
+  "cells_counted": 155005,
+  "exposed_at_ground_fraction": 0.2831,
+  "floor_abs_m": {
+   "max": 4523.894,
+   "min": 1252.937
+  },
+  "floor_agl_m": {
+   "max": 1846.415,
+   "mean": 414.461,
+   "p95": 1374.081
+  },
+  "ground_abs_m": {
+   "max": 2915.663,
+   "min": 1235.725
+  }
+ },
+ "terrain_source": {
+  "dem_cell_m": 25.0,
+  "extent_m": 12500.0,
+  "kind": "synthetic",
+  "label": "SYNTHETIC ILLUSTRATIVE TERRAIN: analytic fictional surface, not a real place, not measured data, not a real radar or mission.",
+  "seed": 37,
+  "sha256_float32": "8e88f3f5836fc0524f62a784939efb3e63823fb890c7a5642ed93d156d1ff0d5",
+  "type": "valley"
+ }
+}

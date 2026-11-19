@@ -1,0 +1,68 @@
+#pragma once
+
+// Ground Truth UI (WS6, gt-ui): the small amount of state that makes the screens animate. Plain C++ and header-only, so it is tested
+// without the editor. The screens read it; the host updates it once per frame with the flow snapshot and the frame time.
+//
+//  - EnterSeconds: time since the flow state last changed (StateSerial, or the state itself). Entrances are eased from it.
+//  - Margin: the radar margin the gauge shows, followed at a short half life so the needle glides instead of jumping. Hidden
+//    stays positive: smoothing never changes the sign convention, and the number text always uses the real value.
+//  - SeenBlend: 0 hidden .. 1 seen, eased, drives the red screen edge.
+//  - SelectPos: the (fractional) index of the highlighted aircraft card, eased.
+
+#include <cstdint>
+
+#include "Flow/GTFlowSnapshot.h"
+#include "UI/GTUILogic.h"
+
+struct FGTUIAnimState
+{
+	bool bInit = false;
+	uint32_t Serial = 0;
+	EGTFlowState State = EGTFlowState::Wall;
+	float EnterSeconds = 0.0f;
+	float TimeSeconds = 0.0f;
+	float Margin = 0.0f;
+	float SeenBlend = 0.0f;
+	float SelectPos = 0.0f;
+
+	/** Jump to the values the snapshot implies: no easing from the previous frame (gallery frames, a new session). */
+	void Snap(const FGTFlowSnapshot& S)
+	{
+		bInit = true;
+		Serial = S.StateSerial;
+		State = S.State;
+		EnterSeconds = 0.0f;
+		Margin = static_cast<float>(S.Live.HiddenMarginM);
+		SeenBlend = (S.State == EGTFlowState::Fly && S.Live.bFloorKnown && S.Live.bSeen) ? 1.0f : 0.0f;
+		SelectPos = static_cast<float>(S.SelectedIndex);
+	}
+
+	void Update(const FGTFlowSnapshot& S, float DeltaSeconds)
+	{
+		if (!bInit) { Snap(S); }
+		const float Dt = DeltaSeconds > 0.0f ? (DeltaSeconds < 0.25f ? DeltaSeconds : 0.25f) : 0.0f;   // a hitch must not skip an entrance
+		if (S.StateSerial != Serial || S.State != State)
+		{
+			Serial = S.StateSerial;
+			State = S.State;
+			EnterSeconds = 0.0f;
+			Margin = static_cast<float>(S.Live.HiddenMarginM);
+			SeenBlend = 0.0f;
+		}
+		EnterSeconds += Dt;
+		TimeSeconds += Dt;
+		if (S.Live.bFloorKnown)
+		{
+			Margin = GTUI::Approach(Margin, static_cast<float>(S.Live.HiddenMarginM), GTUI::kGaugeHalfLifeSeconds, Dt);
+		}
+		const float SeenTarget = (S.State == EGTFlowState::Fly && S.Live.bFloorKnown && S.Live.bSeen) ? 1.0f : 0.0f;
+		SeenBlend = GTUI::Approach(SeenBlend, SeenTarget, GTUI::kSeenBlendHalfLifeSeconds, Dt);
+		SelectPos = GTUI::Approach(SelectPos, static_cast<float>(S.SelectedIndex), 0.07f, Dt);
+	}
+
+	/** Run Seconds of animation in 60 Hz steps (gallery frames settle without waiting). */
+	void Advance(const FGTFlowSnapshot& S, float Seconds)
+	{
+		for (float T = 0.0f; T < Seconds; T += 1.0f / 60.0f) { Update(S, 1.0f / 60.0f); }
+	}
+};

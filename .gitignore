@@ -1,0 +1,21 @@
+# Repo-level ignores (Unreal/GroundTruth/.gitignore adds the Unreal-specific ones)
+Saved/
+Intermediate/
+Binaries/
+DerivedDataCache/
+*.sqlite
+*.sqlite-*
+.DS_Store
+._*
+
+# Credentials: never committed
+cesium_ion_token
+cesium_ion_token.*
+*_ion_token*
+*.token
+.env
+.env.*
+Config/Private/
+
+# Local Claude Code state
+.claude/settings.local.json

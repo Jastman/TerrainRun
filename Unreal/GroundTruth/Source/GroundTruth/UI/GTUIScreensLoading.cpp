@@ -1,0 +1,308 @@
+#include "UI/GTUIScreenKit.h"
+
+// The world loading screen, the LAUNCH beat (pre-flight, then 3-2-1) and the MISSION START banner. Same rules as the other screens:
+// design pixels on 1920 x 1080, content between y = 54 and y = 940, text 22 px or larger, no disclaimer copy.
+// Everything here is driven by the snapshot (Loading, Launch, StateSeconds), so it animates the same in the game and the gallery.
+
+namespace
+{
+	constexpr float GTUILoadFadeInSeconds = 0.30f;     // a mission load fades in over the globe; the app start is opaque at once
+	constexpr float GTUILoadEnterSeconds = 0.60f;      // content rise and fade
+	constexpr float GTUILoadBarX = 58.0f;
+	constexpr float GTUILoadBarY = 742.0f;
+	constexpr float GTUILoadBarW = 820.0f;
+	constexpr float GTUILoadBarH = 8.0f;
+
+	float GTUIUnit(double V) { return GTUI::Clamp01(static_cast<float>(V)); }
+
+	/** Faint terrain contour lines drifting across the lower half: a quiet "this is a map" texture that moves so the screen never reads as frozen. */
+	void GTUIDrawContours(FGTUIPainter& P, float TimeSeconds, float Alpha)
+	{
+		using namespace GTUI;
+		constexpr int32 Lines = 12;
+		constexpr float Step = 48.0f;
+		TArray<FVector2f> Points;
+		for (int32 I = 0; I < Lines; ++I)
+		{
+			const float Depth = static_cast<float>(I) / static_cast<float>(Lines - 1);
+			const float Y0 = 540.0f + 38.0f * static_cast<float>(I) + 40.0f * Depth;
+			const float Amp = 16.0f + 26.0f * Depth;
+			Points.Reset();
+			for (float Xp = -24.0f; Xp <= kDesignWidth + 24.0f; Xp += Step)
+			{
+				const float Wave = FMath::Sin(Xp * 0.0043f + static_cast<float>(I) * 0.55f + TimeSeconds * 0.30f)
+					+ 0.5f * FMath::Sin(Xp * 0.0121f - TimeSeconds * 0.22f + static_cast<float>(I) * 1.3f);
+				Points.Add(FVector2f(Xp, Y0 + Amp * Wave));
+			}
+			P.Poly(Points, WithAlpha(Cyan, Alpha * (0.035f + 0.085f * Depth)), 2.0f, false);
+		}
+	}
+
+	/** A soft light sweeping through the filled part of the bar (clipped to the fill). */
+	void GTUIDrawShimmer(FGTUIPainter& P, FVector2f Pos, FVector2f Size, float TimeSeconds)
+	{
+		using namespace GTUI;
+		if (Size.X < 24.0f) { return; }
+		const float Band = 150.0f;
+		const float Cycle = FMath::Frac(TimeSeconds * 0.55f);
+		const float X0 = Pos.X - Band + Cycle * (Size.X + 2.0f * Band);
+		P.ClipBegin(Pos, Size);
+		P.Gradient(FVector2f(X0, Pos.Y), FVector2f(Band * 0.5f, Size.Y), WithAlpha(White, 0.0f), WithAlpha(White, 0.55f), false);
+		P.Gradient(FVector2f(X0 + Band * 0.5f, Pos.Y), FVector2f(Band * 0.5f, Size.Y), WithAlpha(White, 0.55f), WithAlpha(White, 0.0f), false);
+		P.ClipEnd();
+	}
+
+	/** The three steps follow the SHOWN bar in thirds (never the raw load stage), so the words, the markers and the bar always move together and only forward. */
+	const TCHAR* GTUIStepText(int32 Step, bool bLaunch, float Shown)
+	{
+		if (Shown >= 0.999f) { return TEXT("Ready"); }
+		if (Step == 0 && Shown < 0.04f) { return bLaunch ? TEXT("Starting up") : TEXT("Preparing the route"); }
+		switch (Step)
+		{
+		case 0: return TEXT("Streaming terrain");
+		case 1: return TEXT("Loading buildings");
+		default: return TEXT("Sharpening the detail");
+		}
+	}
+}
+
+// ---- Loading --------------------------------------------------------------------------------------------------------------------
+
+void FGTUIScreenKit::Loading()
+{
+	using namespace GTUI;
+	const FGTLoadingState& L = S.Loading;
+	if (!L.bActive) { return; }
+
+	const float T = static_cast<float>(L.ElapsedSeconds);
+	const float Reveal = L.RevealSeconds >= 0.0 ? Clamp01(static_cast<float>(L.RevealSeconds / GTLoadRevealSeconds)) : 0.0f;
+	const float Cover = 1.0f - EaseInOutCubic(Reveal);                                   // 1 while loading, eases to 0 over the reveal
+	if (Cover <= 0.002f) { return; }
+	// The words, logos and bar clear in the first 40 % of the reveal; only the backdrop then dissolves into the world, so the next screen's title never lands on top of them.
+	const float Content = 1.0f - SmoothStep(Clamp01(Reveal / 0.4f));
+	const float FadeIn = L.bLaunch ? 1.0f : SmoothStep(Clamp01(T / GTUILoadFadeInSeconds));
+	const float Backdrop = Cover * FadeIn;
+
+	// Opaque night with a faint horizon glow, then the contour texture.
+	P.ClearGroup();
+	P.SetGroup(Backdrop, 0.0f);
+	P.FullBleedGradient(Hex(0x0B1624), Night);
+	P.Gradient(FVector2f(0.0f, 380.0f), FVector2f(kDesignWidth, 420.0f), WithAlpha(Cyan, 0.0f), WithAlpha(Cyan, 0.035f), true);
+	GTUIDrawContours(P, T, 1.0f);
+	P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(1180.0f, 1080.0f), WithAlpha(Night, 0.55f), WithAlpha(Night, 0.0f), false);   // keeps the left column legible over the lines
+
+	// Content rises in once, staggered; during the reveal it only fades with the cover.
+	auto Rise = [&](float Delay)
+	{
+		const float E = EaseOutCubic(Clamp01((T - Delay) / GTUILoadEnterSeconds));
+		P.SetGroup(E * Content, (1.0f - E) * kEnterRisePx);
+	};
+
+	Rise(0.0f);
+	DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left);
+	P.Label(TEXT("Cesium ") + U(kMiddleDot) + TEXT(" Bentley ") + U(kMiddleDot) + TEXT(" I/ITSEC 2026"), FVector2f(58.0f, 140.0f));
+
+	Rise(0.12f);
+	if (L.bLaunch || L.MissionName.empty())
+	{
+		P.Text(TEXT("TERRAIN"), EGTUIFont::Display, 170.0f, FVector2f(58.0f, 290.0f), White, EGTUIAlign::Left, 0.0f, true);
+		P.Text(TEXT("RUN"), EGTUIFont::Display, 170.0f, FVector2f(58.0f, 290.0f + 150.0f), Amber, EGTUIAlign::Left, 0.0f, true);
+	}
+	else
+	{
+		P.Label(TEXT("Loading mission"), FVector2f(58.0f, 330.0f));
+		const FString Name = U(L.MissionName).ToUpper();
+		const TArray<FString> Lines = P.Wrap(Name, EGTUIFont::Display, 120.0f, 1280.0f);
+		float Yn = 372.0f;
+		for (int32 I = 0; I < FMath::Min(Lines.Num(), 2); ++I)
+		{
+			P.Text(Lines[I], EGTUIFont::Display, 120.0f, FVector2f(58.0f, Yn), I == 0 ? White : Amber, EGTUIAlign::Left, 0.0f, true);
+			Yn += 112.0f;
+		}
+	}
+
+	// Stage line, percentage, bar.
+	Rise(0.26f);
+	const float RevealFill = EaseOutCubic(Clamp01(Reveal / 0.4f));
+	const float Shown = Clamp01(FMath::Lerp(GTUIUnit(L.Progress), 1.0f, RevealFill));
+	const bool bAllDone = Shown >= 0.999f;
+	const int32 Cur = FMath::Clamp(FMath::FloorToInt(Shown * 3.0f), 0, 2);
+	{
+		// The stage words ease in and out as the bar crosses each third (no hard swap); the last one stays and gives way to "Ready".
+		const float Frac = Clamp01(Shown * 3.0f - static_cast<float>(Cur));
+		const float In = SmoothStep(Clamp01(Frac / 0.16f));
+		const float Out = (Cur == 2 || bAllDone) ? 1.0f : SmoothStep(Clamp01((1.0f - Frac) / 0.16f));
+		const float WordA = bAllDone ? 1.0f : FMath::Min(In, Out);
+		P.Label(FString(GTUIStepText(Cur, L.bLaunch, Shown)).ToUpper(), FVector2f(GTUILoadBarX, GTUILoadBarY - 52.0f + 7.0f * (1.0f - WordA)), WithAlpha(Label, WordA));
+	}
+	P.Text(FString::Printf(TEXT("%d%%"), FMath::Clamp(FMath::FloorToInt(Shown * 100.0f + 0.001f), 0, 100)), EGTUIFont::Mono, 28.0f,
+		FVector2f(GTUILoadBarX + GTUILoadBarW, GTUILoadBarY - 56.0f), White, EGTUIAlign::Right, 0.04f);
+
+	const FVector2f BarPos(GTUILoadBarX, GTUILoadBarY);
+	P.RoundRect(BarPos, FVector2f(GTUILoadBarW, GTUILoadBarH), 0.5f * GTUILoadBarH, WithAlpha(White, 0.10f), WithAlpha(White, 0.0f), 0.0f);
+	const float FillW = FMath::Max(GTUILoadBarH, GTUILoadBarW * Shown);
+	P.RoundRect(BarPos, FVector2f(FillW, GTUILoadBarH), 0.5f * GTUILoadBarH, Amber, WithAlpha(Amber, 0.0f), 0.0f);
+	GTUIDrawShimmer(P, BarPos, FVector2f(FillW, GTUILoadBarH), T);
+	P.Dot(FVector2f(BarPos.X + FillW, BarPos.Y + 0.5f * GTUILoadBarH), 5.0f + 2.0f * FMath::Sin(T * 5.0f), WithAlpha(Amber, 0.35f));   // a soft glow at the leading edge
+
+	// Three steps under the bar: done, current (breathing ring) and still to come.
+	Rise(0.40f);
+	{
+		const TCHAR* Steps[3] = { TEXT("Terrain"), TEXT("Buildings"), TEXT("Detail") };
+		float Xs = GTUILoadBarX;
+		const float Ys = GTUILoadBarY + 44.0f;
+		for (int32 I = 0; I < 3; ++I)
+		{
+			// Every marker is a continuous function of the shown bar: its own third fills 0..1, so nothing pops or swaps.
+			const float Fi = Clamp01(Shown * 3.0f - static_cast<float>(I));
+			const float Active = SmoothStep(Clamp01(Fi / 0.15f));                  // pending -> started
+			const float Done = EaseOutCubic(Clamp01((Fi - 0.8f) / 0.2f));          // last fifth: fills and ticks
+			const bool bNow = !bAllDone && I == Cur;
+			const FVector2f Mid(Xs + 11.0f, Ys + 15.0f);
+			P.Circle(Mid, 10.0f, WithAlpha(White, 0.35f * (1.0f - Active)), 2.0f, 32);
+			if (Active > 0.0f && Done < 1.0f)
+			{
+				const float Breath = bNow ? 0.5f + 0.5f * FMath::Sin(T * 4.2f) : 0.0f;
+				P.Dot(Mid, 7.0f * Active * (1.0f - Done), Amber);
+				P.Circle(Mid, 10.0f + 4.0f * Breath, WithAlpha(Amber, Active * (0.85f - 0.45f * Breath)), 2.0f, 32);
+			}
+			if (Done > 0.0f)
+			{
+				P.Dot(Mid, 11.0f * Done, Amber);
+				P.CheckMark(Mid, 9.0f * Done, WithAlpha(Night, Done), 2.5f);
+			}
+			const FRgba StepColor = WithAlpha(Text, 0.45f + 0.55f * Active);
+			const FVector2f Size = P.Text(FString(Steps[I]).ToUpper(), EGTUIFont::Mono, 24.0f, FVector2f(Xs + 34.0f, Ys), StepColor, EGTUIAlign::Left, 0.06f);
+			Xs += 34.0f + Size.X + 56.0f;
+		}
+	}
+
+	if (L.bTimedOut)
+	{
+		Rise(0.0f);
+		P.Text(TEXT("Taking longer than usual. Starting with what has streamed."), EGTUIFont::Sans, 26.0f, FVector2f(GTUILoadBarX, GTUILoadBarY + 104.0f), Amber);
+	}
+	P.ClearGroup();
+}
+
+// ---- Launch (pre-flight, then 3-2-1) --------------------------------------------------------------------------------------------
+
+void FGTUIScreenKit::Launch()
+{
+	using namespace GTUI;
+	const FGTLaunchState& Q = S.Launch;
+	const bool bCounting = Q.Phase >= 1;
+
+	// Light scrims only: the live view (the aircraft on the line, the camera settling behind it) is the picture.
+	{
+		// The Brief's 0.45 wash fades out over the first 0.8 s of Launch (2D Brief, 2026-11-19).
+		const float T = 1.0f - FMath::Clamp(static_cast<float>(S.StateSeconds) / 0.8f, 0.0f, 1.0f);
+		if (T > 0.0f) { P.Rect(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 1080.0f), WithAlpha(Night, 0.45f * T * T * (3.0f - 2.0f * T))); }
+	}
+	P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 280.0f), WithAlpha(Night, 0.60f), WithAlpha(Night, 0.0f), true);
+	P.Gradient(FVector2f(0.0f, 720.0f), FVector2f(1920.0f, 360.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.72f), true);
+
+	Enter(0);
+	const FString Aircraft = S.Mission.bValid ? U(S.Mission.AircraftName) : FString();
+	P.Label(bCounting ? TEXT("Mission starts in") : TEXT("Pre-flight"), FVector2f(58.0f, 54.0f));
+	if (S.Mission.bValid)
+	{
+		P.Text((Aircraft + TEXT(" ") + U(kMiddleDot) + TEXT(" ") + U(VisitorMissionName(S))).ToUpper(), EGTUIFont::Display, 72.0f, FVector2f(58.0f, 82.0f), White, EGTUIAlign::Left, 0.0f, true);
+	}
+
+	if (!bCounting)
+	{
+		// The takeoff beat: four checks tick off in turn, driven by the readiness the controller reports.
+		Enter(1);
+		const TCHAR* Checks[4] = { TEXT("Terrain loaded"), TEXT("Route loaded"), TEXT("Flight systems"), TEXT("Mission ready") };   // 2026-11-19 freeze: was "Radar link"
+		float Y = 690.0f;
+		for (int32 I = 0; I < 4; ++I)
+		{
+			const float Done = Clamp01(static_cast<float>(Q.Readiness) * 4.0f - static_cast<float>(I));
+			const float Pop = EaseOutCubic(Done);
+			const FVector2f Mid(58.0f + 17.0f, Y + 17.0f);
+			if (Done >= 1.0f)
+			{
+				P.Dot(Mid, 15.0f, Green);
+				P.CheckMark(Mid, 11.0f, Night, 3.0f);
+			}
+			else
+			{
+				const float Spin = A.TimeSeconds * 6.0f + static_cast<float>(I);
+				P.Circle(Mid, 15.0f, WithAlpha(White, 0.30f), 2.0f, 32);
+				P.Dot(Mid + FVector2f(FMath::Cos(Spin), FMath::Sin(Spin)) * 15.0f, 3.5f, WithAlpha(Amber, 0.5f + 0.5f * Pop));
+			}
+			P.Text(FString(Checks[I]).ToUpper(), EGTUIFont::Mono, 28.0f, FVector2f(58.0f + 50.0f, Y + 2.0f),
+				Done >= 1.0f ? White : WithAlpha(Label, 0.75f), EGTUIAlign::Left, 0.06f, true);
+			Y += 52.0f;
+		}
+		Enter(2);
+		P.Text(TEXT("TAKING OFF"), EGTUIFont::Display, 96.0f, FVector2f(kDesignWidth - kMargin, 800.0f), Amber, EGTUIAlign::Right, 0.0f, true);
+		EndEnter();
+		return;
+	}
+
+	// The 3-2-1: a big number in the middle with a ring that drains over each second.
+	P.ClearGroup();
+	const float Phase = Clamp01(static_cast<float>(Q.CountPhase));
+	const float In = EaseOutCubic(Clamp01(Phase / 0.18f));
+	const float Out = 1.0f - 0.55f * SmoothStep(Clamp01((Phase - 0.82f) / 0.18f));
+	const float Pulse = 1.0f + 0.16f * (1.0f - In);                   // lands from slightly large
+	const FVector2f Centre(0.5f * kDesignWidth, 0.5f * kDesignHeight + 10.0f);
+	const float Radius = 232.0f;
+	P.SetGroup(In * Out, 0.0f);
+	P.Dot(Centre, Radius, WithAlpha(Night, 0.42f));
+	P.Circle(Centre, Radius, WithAlpha(White, 0.16f), 3.0f, 96);
+	// The draining arc: starts full at the top and runs counter-clockwise to nothing by the end of the digit.
+	{
+		TArray<FVector2f> Arc;
+		const float Left = 1.0f - Phase;
+		const int32 Segs = FMath::Max(2, FMath::CeilToInt(96.0f * Left));
+		for (int32 I = 0; I <= Segs; ++I)
+		{
+			const float Ang = -0.5f * PI + 2.0f * PI * Left * (static_cast<float>(I) / static_cast<float>(Segs));
+			Arc.Add(Centre + FVector2f(FMath::Cos(Ang), FMath::Sin(Ang)) * Radius);
+		}
+		P.Poly(Arc, Amber, 7.0f, false);
+	}
+	const float DigitPx = 330.0f * Pulse;
+	P.Text(FString::FromInt(FMath::Clamp(Q.Count, 1, 9)), EGTUIFont::Display, DigitPx, FVector2f(Centre.X, Centre.Y - 0.62f * DigitPx), White, EGTUIAlign::Center, 0.0f, true);
+	P.ClearGroup();
+
+	// Three ticks under the ring: the digits already counted fill in.
+	P.SetGroup(In, 0.0f);
+	for (int32 I = 0; I < 3; ++I)
+	{
+		const bool bPassed = (3 - Q.Count) > I || (3 - Q.Count) == I;
+		const bool bLive = (3 - Q.Count) == I;
+		const FVector2f Mid(Centre.X + (static_cast<float>(I) - 1.0f) * 44.0f, Centre.Y + Radius + 54.0f);
+		P.Dot(Mid, bLive ? 9.0f : 7.0f, bPassed ? Amber : WithAlpha(White, 0.25f));
+	}
+	P.ClearGroup();
+}
+
+// ---- Mission start banner (the first moments of Fly) ---------------------------------------------------------------------------
+
+void FGTUIScreenKit::MissionStartBanner()
+{
+	using namespace GTUI;
+	const float T = static_cast<float>(S.StateSeconds);
+	const float Len = static_cast<float>(GTMissionStartBannerSeconds);
+	if (T < 0.0f || T >= Len) { return; }
+	const float In = EaseOutCubic(Clamp01(T / 0.35f));
+	const float Out = 1.0f - EaseInOutCubic(Clamp01((T - (Len - 0.45f)) / 0.45f));
+	const float Alpha = In * Out;
+	const float Rise = (1.0f - In) * 30.0f;
+	const FVector2f Centre(0.5f * kDesignWidth, 330.0f);
+
+	P.ClearGroup();
+	P.SetGroup(Alpha, Rise);
+	P.Gradient(FVector2f(0.0f, Centre.Y - 120.0f), FVector2f(kDesignWidth, 130.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.40f), true);
+	P.Gradient(FVector2f(0.0f, Centre.Y + 10.0f), FVector2f(kDesignWidth, 130.0f), WithAlpha(Night, 0.40f), WithAlpha(Night, 0.0f), true);
+	P.Text(TEXT("MISSION START"), EGTUIFont::Display, 128.0f, FVector2f(Centre.X, Centre.Y - 80.0f), White, EGTUIAlign::Center, 0.02f, true);
+	// An amber rule grows out from the middle while the words hold.
+	const float Grow = EaseOutCubic(Clamp01(T / 0.55f));
+	const float Half = 360.0f * Grow;
+	P.Rect(FVector2f(Centre.X - Half, Centre.Y + 62.0f), FVector2f(2.0f * Half, 4.0f), Amber);
+	P.ClearGroup();
+}

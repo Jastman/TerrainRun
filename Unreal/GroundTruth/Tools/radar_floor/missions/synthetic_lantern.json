@@ -1,0 +1,32 @@
+{
+ "mission_id": "synthetic_lantern",
+ "aircraft_id": "LANTERN",
+ "illustrative": true,
+ "terrain": {
+  "kind": "synthetic",
+  "type": "canyon",
+  "seed": 11,
+  "dem_cell_m": 2.0
+ },
+ "box": {
+  "size_m": 1000,
+  "cell_m": 2
+ },
+ "radar": {
+  "enu": [
+   100,
+   100
+  ],
+  "antenna_height_m": 10,
+  "max_range_m": 900
+ },
+ "curvature": {
+  "earth_radius_m": 6371000,
+  "refraction_k": 0.0
+ },
+ "mesh": {
+  "cell_m": 4,
+  "lod_factor": 4,
+  "agl_ref_m": 60
+ }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "groundtruth.ui_fonts/1",
+  "note": "Font slot table for the booth UI (Source/GroundTruth/UI/GTUIFonts.cpp). Drop the real .ttf files next to this file; a slot uses the first file in its 'files' list that exists, with no code change, and otherwise falls back to the placeholder from the engine (Engine/Content/Slate/Fonts). Nothing in this project downloads fonts. File names are bare names in this folder only.",
+  "slots": {
+    "display": {
+      "role": "Headlines and big numerals: condensed, heavy. Set in capitals.",
+      "target": "Big Shoulders Display, ExtraBold (800)",
+      "files": ["BigShouldersDisplay-ExtraBold.ttf", "BigShouldersDisplay-Bold.ttf"],
+      "placeholder": "Engine/Content/Slate/Fonts/Roboto-BoldCondensed.ttf",
+      "licence": "SIL Open Font License 1.1 (check the licence file that comes with the download)"
+    },
+    "mono": {
+      "target": "IBM Plex Mono, Medium (500)",
+      "role": "Labels, readouts and prompts: capitals with wide spacing.",
+      "files": ["IBMPlexMono-Medium.ttf", "IBMPlexMono-Regular.ttf"],
+      "placeholder": "Engine/Content/Slate/Fonts/DroidSansMono.ttf",
+      "licence": "SIL Open Font License 1.1 (check the licence file that comes with the download)"
+    },
+    "sans": {
+      "target": "IBM Plex Sans, Regular (400)",
+      "role": "The one sentence a brief needs.",
+      "files": ["IBMPlexSans-Regular.ttf"],
+      "placeholder": "Engine/Content/Slate/Fonts/Roboto-Regular.ttf",
+      "licence": "SIL Open Font License 1.1 (check the licence file that comes with the download)"
+    }
+  },
+  "glyphs_needed": "ASCII plus U+00B7 (middle dot), U+2013 (en dash) and U+2212 (minus sign). The check and cross marks are drawn as vector lines, not glyphs.",
+  "provenance": "No font file is stored here yet. When one is added, record its source, version and licence in Docs/GroundTruth/ATTRIBUTION.md (WS12)."
+}

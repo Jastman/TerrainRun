@@ -1,0 +1,140 @@
+{
+ "aircraft_id": "LANTERN",
+ "content_hash": "7160332f6d45382a6c836db10be91511f1f2e007e0cc53e5b2b1fef8c0b7e4b5",
+ "curvature": {
+  "applied": true,
+  "convention": "Tangent frame at the antenna. Terrain at horizontal distance d is lowered by d^2/(2 R_eff) before the line-of-sight test; the floor is raised by the same amount on the way back to elevation above the ellipsoid. Meshes are the true 3-D points in the mesh-origin ENU frame.",
+  "drop_m_at_500_1500_6000_10000_m": [
+   0.02,
+   0.177,
+   2.825,
+   7.848
+  ],
+  "earth_radius_m": 6371000,
+  "effective_radius_m": 6371000.0,
+  "refraction_k": 0.0
+ },
+ "datum": {
+  "horizontal": "WGS84 longitude/latitude, degrees",
+  "vertical": "same as the input terrain; for FOBHGT1 / Cesium World Terrain this is WGS84 ELLIPSOIDAL metres, not orthometric (sea-level) height"
+ },
+ "files": {
+  "floor": "synthetic_lantern_floor.fobhgt",
+  "ground": "synthetic_lantern_ground.fobhgt",
+  "mesh_lod0": "synthetic_lantern_floor_lod0.glb",
+  "mesh_lod1": "synthetic_lantern_floor_lod1.glb"
+ },
+ "files_sha256": {
+  "floor": "60d2ef3bdc816b83055d8f2cb1d62b693e747c19a4eab54d46d89ea0e83af6f6",
+  "ground": "6199d11383250a12d7be513261e36bf9726207c029665434ee331436a59479b6",
+  "mesh_lod0": "8d139fda99498e2f6a4c0a9510f1cea0db85083912ad19e002428b6dbd48d008",
+  "mesh_lod1": "50be95c0f21eb4169787cc7e4f7608f5ca210f556c22641b30cac6d07a7e631c"
+ },
+ "generator": {
+  "name": "groundtruth radar_floor",
+  "version": "1.0.0"
+ },
+ "grid": {
+  "cell_m_east": 1.9998,
+  "cell_m_north": 2.0,
+  "columns": 501,
+  "east": 7.006340912393925,
+  "format": "FOBHGT1",
+  "north": 45.00449916317037,
+  "registration": "node (samples sit at the grid nodes; row 0 = north, column 0 = west)",
+  "requested_box_m": 1000.0,
+  "requested_cell_m": 2.0,
+  "rows": 501,
+  "south": 44.99550083682963,
+  "west": 6.993659087606075
+ },
+ "illustrative": true,
+ "label": "ILLUSTRATIVE. Synthetic radar floor over SYNTHETIC fictional terrain; not a real place, not a real radar, not validated sensor coverage.",
+ "mesh_attributes": {
+  "COLOR_0.G": "1 where floor AGL <= 0.5 m (contact with ground)",
+  "COLOR_0.R": "floor AGL / agl_ref_m, clamped 0..1",
+  "agl_ref_m": 60.0,
+  "axis_mapping": "glTF (x, y, z) = (east, up, -north), metres, origin = mesh_origin"
+ },
+ "mesh_origin": {
+  "height_m": 1304.39,
+  "lat": 45.0,
+  "lon": 7.0,
+  "note": "ENU tangent frame of the GLB meshes; place the mesh with a globe anchor at this point"
+ },
+ "meshes": {
+  "lod0": {
+   "file": "synthetic_lantern_floor_lod0.glb",
+   "stride": 2,
+   "triangles": 125000,
+   "vertex_cols": 251,
+   "vertex_rows": 251,
+   "vertices": 63001
+  },
+  "lod1": {
+   "file": "synthetic_lantern_floor_lod1.glb",
+   "stride": 8,
+   "triangles": 7938,
+   "vertex_cols": 64,
+   "vertex_rows": 64,
+   "vertices": 4096
+  }
+ },
+ "method": {
+  "algorithm": "per-cell line-of-sight march (horizon sweep) over a rectilinear ENU raster; one ray per target node, no azimuth gaps",
+  "floor_clamped_to_ground": true,
+  "ray_step_m": 1.0,
+  "work_cell_m": 2.0
+ },
+ "mission_id": "synthetic_lantern",
+ "radar": {
+  "antenna_absolute_m": 1317.504,
+  "antenna_height_m": 10.0,
+  "enu_from_mesh_origin_m": [
+   100.0,
+   100.0
+  ],
+  "ground_elevation_m": 1307.504,
+  "lat": 45.000899641225836,
+  "lon": 7.0012680426797935,
+  "max_range_m": 900,
+  "note": "generic fictional radar; max_range_m is metadata for gameplay and is not applied to the floor"
+ },
+ "rasters": {
+  "floor": {
+   "file": "synthetic_lantern_floor.fobhgt",
+   "meaning": "absolute elevation (m) of the radar shadow boundary, clamped to the ground (floor >= ground). margin = aircraft absolute altitude - floor; margin < 0 means hidden from the radar. Range is NOT applied: the floor is pure terrain masking."
+  },
+  "ground": {
+   "file": "synthetic_lantern_ground.fobhgt",
+   "meaning": "terrain elevation (m) sampled from the same source at the same nodes; floor AGL = floor - ground"
+  }
+ },
+ "schema": "groundtruth.radar_floor/1",
+ "stats": {
+  "cells_counted": 251001,
+  "exposed_at_ground_fraction": 0.2136,
+  "floor_abs_m": {
+   "max": 1331.616,
+   "min": 1197.669
+  },
+  "floor_agl_m": {
+   "max": 117.368,
+   "mean": 22.992,
+   "p95": 87.023
+  },
+  "ground_abs_m": {
+   "max": 1328.179,
+   "min": 1193.451
+  }
+ },
+ "terrain_source": {
+  "dem_cell_m": 2.0,
+  "extent_m": 1250.0,
+  "kind": "synthetic",
+  "label": "SYNTHETIC ILLUSTRATIVE TERRAIN: analytic fictional surface, not a real place, not measured data, not a real radar or mission.",
+  "seed": 11,
+  "sha256_float32": "872e61ef5368238cf1020bbc91ce0accff7c97a9110c35546ad70df63b7b9a8c",
+  "type": "canyon"
+ }
+}

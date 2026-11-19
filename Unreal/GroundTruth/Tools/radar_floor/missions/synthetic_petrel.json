@@ -1,0 +1,32 @@
+{
+ "mission_id": "synthetic_petrel",
+ "aircraft_id": "PETREL",
+ "illustrative": true,
+ "terrain": {
+  "kind": "synthetic",
+  "type": "fjord",
+  "seed": 23,
+  "dem_cell_m": 5.0
+ },
+ "box": {
+  "size_m": 2400,
+  "cell_m": 5
+ },
+ "radar": {
+  "enu": [
+   420,
+   720
+  ],
+  "antenna_height_m": 12,
+  "max_range_m": 2200
+ },
+ "curvature": {
+  "earth_radius_m": 6371000,
+  "refraction_k": 0.0
+ },
+ "mesh": {
+  "cell_m": 10,
+  "lod_factor": 4,
+  "agl_ref_m": 100
+ }
+}

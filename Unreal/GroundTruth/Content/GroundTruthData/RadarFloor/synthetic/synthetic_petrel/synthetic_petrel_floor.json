@@ -1,0 +1,140 @@
+{
+ "aircraft_id": "PETREL",
+ "content_hash": "c7f553fe856a712e71e06d361827c1fa2ce71324274bd9ac7cfd19baf8827804",
+ "curvature": {
+  "applied": true,
+  "convention": "Tangent frame at the antenna. Terrain at horizontal distance d is lowered by d^2/(2 R_eff) before the line-of-sight test; the floor is raised by the same amount on the way back to elevation above the ellipsoid. Meshes are the true 3-D points in the mesh-origin ENU frame.",
+  "drop_m_at_500_1500_6000_10000_m": [
+   0.02,
+   0.177,
+   2.825,
+   7.848
+  ],
+  "earth_radius_m": 6371000,
+  "effective_radius_m": 6371000.0,
+  "refraction_k": 0.0
+ },
+ "datum": {
+  "horizontal": "WGS84 longitude/latitude, degrees",
+  "vertical": "same as the input terrain; for FOBHGT1 / Cesium World Terrain this is WGS84 ELLIPSOIDAL metres, not orthometric (sea-level) height"
+ },
+ "files": {
+  "floor": "synthetic_petrel_floor.fobhgt",
+  "ground": "synthetic_petrel_ground.fobhgt",
+  "mesh_lod0": "synthetic_petrel_floor_lod0.glb",
+  "mesh_lod1": "synthetic_petrel_floor_lod1.glb"
+ },
+ "files_sha256": {
+  "floor": "1256ec9d166774f0ed66ae26d363e43c79c731793c6f8d6f0d9226e1ee4afd4b",
+  "ground": "7c6249a4a4629102a50c9e382dc50fc0277a55cc2811ddc059ce0f60c4a92f6f",
+  "mesh_lod0": "6d123e939e636780c4a5843126779ce820a6314ace6a538cb3f58e2d5b64e624",
+  "mesh_lod1": "0ddeb04f164516c16f5dd299e94de1618c0f65bef112c182c3dc4d4d026f614f"
+ },
+ "generator": {
+  "name": "groundtruth radar_floor",
+  "version": "1.0.0"
+ },
+ "grid": {
+  "cell_m_east": 4.9991,
+  "cell_m_north": 5.0,
+  "columns": 481,
+  "east": 7.015216522885843,
+  "format": "FOBHGT1",
+  "north": 45.0107979916089,
+  "registration": "node (samples sit at the grid nodes; row 0 = north, column 0 = west)",
+  "requested_box_m": 2400.0,
+  "requested_cell_m": 5.0,
+  "rows": 481,
+  "south": 44.9892020083911,
+  "west": 6.984783477114157
+ },
+ "illustrative": true,
+ "label": "ILLUSTRATIVE. Synthetic radar floor over SYNTHETIC fictional terrain; not a real place, not a real radar, not validated sensor coverage.",
+ "mesh_attributes": {
+  "COLOR_0.G": "1 where floor AGL <= 0.5 m (contact with ground)",
+  "COLOR_0.R": "floor AGL / agl_ref_m, clamped 0..1",
+  "agl_ref_m": 100.0,
+  "axis_mapping": "glTF (x, y, z) = (east, up, -north), metres, origin = mesh_origin"
+ },
+ "mesh_origin": {
+  "height_m": 14.2,
+  "lat": 45.0,
+  "lon": 7.0,
+  "note": "ENU tangent frame of the GLB meshes; place the mesh with a globe anchor at this point"
+ },
+ "meshes": {
+  "lod0": {
+   "file": "synthetic_petrel_floor_lod0.glb",
+   "stride": 2,
+   "triangles": 115200,
+   "vertex_cols": 241,
+   "vertex_rows": 241,
+   "vertices": 58081
+  },
+  "lod1": {
+   "file": "synthetic_petrel_floor_lod1.glb",
+   "stride": 8,
+   "triangles": 7200,
+   "vertex_cols": 61,
+   "vertex_rows": 61,
+   "vertices": 3721
+  }
+ },
+ "method": {
+  "algorithm": "per-cell line-of-sight march (horizon sweep) over a rectilinear ENU raster; one ray per target node, no azimuth gaps",
+  "floor_clamped_to_ground": true,
+  "ray_step_m": 2.5,
+  "work_cell_m": 5.0
+ },
+ "mission_id": "synthetic_petrel",
+ "radar": {
+  "antenna_absolute_m": 515.923,
+  "antenna_height_m": 12.0,
+  "enu_from_mesh_origin_m": [
+   420.033,
+   720.057
+  ],
+  "ground_elevation_m": 503.923,
+  "lat": 45.006478652546555,
+  "lon": 7.005327371764017,
+  "max_range_m": 2200,
+  "note": "generic fictional radar; max_range_m is metadata for gameplay and is not applied to the floor"
+ },
+ "rasters": {
+  "floor": {
+   "file": "synthetic_petrel_floor.fobhgt",
+   "meaning": "absolute elevation (m) of the radar shadow boundary, clamped to the ground (floor >= ground). margin = aircraft absolute altitude - floor; margin < 0 means hidden from the radar. Range is NOT applied: the floor is pure terrain masking."
+  },
+  "ground": {
+   "file": "synthetic_petrel_ground.fobhgt",
+   "meaning": "terrain elevation (m) sampled from the same source at the same nodes; floor AGL = floor - ground"
+  }
+ },
+ "schema": "groundtruth.radar_floor/1",
+ "stats": {
+  "cells_counted": 227067,
+  "exposed_at_ground_fraction": 0.4587,
+  "floor_abs_m": {
+   "max": 898.871,
+   "min": 11.143
+  },
+  "floor_agl_m": {
+   "max": 550.031,
+   "mean": 59.34,
+   "p95": 284.827
+  },
+  "ground_abs_m": {
+   "max": 665.417,
+   "min": 10.207
+  }
+ },
+ "terrain_source": {
+  "dem_cell_m": 5.0,
+  "extent_m": 3000.0,
+  "kind": "synthetic",
+  "label": "SYNTHETIC ILLUSTRATIVE TERRAIN: analytic fictional surface, not a real place, not measured data, not a real radar or mission.",
+  "seed": 23,
+  "sha256_float32": "071578f9861fd4b1680600450903a054cf091ab9bbb9fbdfafa37c291fabc680",
+  "type": "fjord"
+ }
+}

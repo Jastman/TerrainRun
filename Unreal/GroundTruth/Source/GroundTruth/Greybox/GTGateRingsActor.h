@@ -1,0 +1,85 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+
+#include <vector>
+
+#include "Scoring/GTGates.h"
+
+#include "GTGateRingsActor.generated.h"
+
+class FGTGeoMapper;
+struct FGTCueVertex;
+class UGTCueMeshComponent;
+class UMaterialInterface;
+
+/**
+ * Gate markers (2026-11-09, FLIGHT.md "Gates"; reworked 2026-11-10, gt-hud, after Jake could not read the count): glowing rings drawn by one dynamic mesh.
+ *  - In flight ONLY THE NEXT open gate is drawn at full strength (amber; its colour steps up with the streak at x2, x3 and x5), the open gate after it as a
+ *    dim hint, later open gates not at all, missed gates not at all.
+ *  - PASSED gates stay in the world but are faded: they show (cyan, dim) only when the camera looks back at them, fading out with distance.
+ *  - Passing a gate fires a BURST: expanding rings that flash and fade (1 ring at no streak, then 2, 3 and 4 rings with brighter, warmer colours at the streak
+ *    steps). The burst is driven by UGTFlightCuesSubsystem::OnGatePassed, which is also the hook for a gate sound.
+ *  - Before a run (Drop, Brief) every open gate is drawn dim as an overview; after it nothing is drawn.
+ * The gates score without the rings, and gt.Flight.GateRings 0 (or -GTNoGateRings) never spawns this actor. No collision: a ring is never an obstacle. The material
+ * is /Game/GroundTruth/Materials/M_GT_RadarCueBand (translucent unlit, vertex colour and opacity; Scripts/hud_make_cue_material.py).
+ */
+UCLASS()
+class GROUNDTRUTH_API AGTGateRingsActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AGTGateRingsActor();
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Builds the gate frames in the world through the mapper. Call once after spawning. */
+	void Build(const std::vector<FGTGate>& Gates, const FGTGeoMapper& Mapper);
+	/**
+	 * The FINALE marker (2026-11-18, Jake: "not clear when the finale scan sequence starts"): a green dome (stacked rings), a ground ring of the goal's radius and a
+	 * tall light beam at the goal. Flying into the goal circle ends the run and starts the target scan, so the dome is the "fly in here to finish" cue. CentreM is the
+	 * goal on the ground in core metres. Drawn in flight and in the pre-run overview (dim), gone after the run. Works without gates.
+	 */
+	void BuildFinale(const FGTVec3& CentreM, double RadiusM, const FGTGeoMapper& Mapper);
+	/** False when the run has gates switched off: the rings are not drawn (the finale still is). */
+	void SetGatesDrawn(bool bDrawn) { bGatesDrawn = bDrawn; }
+	/** The run's gate states (the pawn calls this every frame). */
+	void ApplyStates(const std::vector<EGTGateState>& States);
+
+	/** Bound to UGTFlightCuesSubsystem::OnGatePassed. */
+	UFUNCTION()
+	void HandleGatePassed(int32 Streak, int32 GateIndex, int32 Points, bool bBullseye);
+
+private:
+	struct FGateFrame
+	{
+		FVector CentreLocal = FVector::ZeroVector;    // relative to the actor origin, centimetres
+		FQuat Frame = FQuat::Identity;                // X along the flight direction, Y right, Z up (Unreal axes)
+		FVector CentreWorld = FVector::ZeroVector;
+		double RadiusM = 18.0;
+	};
+
+	void AppendRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusScale, double TubeM, const FColor& Colour, bool bTube) const;
+	void AppendFinale(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocation, double Now, bool bOverview) const;
+	void AppendFlatRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusM, double WidthM, const FColor& Colour) const;
+
+	UPROPERTY(VisibleAnywhere, Category = "Gates")
+	TObjectPtr<UGTCueMeshComponent> Mesh;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> Material;
+	bool bMaterialTried = false;
+
+	TArray<FGateFrame> Frames;
+	TArray<uint8> States;                 // 0 open, 1 passed, 2 missed (GTCue::kGate*)
+	TArray<double> PassTime;              // world seconds of the pass, -1 when none
+	TArray<int32> BurstTier;
+	FVector Origin = FVector::ZeroVector;
+	bool bGatesDrawn = true;
+	bool bHasFinale = false;
+	FVector FinaleWorld = FVector::ZeroVector;
+	double FinaleRadiusM = 0.0;
+};

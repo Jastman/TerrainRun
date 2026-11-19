@@ -1,0 +1,74 @@
+#pragma once
+
+// Ground Truth UI (WS6, gt-ui): private to the screen files. One class holds the painter and the data for a frame and has one
+// method per screen. GTUIScreens.cpp has the shared pieces and scenes 01 to 04; GTUIScreensFlight.cpp has 05 to 06B.
+
+#include "UI/GTUIScreens.h"
+
+class FGTUIScreenKit
+{
+public:
+	FGTUIScreenKit(FGTUIPainter& InPainter, const FGTUIPaintContext& InContext);
+
+	// Shared.
+	void Backdrop();
+	void Footer();
+	void GalleryTag();
+	void DevHints();
+	void Cursor();
+	void Swatches();
+
+	// Scenes.
+	void Wall();
+	void Choose();
+	void Drop();
+	void Brief();
+	/** World loading overlay (GTUIScreensLoading.cpp): drawn over any state while the snapshot's Loading is active, then fades out. */
+	void Loading();
+	/** Pre-flight beat and the 3-2-1 between the Brief and the flight (GTUIScreensLoading.cpp). */
+	void Launch();
+	/** MISSION START, over the first moments of Fly (GTUIScreensLoading.cpp). */
+	void MissionStartBanner();
+	void Fly();
+	void Acquire();
+	void Scan();
+	void Debrief();
+	void Recap();
+
+private:
+	static FString U(const std::string& Utf8) { return FString(UTF8_TO_TCHAR(Utf8.c_str())); }
+	static FString U(const char* Utf8) { return FString(UTF8_TO_TCHAR(Utf8)); }
+
+	/** Entrance animation for a group of elements: fade up, staggered by Group. */
+	void Enter(int32 Group);
+	void EndEnter();
+
+	/** Left edge x so a block of Width ends at the right margin. */
+	static float RightX(float Width) { return GTUI::kDesignWidth - GTUI::kMargin - Width; }
+
+	// Pieces.
+	float DrawLogoPair(FVector2f Pos, float CesiumHeight, float BentleyHeight, EGTUIAlign Align);
+	void DrawSilhouette(EGTAircraftId Aircraft, FVector2f Pos, FVector2f Size, const GTUI::FRgba& Color);
+	void DrawTerrainThumb(const std::string& TerrainText, FVector2f Pos, FVector2f Size);
+	void DrawBar(FVector2f Pos, float Fraction, const GTUI::FRgba& On, const GTUI::FRgba& Off);
+	void DrawStatBlock(FVector2f Pos, const FString& LabelText, const FString& Value, const GTUI::FRgba& ValueColor, float ValuePx);
+	void DrawMiniMap(FVector2f Pos, FVector2f Size, bool bSeen);
+	void DrawStructurePlan(FVector2f Pos, FVector2f Size);
+	/** A prompt pill for an action or a Fly prompt, with the device-aware glyph and second line. */
+	FVector2f PromptPill(const GTUI::FPrompt& Prompt, const FString& Label, FVector2f Pos, const FGTUITarget& Target, bool bPulse = false, bool bAmberEdge = false);
+	GTUI::FRgba StructureColor(const FGTStructureInfo& Info) const;
+	void DrawRedEdge(float Blend);
+	/** Speed streaks, the terrain-proximity warning, the crash beat and a small speed readout (2026-11-10; UI/GTUIFlightFx.cpp). */
+	void DrawFlightFx();
+	void DrawMarginPanel(FVector2f Pos, float Width, EGTAircraftId Aircraft);
+	/** The compact radar warning (right edge, below the gates panel, never over the middle of the screen): what is seen, the lock ring with the
+	 *  seconds left, how to get out, a bearing arrow to the radar and the ILLUSTRATIVE tag. Gate counter, pips, streak and flash. 2026-11-10. */
+	void DrawRadarWarning();
+	void DrawGatesPanel();
+
+	FGTUIPainter& P;
+	const FGTUIPaintContext& C;
+	const FGTFlowSnapshot& S;
+	const FGTUIExtras& X;
+	const FGTUIAnimState& A;
+};

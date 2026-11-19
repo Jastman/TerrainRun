@@ -1,0 +1,378 @@
+#include "Audio/GTFlightSynth.h"
+
+namespace GTFlightAudio
+{
+	namespace
+	{
+		constexpr double TwoPi = 6.283185307179586;
+		constexpr int32 ControlBlock = 32;
+
+		float PolyBlep(double T, double Dt)
+		{
+			if (T < Dt)
+			{
+				const double X = T / Dt;
+				return static_cast<float>(X + X - X * X - 1.0);
+			}
+			if (T > 1.0 - Dt)
+			{
+				const double X = (T - 1.0) / Dt;
+				return static_cast<float>(X * X + X + X + 1.0);
+			}
+			return 0.f;
+		}
+
+		float Saw(double T, double Dt) { return static_cast<float>(2.0 * T - 1.0) - PolyBlep(T, Dt); }
+
+		/** Band-limited pulse with its DC offset removed. */
+		float Pulse(double T, double Dt, double Duty)
+		{
+			double Shifted = T + 1.0 - Duty;
+			if (Shifted >= 1.0) { Shifted -= 1.0; }
+			const float Naive = T < Duty ? 1.f : -1.f;
+			return Naive + PolyBlep(T, Dt) - PolyBlep(Shifted, Dt) - static_cast<float>(2.0 * Duty - 1.0);
+		}
+
+		float Triangle(double T) { return static_cast<float>(4.0 * FMath::Abs(T - 0.5) - 1.0); }
+
+		/** Smooth saturation (Pade tanh) so stacked cues never exceed full scale. */
+		float SoftClip(float X)
+		{
+			if (X >= 3.f) { return 1.f; }
+			if (X <= -3.f) { return -1.f; }
+			return X * (27.f + X * X) / (27.f + 9.f * X * X);
+		}
+
+		double Advance(double& Phase, double Dt)
+		{
+			Phase += Dt;
+			if (Phase >= 1.0) { Phase -= 1.0; }
+			return Phase;
+		}
+
+		float OnePoleCoef(double Hz)
+		{
+			return static_cast<float>(1.0 - FMath::Exp(-TwoPi * FMath::Clamp(Hz, 1.0, 20000.0) / FSynth::SampleRate));
+		}
+	}
+
+	const FSynth::FLayer* FSynth::CueLayers(ECue Cue, int32& OutCount)
+	{
+		using W = EWave;
+		// Retro arcade palette: pulse/triangle arpeggios for rewards, filtered noise sweeps for impacts and boost.
+		static const FLayer MenuMove[] = {{.Wave = W::Square, .BaseHz = 880.f, .TailSeconds = 0.05f, .Gain = 0.14f, .Decay = 45.f, .Duty = 0.25f}};
+		static const FLayer MenuSelect[] = {
+			{.Wave = W::Square, .BaseHz = 659.25f, .StepSeconds = 0.05f, .Steps = {0, 7, 12}, .NumSteps = 3, .TailSeconds = 0.14f, .Gain = 0.18f, .Decay = 16.f}};
+		static const FLayer MenuBack[] = {
+			{.Wave = W::Square, .BaseHz = 659.25f, .StepSeconds = 0.05f, .Steps = {7, 0}, .NumSteps = 2, .TailSeconds = 0.1f, .Gain = 0.16f, .Decay = 20.f}};
+		static const FLayer CountBeep[] = {
+			{.Wave = W::Square, .BaseHz = 440.f, .TailSeconds = 0.2f, .Gain = 0.2f, .Decay = 10.f},
+			{.Wave = W::Triangle, .BaseHz = 220.f, .TailSeconds = 0.2f, .Gain = 0.2f, .Decay = 10.f}};
+		static const FLayer CountGo[] = {
+			{.Wave = W::Square, .BaseHz = 880.f, .TailSeconds = 0.5f, .Gain = 0.2f, .Decay = 4.f},
+			{.Wave = W::Triangle, .BaseHz = 440.f, .StepSeconds = 0.06f, .Steps = {0, 12}, .NumSteps = 2, .TailSeconds = 0.45f, .Gain = 0.24f, .Decay = 4.f}};
+		static const FLayer Gate[] = {
+			{.Wave = W::Square, .BaseHz = 523.25f, .StepSeconds = 0.045f, .Steps = {0, 4, 7, 12}, .NumSteps = 4, .TailSeconds = 0.18f, .Gain = 0.17f, .Decay = 14.f},
+			{.Wave = W::Triangle, .BaseHz = 261.63f, .StepSeconds = 0.09f, .Steps = {0, 7}, .NumSteps = 2, .TailSeconds = 0.2f, .Gain = 0.2f, .Decay = 10.f}};
+		static const FLayer Bullseye[] = {
+			{.Wave = W::Square, .BaseHz = 1046.5f, .StepSeconds = 0.035f, .Steps = {0, 7, 12, 19, 24}, .NumSteps = 5, .TailSeconds = 0.25f, .Gain = 0.12f, .Decay = 10.f, .Duty = 0.25f},
+			{.Wave = W::Sine, .BaseHz = 2093.f, .GlideRatio = 1.5f, .TailSeconds = 0.4f, .Gain = 0.07f, .Decay = 6.f}};
+		static const FLayer Ring[] = {
+			{.Wave = W::Triangle, .BaseHz = 1318.5f, .StepSeconds = 0.04f, .Steps = {0, 5, 12}, .NumSteps = 3, .TailSeconds = 0.2f, .Gain = 0.2f, .Decay = 12.f},
+			{.Wave = W::Sine, .BaseHz = 2637.f, .TailSeconds = 0.25f, .Gain = 0.06f, .Decay = 12.f}};
+		static const FLayer Boost[] = {
+			{.Wave = W::Noise, .BaseHz = 300.f, .GlideRatio = 8.f, .TailSeconds = 0.4f, .Gain = 0.3f, .Decay = 4.f},
+			{.Wave = W::Saw, .BaseHz = 110.f, .GlideRatio = 2.5f, .TailSeconds = 0.35f, .Gain = 0.12f, .Decay = 5.f}};
+		static const FLayer Bump[] = {
+			{.Wave = W::Noise, .BaseHz = 900.f, .GlideRatio = 0.2f, .TailSeconds = 0.25f, .Gain = 0.45f, .Decay = 14.f},
+			{.Wave = W::Square, .BaseHz = 140.f, .GlideRatio = 0.5f, .TailSeconds = 0.2f, .Gain = 0.2f, .Decay = 16.f}};
+		static const FLayer Crash[] = {
+			{.Wave = W::Noise, .BaseHz = 1800.f, .GlideRatio = 1.f / 30.f, .TailSeconds = 1.1f, .Gain = 0.55f, .Decay = 3.f},
+			{.Wave = W::Square, .BaseHz = 220.f, .GlideRatio = 40.f / 220.f, .TailSeconds = 0.8f, .Gain = 0.2f, .Decay = 4.f}};
+		static const FLayer TimeWarn[] = {{.Wave = W::Square, .BaseHz = 987.77f, .TailSeconds = 0.08f, .Gain = 0.16f, .Decay = 30.f, .Duty = 0.25f}};
+		static const FLayer TimeUp[] = {
+			{.Wave = W::Square, .BaseHz = 392.f, .StepSeconds = 0.12f, .Steps = {0, -4, -7, -12}, .NumSteps = 4, .TailSeconds = 0.4f, .Gain = 0.18f, .Decay = 5.f},
+			{.Wave = W::Triangle, .BaseHz = 196.f, .StepSeconds = 0.12f, .Steps = {0, -4, -7, -12}, .NumSteps = 4, .TailSeconds = 0.4f, .Gain = 0.2f, .Decay = 5.f}};
+		static const FLayer Finish[] = {
+			{.Wave = W::Square, .BaseHz = 523.25f, .StepSeconds = 0.11f, .Steps = {0, 4, 7, 12, 7, 12}, .NumSteps = 6, .TailSeconds = 0.5f, .Gain = 0.16f, .Decay = 4.f},
+			{.Wave = W::Triangle, .BaseHz = 261.63f, .StepSeconds = 0.11f, .Steps = {0, 4, 7, 12, 7, 12}, .NumSteps = 6, .TailSeconds = 0.5f, .Gain = 0.2f, .Decay = 4.f}};
+		static const FLayer NewBest[] = {
+			{.Wave = W::Square, .BaseHz = 783.99f, .StepSeconds = 0.07f, .Steps = {0, 4, 7, 12, 16, 19, 24}, .NumSteps = 7, .TailSeconds = 0.5f, .Gain = 0.13f, .Decay = 5.f, .Duty = 0.25f},
+			{.Wave = W::Triangle, .BaseHz = 392.f, .StepSeconds = 0.16f, .Steps = {0, 7, 12}, .NumSteps = 3, .TailSeconds = 0.5f, .Gain = 0.2f, .Decay = 5.f}};
+		static const FLayer Type[] = {{.Wave = W::Square, .BaseHz = 1200.f, .TailSeconds = 0.03f, .Gain = 0.1f, .Decay = 80.f, .Duty = 0.25f}};
+		static const FLayer Delete[] = {{.Wave = W::Square, .BaseHz = 600.f, .GlideRatio = 0.6f, .TailSeconds = 0.05f, .Gain = 0.1f, .Decay = 50.f}};
+		static const FLayer Toggle[] = {
+			{.Wave = W::Square, .BaseHz = 700.f, .StepSeconds = 0.03f, .Steps = {0, 5}, .NumSteps = 2, .TailSeconds = 0.06f, .Gain = 0.12f, .Decay = 40.f}};
+		static const FLayer Error[] = {
+			{.Wave = W::Square, .BaseHz = 180.f, .StepSeconds = 0.09f, .Steps = {0, 0}, .NumSteps = 2, .TailSeconds = 0.12f, .Gain = 0.18f, .Decay = 12.f}};
+		static const FLayer Saved[] = {
+			{.Wave = W::Triangle, .BaseHz = 783.99f, .StepSeconds = 0.06f, .Steps = {0, 4, 7, 12}, .NumSteps = 4, .TailSeconds = 0.3f, .Gain = 0.2f, .Decay = 8.f},
+			{.Wave = W::Square, .BaseHz = 392.f, .StepSeconds = 0.08f, .Steps = {0, 7, 12}, .NumSteps = 3, .TailSeconds = 0.3f, .Gain = 0.1f, .Decay = 8.f}};
+
+		// TARGET ACQUISITION. Right answers rise and sparkle; a wrong input is low, dissonant and noisy; a timeout is a soft slow fall; the full success is the biggest rising run.
+		static const FLayer AcqReveal[] = {
+			{.Wave = W::Triangle, .BaseHz = 659.25f, .TailSeconds = 0.09f, .Gain = 0.18f, .Decay = 26.f}};
+		static const FLayer AcqGo[] = {
+			{.Wave = W::Square, .BaseHz = 880.f, .StepSeconds = 0.07f, .Steps = {0, 7}, .NumSteps = 2, .TailSeconds = 0.3f, .Gain = 0.16f, .Decay = 8.f},
+			{.Wave = W::Triangle, .BaseHz = 440.f, .StepSeconds = 0.07f, .Steps = {0, 7}, .NumSteps = 2, .TailSeconds = 0.3f, .Gain = 0.2f, .Decay = 8.f}};
+		static const FLayer AcqOk[] = {
+			{.Wave = W::Square, .BaseHz = 659.25f, .StepSeconds = 0.045f, .Steps = {0, 12}, .NumSteps = 2, .TailSeconds = 0.16f, .Gain = 0.15f, .Decay = 16.f, .Duty = 0.25f},
+			{.Wave = W::Sine, .BaseHz = 1318.5f, .TailSeconds = 0.22f, .Gain = 0.08f, .Decay = 12.f}};
+		static const FLayer AcqWrong[] = {
+			{.Wave = W::Square, .BaseHz = 130.81f, .StepSeconds = 0.11f, .Steps = {0, -1}, .NumSteps = 2, .TailSeconds = 0.3f, .Gain = 0.22f, .Decay = 5.f},
+			{.Wave = W::Saw, .BaseHz = 98.f, .GlideRatio = 0.6f, .TailSeconds = 0.4f, .Gain = 0.16f, .Decay = 5.f},
+			{.Wave = W::Noise, .BaseHz = 900.f, .GlideRatio = 0.15f, .TailSeconds = 0.35f, .Gain = 0.32f, .Decay = 9.f}};
+		static const FLayer AcqTimeout[] = {
+			{.Wave = W::Triangle, .BaseHz = 440.f, .StepSeconds = 0.14f, .Steps = {0, -3, -7, -12}, .NumSteps = 4, .TailSeconds = 0.5f, .Gain = 0.22f, .Decay = 5.f},
+			{.Wave = W::Sine, .BaseHz = 220.f, .GlideRatio = 0.5f, .TailSeconds = 0.7f, .Gain = 0.12f, .Decay = 4.f}};
+		static const FLayer AcqSuccess[] = {
+			{.Wave = W::Square, .BaseHz = 523.25f, .StepSeconds = 0.07f, .Steps = {0, 4, 7, 12, 16, 19, 24}, .NumSteps = 7, .TailSeconds = 0.8f, .Gain = 0.14f, .Decay = 4.f, .Duty = 0.25f},
+			{.Wave = W::Triangle, .BaseHz = 261.63f, .StepSeconds = 0.14f, .Steps = {0, 7, 12, 19}, .NumSteps = 4, .TailSeconds = 0.8f, .Gain = 0.2f, .Decay = 4.f},
+			{.Wave = W::Sine, .BaseHz = 2093.f, .GlideRatio = 1.5f, .TailSeconds = 0.8f, .Gain = 0.07f, .Decay = 4.f}};
+		static const FLayer AcqWarn[] = {
+			{.Wave = W::Triangle, .BaseHz = 1174.66f, .StepSeconds = 0.09f, .Steps = {0, 0}, .NumSteps = 2, .TailSeconds = 0.07f, .Gain = 0.16f, .Decay = 30.f}};
+
+		struct FCueDef { const FLayer* Layers; int32 Count; };
+#define GT_CUE(Name) {Name, UE_ARRAY_COUNT(Name)}
+		static const FCueDef Table[] = {
+			GT_CUE(MenuMove), GT_CUE(MenuSelect), GT_CUE(MenuBack),
+			GT_CUE(CountBeep), GT_CUE(CountGo),
+			GT_CUE(Gate), GT_CUE(Bullseye), GT_CUE(Ring), GT_CUE(Boost), GT_CUE(Bump), GT_CUE(Crash),
+			GT_CUE(TimeWarn), GT_CUE(TimeUp), GT_CUE(Finish), GT_CUE(NewBest),
+			GT_CUE(Type), GT_CUE(Delete), GT_CUE(Toggle), GT_CUE(Error), GT_CUE(Saved),
+			GT_CUE(AcqReveal), GT_CUE(AcqGo), GT_CUE(AcqOk), GT_CUE(AcqWrong), GT_CUE(AcqTimeout), GT_CUE(AcqSuccess), GT_CUE(AcqWarn)};
+#undef GT_CUE
+		static_assert(UE_ARRAY_COUNT(Table) == static_cast<int32>(ECue::Count), "Every cue needs a definition");
+
+		const int32 Index = static_cast<int32>(Cue);
+		if (Index < 0 || Index >= static_cast<int32>(ECue::Count))
+		{
+			OutCount = 0;
+			return nullptr;
+		}
+		OutCount = Table[Index].Count;
+		return Table[Index].Layers;
+	}
+
+	float FSynth::CueDuration(ECue Cue)
+	{
+		int32 Count = 0;
+		const FLayer* Layers = CueLayers(Cue, Count);
+		float Longest = 0.f;
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			const FLayer& L = Layers[Index];
+			Longest = FMath::Max(Longest, static_cast<float>(FMath::Max(L.NumSteps - 1, 0)) * L.StepSeconds + L.TailSeconds);
+		}
+		return Longest;
+	}
+
+	void FSynth::Reset(uint32 Seed)
+	{
+		for (FVoice& Voice : Voices) { Voice = FVoice(); }
+		NextAge = 1;
+		NoiseState = Seed != 0 ? Seed : 0x6D2B79F5u;
+		EngineTarget = FEngineState();
+		Engine = FEngineState();
+		EngineKind = EEngine::None;
+		EngineLevel = 0.f;
+		for (double& Phase : EnginePhase) { Phase = 0.0; }
+		for (float& Filter : EngineFilter) { Filter = 0.f; }
+		EngineHz = 0.f;
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			NoiseCoef[Index] = 0.f;
+			NoiseNorm[Index] = 0.f;
+		}
+	}
+
+	float FSynth::Noise()
+	{
+		NoiseState ^= NoiseState << 13;
+		NoiseState ^= NoiseState >> 17;
+		NoiseState ^= NoiseState << 5;
+		return static_cast<float>(static_cast<double>(NoiseState) * (2.0 / 4294967296.0) - 1.0);
+	}
+
+	void FSynth::Trigger(ECue Cue, float Pitch)
+	{
+		int32 Count = 0;
+		const FLayer* Layers = CueLayers(Cue, Count);
+		for (int32 LayerIndex = 0; LayerIndex < Count; ++LayerIndex)
+		{
+			FVoice* Slot = nullptr;
+			for (FVoice& Voice : Voices)
+			{
+				if (!Voice.Layer)
+				{
+					Slot = &Voice;
+					break;
+				}
+				if (!Slot || Voice.Age < Slot->Age) { Slot = &Voice; }
+			}
+			const FLayer& L = Layers[LayerIndex];
+			FVoice& V = *Slot;
+			V = FVoice();
+			V.Layer = &L;
+			V.Pitch = FMath::Clamp(Pitch, 0.1f, 8.f);
+			V.StepSamples = FMath::Max(1, FMath::RoundToInt(L.StepSeconds * SampleRate));
+			V.TotalSamples = FMath::Max(L.NumSteps - 1, 0) * V.StepSamples + FMath::Max(1, FMath::RoundToInt(L.TailSeconds * SampleRate));
+			V.Age = NextAge++;
+			V.GlideMul = static_cast<float>(FMath::Pow(static_cast<double>(FMath::Max(L.GlideRatio, 0.001f)), 1.0 / V.TotalSamples));
+			V.EnvMul = static_cast<float>(FMath::Exp(-static_cast<double>(L.Decay) / SampleRate));
+		}
+	}
+
+	int32 FSynth::ActiveVoices() const
+	{
+		int32 Count = 0;
+		for (const FVoice& Voice : Voices) { Count += Voice.Layer ? 1 : 0; }
+		return Count;
+	}
+
+	float FSynth::RenderVoice(FVoice& V)
+	{
+		if (!V.Layer) { return 0.f; }
+		if (V.Sample >= V.TotalSamples)
+		{
+			V.Layer = nullptr;
+			return 0.f;
+		}
+		const FLayer& L = *V.Layer;
+		const int32 Step = FMath::Min(V.Sample / V.StepSamples, FMath::Max(L.NumSteps - 1, 0));
+		if (Step != V.Step)
+		{
+			V.Step = Step;
+			V.NoteHz = L.BaseHz * V.Pitch * static_cast<float>(FMath::Pow(2.0, L.Steps[Step] / 12.0));
+			V.Env = 1.f;
+		}
+		const double Hz = static_cast<double>(V.NoteHz) * V.Glide;
+		const double Dt = FMath::Min(Hz / SampleRate, 0.45);
+		float Osc = 0.f;
+		switch (L.Wave)
+		{
+		case EWave::Square: Osc = Pulse(V.Phase, Dt, L.Duty); break;
+		case EWave::Triangle: Osc = Triangle(V.Phase); break;
+		case EWave::Saw: Osc = Saw(V.Phase, Dt); break;
+		case EWave::Sine: Osc = static_cast<float>(FMath::Sin(TwoPi * V.Phase)); break;
+		case EWave::Noise:
+		{
+			// The glide sweeps the cutoff; normalising keeps loudness steady as it moves.
+			const float Coef = OnePoleCoef(Hz);
+			V.Lowpass += Coef * (Noise() - V.Lowpass);
+			Osc = V.Lowpass * static_cast<float>(FMath::Sqrt((2.0 - Coef) / Coef)) * 0.577f;
+			break;
+		}
+		}
+		const float Attack = FMath::Min(1.f, static_cast<float>(V.Sample - Step * V.StepSamples) / (0.002f * SampleRate));
+		const float Release = FMath::Min(1.f, static_cast<float>(V.TotalSamples - V.Sample) / (0.006f * SampleRate));
+		const float Out = Osc * L.Gain * V.Env * Attack * Release;
+		V.Env *= V.EnvMul;
+		V.Glide *= V.GlideMul;
+		Advance(V.Phase, Dt);
+		++V.Sample;
+		return Out;
+	}
+
+	void FSynth::UpdateEngineControl(int32 BlockFrames)
+	{
+		const float Smooth = static_cast<float>(1.0 - FMath::Exp(-static_cast<double>(BlockFrames) / (0.06 * SampleRate)));
+		const bool bSwitching = EngineTarget.Kind != EngineKind;
+		const float TargetLevel = bSwitching ? 0.f : FMath::Clamp(EngineTarget.Volume, 0.f, 1.f);
+		EngineLevel += (TargetLevel - EngineLevel) * Smooth;
+		if (bSwitching && EngineLevel < 0.002f)
+		{
+			// Faded out: swap the engine voice and fade the new one in from rest.
+			EngineKind = EngineTarget.Kind;
+			EngineLevel = 0.f;
+			for (double& Phase : EnginePhase) { Phase = 0.0; }
+			for (float& Filter : EngineFilter) { Filter = 0.f; }
+		}
+		Engine.Power += (FMath::Clamp(EngineTarget.Power, 0.f, 1.f) - Engine.Power) * Smooth;
+		Engine.Speed += (FMath::Clamp(EngineTarget.Speed, 0.f, 1.f) - Engine.Speed) * Smooth;
+		Engine.Boost += (FMath::Clamp(EngineTarget.Boost, 0.f, 1.f) - Engine.Boost) * Smooth;
+
+		const double P = Engine.Power;
+		double EngineNoiseHz = 2500.0;
+		double RoarHz = 800.0;
+		switch (EngineKind)
+		{
+		case EEngine::SmallRotor: EngineHz = static_cast<float>((190.0 + 280.0 * P) * (1.0 + 0.12 * Engine.Boost)); break;
+		case EEngine::LargeRotor: EngineHz = static_cast<float>((85.0 + 120.0 * P) * (1.0 + 0.08 * Engine.Boost)); EngineNoiseHz = 900.0; break;
+		case EEngine::Prop: EngineHz = static_cast<float>((70.0 + 140.0 * P) * (1.0 + 0.1 * Engine.Boost)); EngineNoiseHz = 1500.0; break;
+		case EEngine::Jet: EngineHz = static_cast<float>(1800.0 + 2400.0 * P); RoarHz = 350.0 + 1300.0 * P; break;
+		default: EngineHz = 0.f; break;
+		}
+		const double Cutoffs[4] = {EngineNoiseHz, 500.0 + 1800.0 * Engine.Speed, 160.0, RoarHz};
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			NoiseCoef[Index] = OnePoleCoef(Cutoffs[Index]);
+			NoiseNorm[Index] = static_cast<float>(FMath::Sqrt((2.0 - NoiseCoef[Index]) / NoiseCoef[Index]) * 0.577);
+		}
+	}
+
+	float FSynth::RenderEngine()
+	{
+		if (EngineKind == EEngine::None || EngineLevel <= 0.f) { return 0.f; }
+		const float P = Engine.Power;
+		const float V = Engine.Speed;
+		const float B = Engine.Boost;
+		auto LowNoise = [this](int32 Index)
+		{
+			EngineFilter[Index] += NoiseCoef[Index] * (Noise() - EngineFilter[Index]);
+			return EngineFilter[Index] * NoiseNorm[Index];
+		};
+		const double Dt = static_cast<double>(EngineHz) / SampleRate;
+		float S = 0.f;
+		switch (EngineKind)
+		{
+		case EEngine::SmallRotor:
+		{
+			const float Buzz = Saw(Advance(EnginePhase[0], Dt), Dt) + Saw(Advance(EnginePhase[1], Dt * 1.013), Dt * 1.013);
+			S = (0.08f * Buzz + 0.05f * (0.4f + P) * LowNoise(0)) * (0.6f + 0.4f * P);
+			break;
+		}
+		case EEngine::LargeRotor:
+		{
+			const float Chop = 0.6f + 0.4f * static_cast<float>(FMath::Sin(TwoPi * Advance(EnginePhase[2], Dt * 0.25)));
+			const float Tone = 0.12f * Saw(Advance(EnginePhase[0], Dt), Dt) + 0.08f * Pulse(Advance(EnginePhase[1], Dt * 0.5), Dt * 0.5, 0.5);
+			S = (Tone * Chop + 0.06f * LowNoise(0)) * (0.6f + 0.4f * P);
+			break;
+		}
+		case EEngine::Prop:
+		{
+			EngineFilter[4] += 0.17f * (Saw(Advance(EnginePhase[0], Dt), Dt) - EngineFilter[4]);
+			S = (0.3f * EngineFilter[4] + 0.04f * LowNoise(0)) * (0.6f + 0.4f * P);
+			break;
+		}
+		case EEngine::Jet:
+		{
+			const float Whine = static_cast<float>(FMath::Sin(TwoPi * Advance(EnginePhase[0], Dt)));
+			S = (0.1f + 0.12f * P) * LowNoise(3) + (0.02f + 0.03f * P) * Whine;
+			break;
+		}
+		default: break;
+		}
+		S += 0.18f * B * LowNoise(2);
+		S += 0.14f * V * V * LowNoise(1);
+		return S * EngineLevel;
+	}
+
+	void FSynth::Render(float* Out, int32 NumFrames)
+	{
+		if (!Out) { return; }
+		int32 Done = 0;
+		while (Done < NumFrames)
+		{
+			const int32 Block = FMath::Min(ControlBlock, NumFrames - Done);
+			UpdateEngineControl(Block);
+			for (int32 Frame = 0; Frame < Block; ++Frame)
+			{
+				float Sum = RenderEngine();
+				for (FVoice& Voice : Voices) { Sum += RenderVoice(Voice); }
+				Out[Done + Frame] = SoftClip(Sum * MasterGain);
+			}
+			Done += Block;
+		}
+	}
+}
