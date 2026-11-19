@@ -52,7 +52,8 @@ The packaged game is `Saved\Packaged\GroundTruth-Win\Windows\GroundTruth.exe`; s
 
 ## Cesium ion token (important)
 
-The terrain, aircraft imagery and splat scenes stream from Jake's Cesium ion account, so **a token from your own free ion account will not load them**. Ask Jake for the read-only Terrain Run token (shared through a password manager, never email or chat history). The token is never committed: it lives in `%USERPROFILE%\.config\groundtruth\cesium_ion_token` or the `CESIUM_ION_TOKEN` environment variable, and is read when the game or editor starts.
+The terrain, aircraft imagery and splat scenes stream from Jake's Cesium ion account, so **a token from your own free ion account will not load them**. Ask Jake for the read-only Terrain Run token (shared through a password manager, never email or chat history). One token covers everything. Jake creates it in Cesium ion (Access Tokens) as read-only (`assets:read` only, no write or account scopes) and limits it to these assets: 1 (Cesium World Terrain), 2 (Bing Maps Aerial), 3954 (Sentinel-2), 2275207 (Google Photorealistic 3D Tiles) and the splat scenes 6153019, 6153020, 6153023, 6153024, 6153034, 6153038, 6153042, 6153046, 6153528, 6153534, 6153538, 6153542.
+The token is never committed. `Setup-TerrainRun.ps1 -PromptToken` saves it to `%USERPROFILE%\.config\groundtruth\cesium_ion_token` and `cesium_ion_splat_token` (the splat scenes read the second one), or set the `CESIUM_ION_TOKEN` and `GT_SPLAT_ION_TOKEN` environment variables. It is read when the game or editor starts.
 
 ## For the Mac side (Jake)
 

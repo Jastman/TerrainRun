@@ -56,14 +56,17 @@ if (Test-Path $probe) {
 } else { Bad "Cesium Windows libraries missing. Run:  git lfs pull   (and check you cloned the whole repo)" }
 
 # Token
-$tokDir = Join-Path $env:USERPROFILE ".config\groundtruth"; $tokFile = Join-Path $tokDir "cesium_ion_token"
+$tokDir = Join-Path $env:USERPROFILE ".config\groundtruth"; $tokFile = Join-Path $tokDir "cesium_ion_token"; $splatFile = Join-Path $tokDir "cesium_ion_splat_token"
 if ($PromptToken) {
   $sec = Read-Host "Paste your Cesium ion token (hidden)" -AsSecureString
   $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)).Trim()
-  if ($plain) { New-Item -ItemType Directory -Force $tokDir | Out-Null; Set-Content -NoNewline -Path $tokFile -Value $plain; $plain = $null }
+  # The splat scenes read a second file (or GT_SPLAT_ION_TOKEN). One scoped token covers both, so write it to both.
+  if ($plain) { New-Item -ItemType Directory -Force $tokDir | Out-Null; Set-Content -NoNewline -Path $tokFile -Value $plain; Set-Content -NoNewline -Path $splatFile -Value $plain; $plain = $null }
 }
 if ($env:CESIUM_ION_TOKEN -or (Test-Path $tokFile)) { Ok "Cesium ion token found (not shown)" }
 else { Bad "No Cesium ion token. Ask Jake for the read-only Terrain Run token, then run this script with -PromptToken (or set CESIUM_ION_TOKEN)." }
+if ($env:GT_SPLAT_ION_TOKEN -or (Test-Path $splatFile)) { Ok "Splat token found (not shown)" }
+else { Bad "No splat token file. Re-run with -PromptToken (it writes both token files from the one token), or set GT_SPLAT_ION_TOKEN." }
 
 Write-Host ""
 if ($problems -eq 0) { Write-Host "All good. Build with:  powershell -ExecutionPolicy Bypass -File windows\Update-And-Build.ps1 -Launch" -ForegroundColor Green }
