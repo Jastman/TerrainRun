@@ -6,7 +6,7 @@
 //   proximity warning  a compact text under the clock and a pulsing edge in the screen margins when the line along the velocity vector meets the
 //                    terrain or a canyon wall inside the warning time (FGTFlightRun::GetImpactWarning; the wall is the canyon corridor, the ground the raster).
 //   crash            CRASHED across the view for the beat before the Debrief.
-//   speed readout    one small line under the height panel.
+//   speed readout    (moved 2026-12-02: the minimap block's altitude and speed line, GTUIScreensFlight.cpp DrawNavPod).
 //   boost bar        under the speed readout (2026-11-28): cyan and draining while boosting, red and pulsing RECHARGE while an emptied bar refills (locked),
 //                    dim while an unlocked bar tops up; boosting also adds a second, faster ring of streaks.
 // The middle of the view (the aircraft) and the bottom panels stay clear: streaks start 40 percent of the way out and fade toward the edge.
@@ -90,8 +90,9 @@ void FGTUIScreenKit::DrawFlightFx()
 		const FString Line = FString::Printf(TEXT("%s %.1f S  %s"), *Word, L.ImpactSeconds, *Advice);
 		const float W = 470.0f;
 		const FRgba Edge = Red;
-		// [Gemini GEM-UI] Keep Terrain Warning clear of MissionStartBanner (first 1.8 s, Y=250..396) and top-clamped NextGateMarker (Y=226..274).
-		const float WarnY = (S.StateSeconds < GTMissionStartBannerSeconds) ? 412.0f : 292.0f;
+		// [Gemini GEM-UI] Keep Terrain Warning clear of MissionStartBanner (first 1.8 s, Y=250..396). 2026-12-02: under the top strip (bottom y 244) and the point deltas (y 252..), and
+		// the gate marker's top clamp drops to y 430 while this is up (GTUIScreensFlight.cpp DrawNextGateMarker).
+		const float WarnY = (S.StateSeconds < GTMissionStartBannerSeconds) ? 412.0f : 338.0f;
 		P.Glass(FVector2f(0.5f * (kDesignWidth - W), WarnY), FVector2f(W, 62.0f), true, &Edge, 2.0f);
 		P.Text(Line, EGTUIFont::Mono, 34.0f, FVector2f(0.5f * kDesignWidth, WarnY + 12.0f), WithAlpha(White, 0.75f + 0.25f * Beat), EGTUIAlign::Center, 0.06f);
 	}
@@ -343,28 +344,8 @@ void FGTUIScreenKit::DrawFlightFx()
 		P.Text(TEXT("CRASHED"), EGTUIFont::Display, 150.0f, FVector2f(0.5f * kDesignWidth, 250.0f), Red, EGTUIAlign::Center, 0.0f, true);
 	}
 
-	// ---- speed readout (collision-free left column: X=54..294, Y=398..460)
-	// [Gemini GEM-UI] Compact 240x62 speed card showing KTS (+ Mach on HALCYON >= 0.45 M) for fixed-wing, M/S for multirotors.
-	if (L.bClockRunning && !L.bCrashed)
-	{
-		const FVector2f SpdPos(kMargin, 398.0f);
-		const FVector2f SpdSize(240.0f, 62.0f);
-		P.Glass(SpdPos, SpdSize);
-		if (!bMultirotor)
-		{
-			const int32 Knots = FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps * 1.94384449)));
-			P.Text(FString::Printf(TEXT("%d KTS"), Knots), EGTUIFont::Mono, 32.0f, FVector2f(SpdPos.X + 18.0f, SpdPos.Y + 13.0f), White, EGTUIAlign::Left, 0.04f);
-			const double Mach = L.SpeedMps / 340.29;
-			if (ActiveAircraft == EGTAircraftId::Halcyon && Mach >= 0.45)
-			{
-				P.Text(FString::Printf(TEXT("M%.2f"), Mach), EGTUIFont::Mono, kMinTextPx, FVector2f(SpdPos.X + SpdSize.X - 14.0f, SpdPos.Y + 19.0f), Amber, EGTUIAlign::Right, 0.02f);
-			}
-		}
-		else
-		{
-			P.Text(FString::Printf(TEXT("%d M/S"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps)))), EGTUIFont::Mono, 36.0f, FVector2f(SpdPos.X + 20.0f, SpdPos.Y + 11.0f), White, EGTUIAlign::Left, 0.06f);
-		}
-	}
+	// ---- speed readout: moved (2026-12-02) into the minimap block, bottom right (GTUIScreensFlight.cpp DrawNavPod): "ALT 99 M . 14 M/S", knots for a fixed wing, and the
+	// Halcyon's Mach number from M0.45 as a third amber segment.
 
 	// ---- boost bar (collision-free left column: X=54..294, Y=470..532 — 118 px above pills, 136 px left of NextGateMarker)
 	// [Gemini GEM-UI] Stacked cleanly under Speed in the left column with a 12 px bar.

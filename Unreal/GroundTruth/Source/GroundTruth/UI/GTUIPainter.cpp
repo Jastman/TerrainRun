@@ -351,6 +351,22 @@ void FGTUIPainter::ImageFitRect(const FSlateBrush* Brush, float ImageAspect, FVe
 	Image(Brush, Pos + 0.5f * (Size - Fit), Fit, TintColor);
 }
 
+void FGTUIPainter::ImageCircleUV(const FSlateBrush* Brush, FVector2f UV0, FVector2f UV1, FVector2f Center, float Radius, const GTUI::FRgba& TintColor)
+{
+	if (!Brush || !(Radius > 0.0f)) { return; }
+	// A copy of the brush (same texture resource), drawn as a rounded box with a radius of half its size, showing only the UV window.
+	FSlateBrush Circle = *Brush;
+	Circle.DrawAs = ESlateBrushDrawType::RoundedBox;
+	const float LocalRadius = Radius * Scale;
+	Circle.OutlineSettings.CornerRadii = FVector4(LocalRadius, LocalRadius, LocalRadius, LocalRadius);
+	Circle.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+	Circle.OutlineSettings.Color = FSlateColor(FLinearColor::Transparent);
+	Circle.OutlineSettings.Width = 0.0f;
+	Circle.SetUVRegion(FBox2f(UV0, UV1));
+	++Layer;
+	FSlateDrawElement::MakeBox(Elements, Layer, MakePaint(ToLocal(Center - FVector2f(Radius, Radius)), FVector2f(2.0f * Radius, 2.0f * Radius) * Scale), &Circle, ESlateDrawEffect::None, Tint(TintColor));
+}
+
 void FGTUIPainter::ClipBegin(FVector2f Pos, FVector2f Size)
 {
 	Elements.PushClip(FSlateClippingZone(MakePaint(ToLocal(Pos), Size * Scale)));

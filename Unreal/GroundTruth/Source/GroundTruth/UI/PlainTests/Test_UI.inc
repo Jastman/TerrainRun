@@ -973,7 +973,9 @@ GT_TEST(ui_radar_warning_and_gates_panels_stay_off_the_middle_of_the_screen)
 		if (bGates) { GT_CHECK(!Warning.Overlaps(Gates)); }
 	}
 	GT_CHECK(!Gates.Overlaps(Middle));
-	for (const FPanelRect& Other : FlyFixedPanels()) { GT_CHECK(!Gates.Overlaps(Other)); }
+	int Self = 0;   // the gate count is one of the fixed panels now (the top strip), so it is skipped once
+	for (const FPanelRect& Other : FlyFixedPanels()) { if (Other.X == Gates.X && Other.Y == Gates.Y && Other.W == Gates.W && Other.H == Gates.H) { ++Self; } else { GT_CHECK(!Gates.Overlaps(Other)); } }
+	GT_CHECK_EQ(Self, 1);
 }
 
 GT_TEST(ui_gate_pips_and_streak_tiers_on_the_fly_panel)
@@ -1190,4 +1192,172 @@ GT_TEST(ui_banked_score_counts_toward_the_live_score)
 	S.StateSerial = 8; S.Live.ScorePoints = 0;
 	A.Update(S, 1.0f / 60.0f);
 	GT_CHECK_NEAR(A.ScoreShown, 0.0, 1e-3);
+}
+
+// ---- the in-flight layout of 2026-12-02 (Jake: one strip at the top centre, a circular minimap, point deltas, a controller silhouette) ------------------------------------
+
+GT_TEST(ui_top_strip_is_centred_tall_in_the_middle_and_clear_of_the_aircraft_and_every_other_panel)
+{
+	using namespace GTUI;
+	const FPanelRect Clock = ClockPanelRect(), Score = ScorePanelRect(), Gates = GatesPanelRect();
+	// Centred on the screen, one top edge, the score panel the tallest, eight pixels apart.
+	GT_CHECK_NEAR(Clock.X + 0.5f * (Gates.X + Gates.W - Clock.X), 0.5f * kDesignWidth, 0.01);
+	GT_CHECK_NEAR(Clock.Y, kMargin, 1e-4); GT_CHECK_NEAR(Score.Y, kMargin, 1e-4); GT_CHECK_NEAR(Gates.Y, kMargin, 1e-4);
+	GT_CHECK(Score.H > Clock.H && Score.H > Gates.H);
+	GT_CHECK_NEAR(Score.X - (Clock.X + Clock.W), 8.0, 1e-3); GT_CHECK_NEAR(Gates.X - (Score.X + Score.W), 8.0, 1e-3);
+	GT_CHECK(Score.W >= 300.0f && Score.H >= 180.0f);    // the number is the biggest on screen: room for 96 px numerals and the combo chip
+	GT_CHECK(Clock.X >= kMargin && Gates.X + Gates.W <= kDesignWidth - kMargin);
+	// No two fixed Fly panels overlap, all of them end above the footer, and none sits on the aircraft (the chase camera puts it at the centre: about 400 x 250 px).
+	const FPanelRect Aircraft{770.0f, 420.0f, 400.0f, 250.0f};
+	const std::vector<FPanelRect> Panels = FlyFixedPanels();
+	GT_CHECK(Panels.size() >= 7);
+	for (size_t I = 0; I < Panels.size(); ++I)
+	{
+		GT_CHECK(Panels[I].X >= 0.0f && Panels[I].Y >= 0.0f && Panels[I].X + Panels[I].W <= kDesignWidth && Panels[I].Y + Panels[I].H <= kContentBottom + 0.01f);
+		GT_CHECK(!Panels[I].Overlaps(Aircraft));
+		for (size_t J = I + 1; J < Panels.size(); ++J) { GT_CHECK(!Panels[I].Overlaps(Panels[J])); }
+	}
+	// The radar warning (top right) stays clear of the strip.
+	GT_CHECK(!RadarWarningRect(true).Overlaps(Gates) && !RadarWarningRect(false).Overlaps(Gates));
+	GT_CHECK_NEAR(RadarWarningRect(true).Y, RadarWarningRect(false).Y, 1e-4);   // it no longer moves down for a gates panel
+}
+
+GT_TEST(ui_minimap_block_is_a_circle_with_its_pill_and_margin_gauge_and_ends_on_the_content_bottom)
+{
+	using namespace GTUI;
+	const FPanelRect Pod = MiniMapPodRect();
+	GT_CHECK_NEAR(Pod.Y + Pod.H, kContentBottom, 1e-3);                                   // the telemetry pill ends on the content bottom
+	GT_CHECK_NEAR(Pod.X + Pod.W, kDesignWidth - kMargin, 1e-3);                           // right margin
+	GT_CHECK(Pod.W >= kMiniMapDiameter);
+	GT_CHECK(Pod.H >= 20.0f + kMiniMapDiameter + 26.0f + 34.0f);                          // credit, circle, half the relay pill below the rim, the telemetry pill
+	const FPanelRect Margin = MarginIndicatorRect();
+	GT_CHECK(Margin.X == Pod.X && Margin.W == Pod.W && Margin.Y + Margin.H < Pod.Y);     // the radar margin sits right above, same width
+	GT_CHECK(ControlsCardRect(true).W > ControlsCardRect(false).W);
+	GT_CHECK_NEAR(ControlsCardRect(true).Y + ControlsCardRect(true).H, kContentBottom, 1e-3);
+}
+
+GT_TEST(ui_point_deltas_fade_in_then_out_and_are_gone_after_one_second)
+{
+	using namespace GTUI;
+	GT_CHECK_NEAR(kScoreDeltaSeconds, 1.0, 1e-9);
+	GT_CHECK_NEAR(ScoreDeltaAlpha(-0.1), 0.0, 1e-6);
+	GT_CHECK_NEAR(ScoreDeltaAlpha(0.0), 0.0, 1e-6);
+	GT_CHECK_NEAR(ScoreDeltaAlpha(0.06), 0.5, 1e-4);                                       // in over 0.12 s
+	GT_CHECK_NEAR(ScoreDeltaAlpha(0.12), 1.0, 1e-4);
+	GT_CHECK_NEAR(ScoreDeltaAlpha(0.5), 1.0, 1e-6);                                        // held
+	GT_CHECK_NEAR(ScoreDeltaAlpha(0.8), 0.5, 1e-4);                                        // out over the last 0.4 s
+	GT_CHECK_NEAR(ScoreDeltaAlpha(1.0), 0.0, 1e-6);
+	GT_CHECK_NEAR(ScoreDeltaAlpha(1.5), 0.0, 1e-6);
+	for (double Age = 0.0; Age <= 1.2; Age += 0.01) { const float A = ScoreDeltaAlpha(Age); GT_CHECK(A >= 0.0f && A <= 1.0f); }
+	// It starts 14 px above its slot, is in place at 0.12 s and has drifted 16 px by the end.
+	GT_CHECK_NEAR(ScoreDeltaDrift(0.0), -14.0, 1e-4);
+	GT_CHECK_NEAR(ScoreDeltaDrift(0.12), 0.0, 1e-4);
+	GT_CHECK_NEAR(ScoreDeltaDrift(1.0), 16.0, 1e-4);
+	// A gate pass is the cyan gain; a missed gate and a lost combo are the red ones.
+	FGTScorePop Pop;
+	Pop.Kind = EGTScorePopKind::GatePass;  GT_CHECK(!ScoreDeltaIsLoss(Pop));
+	Pop.Kind = EGTScorePopKind::GateMiss;  GT_CHECK(ScoreDeltaIsLoss(Pop));
+	Pop.Kind = EGTScorePopKind::ComboLost; GT_CHECK(ScoreDeltaIsLoss(Pop));
+}
+
+GT_TEST(ui_gamepad_card_outline_is_a_symmetric_controller_and_each_callout_is_one_word)
+{
+	using namespace GTUI;
+	const std::vector<FGamepadPoint> Outline = GamepadOutline();
+	GT_CHECK(Outline.size() > 40);
+	float MinX = 1e9f, MaxX = -1e9f, MinY = 1e9f, MaxY = -1e9f;
+	for (const FGamepadPoint& Pt : Outline) { MinX = std::min(MinX, Pt.X); MaxX = std::max(MaxX, Pt.X); MinY = std::min(MinY, Pt.Y); MaxY = std::max(MaxY, Pt.Y); }
+	GT_CHECK(MinX >= 0.0f && MaxX <= 360.01f && MinY >= 0.0f && MaxY <= GamepadBoxHeight() + 0.01f);   // inside the 360 x ~250 box (the shoulders reach the top edge)
+	GT_CHECK_NEAR(MinX + MaxX, 360.0, 1.0);                                               // symmetric about the middle (a drawn outline: within a unit)
+	// Every point has a mirror image on the other side (within 1.5 units: the artwork is hand drawn).
+	for (const FGamepadPoint& Pt : Outline)
+	{
+		bool bMirror = false;
+		for (const FGamepadPoint& Q : Outline) { if (std::fabs(Q.X - (360.0f - Pt.X)) < 1.5f && std::fabs(Q.Y - Pt.Y) < 1.5f) { bMirror = true; break; } }
+		GT_CHECK(bMirror);
+	}
+	for (EGTAircraftId Aircraft : {EGTAircraftId::Lantern, EGTAircraftId::Petrel})
+	{
+		const std::vector<FGamepadCallout> Calls = GamepadCallouts(Aircraft);
+		GT_CHECK_EQ(Calls.size(), 7);                                                     // LT LB LS RT RB Y RS
+		float LastLeft = -1e9f, LastRight = -1e9f;
+		for (const FGamepadCallout& C : Calls)
+		{
+			GT_CHECK(!C.Label.empty() && C.Label.size() <= 6);                            // one short word
+			for (char Ch : C.Label) { GT_CHECK(Ch >= 0x41 && Ch <= 0x5A); }               // capitals only
+			GT_CHECK(C.Anchor.X > 0.0f && C.Anchor.X < 360.0f && C.Anchor.Y > 0.0f && C.Anchor.Y < GamepadBoxHeight());
+			// Labels on one side are at least 36 px apart (24 px type), and the text fits the 700 px card: left words end at x 150, right words start at x 560.
+			float& Last = C.bLeft ? LastLeft : LastRight;
+			GT_CHECK(C.LabelY - Last >= 36.0f);
+			Last = C.LabelY;
+			GT_CHECK(C.LabelY >= 14.0f && C.LabelY <= 280.0f);
+			const float TextW = 17.0f * static_cast<float>(C.Label.size());               // 24 px mono with its tracking
+			GT_CHECK(C.bLeft ? 150.0f - TextW >= 8.0f : 560.0f + TextW <= 692.0f);
+		}
+	}
+	// The real artwork: the shape and circle sets are there, the sticks and Y callouts sit on their circles, and the shoulder callouts sit inside the shoulder bumps.
+	{
+		const std::vector<FGamepadShape> Shapes = GamepadShapes();
+		const std::vector<FGamepadCircle> Circles = GamepadCircles();
+		auto HasShape = [&](const char* Role) { for (const FGamepadShape& Shape : Shapes) { if (Shape.Role == Role && Shape.Points.size() >= 12) { return true; } } return false; };
+		GT_CHECK(HasShape("BODY") && HasShape("SHOULDER_L") && HasShape("SHOULDER_R") && HasShape("DPAD_CROSS") && HasShape("SHARE"));
+		GT_CHECK_EQ(Circles.size(), 12);
+		auto CircleOf = [&](const char* Role) { for (const FGamepadCircle& C : Circles) { if (C.Role == Role) { return C; } } return FGamepadCircle(); };
+		const std::vector<FGamepadCallout> Calls = GamepadCallouts(EGTAircraftId::Lantern);
+		for (const FGamepadCallout& C : Calls)
+		{
+			if (C.Control == "LS" || C.Control == "RS" || C.Control == "Y")
+			{
+				const FGamepadCircle Ring = CircleOf(C.Control.c_str());
+				GT_CHECK(Ring.R > 5.0f && std::hypot(C.Anchor.X - Ring.X, C.Anchor.Y - Ring.Y) < 0.5f);
+			}
+		}
+		// The left stick is left of the right stick and above it; Y is the top button of the cluster.
+		GT_CHECK(CircleOf("LS").X < CircleOf("RS").X && CircleOf("LS").Y < CircleOf("RS").Y);
+		GT_CHECK(CircleOf("Y").Y < CircleOf("A").Y && CircleOf("X").X < CircleOf("B").X);
+		// Shoulder callouts: the left ones inside the left bump's bounds, the right ones inside the right bump's.
+		auto Bounds = [&](const char* Role, float& X0, float& X1, float& Y0, float& Y1)
+		{
+			X0 = Y0 = 1e9f; X1 = Y1 = -1e9f;
+			for (const FGamepadShape& Shape : Shapes) { if (Shape.Role == Role) { for (const FGamepadPoint& Pt : Shape.Points) { X0 = std::min(X0, Pt.X); X1 = std::max(X1, Pt.X); Y0 = std::min(Y0, Pt.Y); Y1 = std::max(Y1, Pt.Y); } } }
+		};
+		float LX0, LX1, LY0, LY1, RX0, RX1, RY0, RY1;
+		Bounds("SHOULDER_L", LX0, LX1, LY0, LY1); Bounds("SHOULDER_R", RX0, RX1, RY0, RY1);
+		for (const FGamepadCallout& C : Calls)
+		{
+			if (C.Control == "LT" || C.Control == "LB") { GT_CHECK(C.Anchor.X >= LX0 && C.Anchor.X <= LX1 && C.Anchor.Y >= LY0 - 0.5f && C.Anchor.Y <= LY1 + 0.5f); }
+			if (C.Control == "RT" || C.Control == "RB") { GT_CHECK(C.Anchor.X >= RX0 && C.Anchor.X <= RX1 && C.Anchor.Y >= RY0 - 0.5f && C.Anchor.Y <= RY1 + 0.5f); }
+		}
+	}
+	// The wording follows the aircraft (the same actions as FlyPrompts): the multirotor climbs on RT and descends on LT, the fixed wing boosts and brakes.
+	auto Word = [](const std::vector<FGamepadCallout>& Calls, const char* Control) { for (const FGamepadCallout& C : Calls) { if (C.Control == Control) { return C.Label; } } return std::string(); };
+	const std::vector<FGamepadCallout> Quad = GamepadCallouts(EGTAircraftId::Lantern), Wing = GamepadCallouts(EGTAircraftId::Petrel);
+	GT_CHECK(Word(Quad, "RT") == "UP" && Word(Quad, "LT") == "DOWN" && Word(Quad, "LS") == "MOVE" && Word(Quad, "RS") == "TURN");
+	GT_CHECK(Word(Wing, "RT") == "BOOST" && Word(Wing, "LT") == "BRAKE" && Word(Wing, "LS") == "STEER" && Word(Wing, "LB") == "RUDDER" && Word(Wing, "RB") == "RUDDER");
+	GT_CHECK(Word(Quad, "Y") == "CAMERA" && Word(Wing, "Y") == "CAMERA");
+}
+
+GT_TEST(ui_circle_clip_keeps_only_the_inside_of_a_segment)
+{
+	using namespace GTUI;
+	float T0 = -1.0f, T1 = -1.0f;
+	// Fully inside: the whole segment.
+	GT_CHECK(ClipSegmentToCircle(-10.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 50.0f, T0, T1));
+	GT_CHECK_NEAR(T0, 0.0, 1e-6); GT_CHECK_NEAR(T1, 1.0, 1e-6);
+	// Fully outside, on either side or missing the circle.
+	GT_CHECK(!ClipSegmentToCircle(100.0f, 0.0f, 200.0f, 0.0f, 0.0f, 0.0f, 50.0f, T0, T1));
+	GT_CHECK(!ClipSegmentToCircle(-100.0f, 80.0f, 100.0f, 80.0f, 0.0f, 0.0f, 50.0f, T0, T1));
+	// Straight through: the ends are where it meets the circle, and those points are ON the circle.
+	GT_CHECK(ClipSegmentToCircle(-100.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 50.0f, T0, T1));
+	GT_CHECK_NEAR(-100.0f + 200.0f * T0, -50.0, 1e-3); GT_CHECK_NEAR(-100.0f + 200.0f * T1, 50.0, 1e-3);
+	// Leaving the circle: starts inside, ends outside.
+	GT_CHECK(ClipSegmentToCircle(0.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 50.0f, T0, T1));
+	GT_CHECK_NEAR(T0, 0.0, 1e-6); GT_CHECK_NEAR(100.0f * T1, 50.0, 1e-3);
+	// Off-centre circle and a slanted segment: the clipped end lies on the circle.
+	GT_CHECK(ClipSegmentToCircle(300.0f, 300.0f, 500.0f, 380.0f, 400.0f, 340.0f, 30.0f, T0, T1));
+	const float Ex = 300.0f + 200.0f * T1, Ey = 300.0f + 80.0f * T1;
+	GT_CHECK(std::fabs(std::hypot(Ex - 400.0f, Ey - 340.0f) - 30.0f) < 0.01f || T1 >= 1.0f);
+	// A zero-length segment is inside or outside.
+	GT_CHECK(ClipSegmentToCircle(1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 5.0f, T0, T1));
+	GT_CHECK(!ClipSegmentToCircle(9.0f, 9.0f, 9.0f, 9.0f, 0.0f, 0.0f, 5.0f, T0, T1));
 }

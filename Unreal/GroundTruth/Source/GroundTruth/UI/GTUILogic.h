@@ -364,14 +364,68 @@ namespace GTUI
 		float X = 0.0f, Y = 0.0f, W = 0.0f, H = 0.0f;
 		bool Overlaps(const FPanelRect& O) const { return X < O.X + O.W && O.X < X + W && Y < O.Y + O.H && O.Y < Y + H; }
 	};
-	FPanelRect GatesPanelRect();
-	/** The live score panel (2026-12-02): top left, between the objective and the clock, so it reads first and stays clear of the right-hand radar warning. */
+	// ---- the in-flight layout (2026-12-02, Jake: one strip at the top centre, one circular minimap, nothing else in the corners) ----------------------------
+	/** The top-centre strip, left to right: the clock, the score (the tallest, the biggest number) and the gate count. 8 px apart, 820 px wide, centred on the
+	 *  screen. It stays clear of the right-edge radar warning and of the aircraft; the point deltas, the stand-by plate and the terrain warning hang under it. */
+	FPanelRect ClockPanelRect();
 	FPanelRect ScorePanelRect();
+	FPanelRect GatesPanelRect();
+	/** The radar warning, top right. The gate count moved into the strip, so it no longer sits under a gates panel (bHasGates is kept for the callers). */
 	FPanelRect RadarWarningRect(bool bHasGates);
-	/** The compact radar-margin indicator, right-aligned with and directly above the mini-map (Jake, Nov 18: the old centre panel was far too big). */
+	/** The circular minimap block, bottom right: the imagery credit on top, the circle, the relay pill on its lower rim, the altitude and speed line under it. */
+	inline constexpr float kMiniMapDiameter = 300.0f;
+	FPanelRect MiniMapPodRect();
+	/** The compact radar-margin indicator, right-aligned with and directly above the minimap (radar rules only; they are off in the shipped config). */
 	FPanelRect MarginIndicatorRect();
-	/** The other Fly panels (objective, clock, height, margin gauge, mini-map, prompts), for the layout test. */
+	/** The start-of-mission controls card, bottom left: the keyboard cap list (440 wide) or the gamepad silhouette (700 wide). */
+	FPanelRect ControlsCardRect(bool bGamepad);
+	/** The fixed Fly panels (clock, score, gates, stand-by plate, boost bar, margin gauge, minimap, the larger controls card), for the layout test. */
 	std::vector<FPanelRect> FlyFixedPanels();
+
+	/** Point deltas (Jake, 2026-12-02): "+1,125" or "COMBO LOST" floats under the score and is gone one second after it began. */
+	inline constexpr double kScoreDeltaSeconds = 1.0;
+	/** Opacity 0..1: in over 0.12 s, out over the last 0.4 s, 0 from kScoreDeltaSeconds on. */
+	float ScoreDeltaAlpha(double AgeSeconds);
+	/** Vertical offset in design pixels: 14 px above its slot at birth, settled by 0.12 s, then a 16 px drift down as it fades. */
+	float ScoreDeltaDrift(double AgeSeconds);
+	/** True for the red ones (a missed gate, a lost combo). */
+	bool ScoreDeltaIsLoss(const FGTScorePop& Pop);
+
+	/** The gamepad controls card (2026-12-02): Jake's Xbox controller outline with a leader line from each control in use to one word. The drawing is generated data
+	 *  (Tools/gamepad_outline/svg_to_cpp.py from his SVG): the points are in a 360 x GamepadBoxHeight() box that the card places at its own origin. */
+	struct FGamepadPoint
+	{
+		float X = 0.0f, Y = 0.0f;
+	};
+	/** The body outline (a closed polygon). */
+	std::vector<FGamepadPoint> GamepadOutline();
+	/** The closed outlines: Role "BODY", "SHOULDER_L", "SHOULDER_R" (the bumper and trigger bump on top), "DPAD_CROSS", "SHARE". */
+	struct FGamepadShape
+	{
+		std::string Role;
+		std::vector<FGamepadPoint> Points;
+	};
+	std::vector<FGamepadShape> GamepadShapes();
+	/** The circles: Role "LS", "LS_OUTER", "RS", "RS_OUTER" (the two rings of a stick), "Y", "A", "B", "X", "DPAD", "VIEW", "MENU", "XBOX". */
+	struct FGamepadCircle
+	{
+		std::string Role;
+		float X = 0.0f, Y = 0.0f, R = 0.0f;
+	};
+	std::vector<FGamepadCircle> GamepadCircles();
+	float GamepadBoxHeight();
+	struct FGamepadCallout
+	{
+		std::string Control;      // "LT", "LB", "LS", "RT", "RB", "Y", "RS"
+		bool bLeft = false;       // the label is left of the controller
+		float LabelY = 0.0f;      // where the leader line ends, in card coordinates (the label sits on it)
+		FGamepadPoint Anchor;     // the control, in controller coordinates
+		std::string Label;        // one capitalised word
+	};
+	std::vector<FGamepadCallout> GamepadCallouts(EGTAircraftId Aircraft);
+
+	/** Clips segment A-B to a circle. True when part of it is inside; T0 and T1 (0..1 along the segment) are where the inside part begins and ends. */
+	bool ClipSegmentToCircle(float Ax, float Ay, float Bx, float By, float Cx, float Cy, float Radius, float& T0, float& T1);
 	/** One pip per gate (passed, current, upcoming, missed); empty without gates. */
 	std::vector<GTCue::EPip> GatePipStates(const FGTLiveFlight& Live);
 	/** "NEXT 240 M" while a gate is open, empty otherwise. */

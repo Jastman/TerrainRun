@@ -101,6 +101,12 @@ public:
 		if (!Brush) { return; }
 		Emit("{\"op\":\"image\",\"n\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"w\":%.1f,\"h\":%.1f}", Brush->Name.c_str(), Pos.X, Pos.Y + GroupRise, Size.X, Size.Y);
 	}
+	void ImageCircleUV(const FSlateBrush* Brush, FVector2f UV0, FVector2f UV1, FVector2f Center, float Radius, const GTUI::FRgba& Tint)
+	{
+		(void)Tint;
+		if (!Brush) { return; }
+		Emit("{\"op\":\"imagecircle\",\"n\":\"%s\",\"u0\":%.4f,\"v0\":%.4f,\"u1\":%.4f,\"v1\":%.4f,\"x\":%.1f,\"y\":%.1f,\"r\":%.1f}", Brush->Name.c_str(), UV0.X, UV0.Y, UV1.X, UV1.Y, Center.X, Center.Y + GroupRise, Radius);
+	}
 	void ClipBegin(FVector2f Pos, FVector2f Size) { Emit("{\"op\":\"clip\",\"x\":%.1f,\"y\":%.1f,\"w\":%.1f,\"h\":%.1f}", Pos.X, Pos.Y + GroupRise, Size.X, Size.Y); }
 	void ClipEnd() { Emit("{\"op\":\"unclip\"}"); }
 

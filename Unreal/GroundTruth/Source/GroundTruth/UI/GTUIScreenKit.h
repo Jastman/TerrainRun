@@ -57,7 +57,17 @@ private:
 	void DrawTerrainThumb(const std::string& TerrainText, FVector2f Pos, FVector2f Size);
 	void DrawBar(FVector2f Pos, float Fraction, const GTUI::FRgba& On, const GTUI::FRgba& Off);
 	void DrawStatBlock(FVector2f Pos, const FString& LabelText, const FString& Value, const GTUI::FRgba& ValueColor, float ValuePx);
-	void DrawMiniMap(FVector2f Pos, FVector2f Size, bool bSeen);
+	/** The circular minimap (2026-12-02): imagery cropped to a circle, the route clipped to it, the relay and the aircraft arrow kept inside it. */
+	void DrawMiniMap(FVector2f Centre, float Radius, bool bSeen);
+	/** The bottom-right block: imagery credit, the circular minimap, the relay pill (bearing arrow and distance) on its lower rim, altitude and speed beneath. */
+	void DrawNavPod(EGTAircraftId Aircraft, bool bSeen);
+	/** The strip's left wing: the mission clock and the par time. */
+	void DrawClockPanel();
+	/** The next gate: corner brackets and "NEXT 34 M" when the whole ring is in view, an edge arrow with the same label when it is not. */
+	void DrawNextGateMarker();
+	/** The start-of-mission controls: the keyboard cap list or the gamepad silhouette, faded by Fade (GTUIScreensFlight.cpp). */
+	void DrawControlsCard(EGTAircraftId Aircraft, float Fade);
+	void DrawGamepadCard(FVector2f Pos, EGTAircraftId Aircraft);
 	/** The Brief's route map: imagery, the route, numbered gates, the start and the target (2026-11-28). */
 	void DrawBriefMap(FVector2f Pos, FVector2f Size);
 	void DrawStructurePlan(FVector2f Pos, FVector2f Size);

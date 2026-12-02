@@ -91,6 +91,9 @@ public:
 	void ImageCover(const FSlateBrush* Brush, float ImageAspect, const GTUI::FRgba& Tint);
 	/** The image scaled to fit INSIDE the rectangle (design pixels), centred, nothing cropped. */
 	void ImageFitRect(const FSlateBrush* Brush, float ImageAspect, FVector2f Pos, FVector2f Size, const GTUI::FRgba& Tint);
+	/** The window UV0..UV1 (0..1 of the whole image) of an image drawn as a filled circle: a rounded box whose fill samples the texture. Centre and radius in
+	 *  design pixels. The circular minimap's imagery (2026-12-02); nothing else is clipped to a circle. */
+	void ImageCircleUV(const FSlateBrush* Brush, FVector2f UV0, FVector2f UV1, FVector2f Center, float Radius, const GTUI::FRgba& Tint);
 	/** Clip everything until ClipEnd to the rectangle. */
 	void ClipBegin(FVector2f Pos, FVector2f Size);
 	void ClipEnd();

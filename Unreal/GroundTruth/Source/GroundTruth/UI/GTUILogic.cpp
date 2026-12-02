@@ -762,41 +762,174 @@ namespace GTUI
 		return V;
 	}
 
-	FPanelRect GatesPanelRect() { return FPanelRect{kDesignWidth - kMargin - 300.0f, kMargin, 300.0f, 200.0f}; }
-
-	FPanelRect ScorePanelRect()
+	// The top-centre strip (2026-12-02). Widths 246 + 312 + 246 and two 8 px gaps = 820, centred: x 550..1370. The score panel is the tallest (190), the wings 160.
+	namespace
 	{
-		const float X = kMargin + 310.0f + 24.0f;               // right of the objective panel (310 wide)
-		const float ClockX = 0.5f * (kDesignWidth - 430.0f);    // the clock panel (430 wide, centred)
-		return FPanelRect{X, kMargin, ClockX - 24.0f - X, 200.0f};
+		constexpr float kStripWing = 246.0f, kStripCentre = 312.0f, kStripGap = 8.0f;
+		constexpr float kStripX = 0.5f * (kDesignWidth - (2.0f * kStripWing + kStripCentre + 2.0f * kStripGap));
 	}
 
-	FPanelRect RadarWarningRect(bool bHasGates)
+	FPanelRect ClockPanelRect() { return FPanelRect{kStripX, kMargin, kStripWing, 160.0f}; }
+	FPanelRect ScorePanelRect() { return FPanelRect{kStripX + kStripWing + kStripGap, kMargin, kStripCentre, 190.0f}; }
+	FPanelRect GatesPanelRect() { return FPanelRect{kStripX + kStripWing + kStripGap + kStripCentre + kStripGap, kMargin, kStripWing, 160.0f}; }
+
+	FPanelRect RadarWarningRect(bool /*bHasGates*/)
 	{
 		const float W = 480.0f;
-		return FPanelRect{kDesignWidth - kMargin - W, kMargin + (bHasGates ? GatesPanelRect().H + 24.0f : 0.0f), W, 204.0f};
+		return FPanelRect{kDesignWidth - kMargin - W, kMargin, W, 204.0f};
+	}
+
+	FPanelRect MiniMapPodRect()
+	{
+		// 20 px credit line, the 300 px circle, the relay pill over its lower rim (52 px tall, centred on the rim), the 34 px altitude and speed pill: 386 px, ending on kContentBottom.
+		constexpr float H = 386.0f;
+		return FPanelRect{kDesignWidth - kMargin - kMiniMapDiameter, kContentBottom - H, kMiniMapDiameter, H};
 	}
 
 	FPanelRect MarginIndicatorRect()
 	{
-		constexpr float MapW = 460.0f, MapH = 260.0f, Gap = 10.0f, H = 84.0f;
-		return FPanelRect{kDesignWidth - kMargin - MapW, kContentBottom - MapH - Gap - H, MapW, H};
+		const FPanelRect Pod = MiniMapPodRect();
+		constexpr float H = 96.0f, Gap = 12.0f;
+		return FPanelRect{Pod.X, Pod.Y - Gap - H, Pod.W, H};
+	}
+
+	FPanelRect ControlsCardRect(bool bGamepad)
+	{
+		const float W = bGamepad ? 700.0f : 440.0f, H = bGamepad ? 300.0f : 260.0f;   // keyboard: 5 rows ~254 px tall, ~425 px wide with the caps
+		return FPanelRect{kMargin, kContentBottom - H, W, H};
 	}
 
 	std::vector<FPanelRect> FlyFixedPanels()
 	{
-		// [Gemini GEM-UI] Collision-free left-column HUD stack: Alt AGL (240..388), Speed (398..460), Boost (470..532) clear of prompts (650+) & NextGateMarker (430+).
 		std::vector<FPanelRect> Out;
-		Out.push_back(FPanelRect{kMargin, kMargin, 310.0f, 164.0f});                                                  // objective
-		Out.push_back(FPanelRect{0.5f * (kDesignWidth - 430.0f), kMargin, 430.0f, 168.0f});                           // clock
-		Out.push_back(ScorePanelRect());                                                                              // live score (between the objective and the clock)
-		Out.push_back(FPanelRect{kMargin, 240.0f, 240.0f, 148.0f});                                                   // height above ground (Alt AGL)
-		Out.push_back(FPanelRect{kMargin, 398.0f, 240.0f, 62.0f});                                                    // speed readout
-		Out.push_back(FPanelRect{kMargin, 470.0f, 240.0f, 62.0f});                                                    // boost bar
-		Out.push_back(MarginIndicatorRect());                                                                         // margin indicator (above the mini-map)
-		Out.push_back(FPanelRect{kDesignWidth - kMargin - 460.0f, kContentBottom - 260.0f, 460.0f, 260.0f});          // mini-map (460 x 260, map pass 2026-11-12)
-		Out.push_back(FPanelRect{kMargin, kContentBottom - 260.0f, 440.0f, 260.0f});                                  // controls card (first 14 s; 5 rows ~254 px tall, ~425 px wide with keyboard caps)
+		Out.push_back(ClockPanelRect());
+		Out.push_back(ScorePanelRect());
+		Out.push_back(GatesPanelRect());
+		Out.push_back(FPanelRect{kMargin, 470.0f, 240.0f, 62.0f});                   // boost bar (fixed wing; GTUIFlightFx.cpp, unchanged: left column, y 470)
+		Out.push_back(MarginIndicatorRect());                                         // radar margin (radar rules only), above the minimap
+		Out.push_back(MiniMapPodRect());
+		Out.push_back(ControlsCardRect(true));                                        // the larger of the two cards (first 14 s)
 		return Out;
+	}
+
+	float ScoreDeltaAlpha(double AgeSeconds)
+	{
+		const float Age = static_cast<float>(AgeSeconds);
+		if (!(Age >= 0.0f) || Age >= static_cast<float>(kScoreDeltaSeconds)) { return 0.0f; }
+		return Clamp01(Age / 0.12f) * Clamp01((static_cast<float>(kScoreDeltaSeconds) - Age) / 0.4f);
+	}
+
+	float ScoreDeltaDrift(double AgeSeconds)
+	{
+		const float Age = static_cast<float>(std::max(0.0, AgeSeconds));
+		if (Age < 0.12f) { return -14.0f * (1.0f - EaseOutCubic(Age / 0.12f)); }
+		return 16.0f * Clamp01((Age - 0.12f) / (static_cast<float>(kScoreDeltaSeconds) - 0.12f));
+	}
+
+	bool ScoreDeltaIsLoss(const FGTScorePop& Pop) { return Pop.Kind != EGTScorePopKind::GatePass; }
+
+	// BEGIN generated gamepad outline (Tools/gamepad_outline/svg_to_cpp.py from Jake's Xbox controller outline SVG; do not edit by hand)
+	// The controller box is 360 x 250.2 card units; origin = the body's top left.
+	static const FGamepadPoint kBodyPts[] = {{308.5f, 31.0f}, {301.0f, 24.9f}, {293.1f, 19.9f}, {284.9f, 16.0f}, {276.7f, 13.1f}, {268.6f, 11.0f}, {261.0f, 9.5f}, {253.9f, 8.7f}, {247.6f, 8.2f}, {242.4f, 8.1f}, {238.4f, 8.2f}, {235.8f, 8.3f}, {234.9f, 8.4f}, {180.1f, 6.9f}, {125.1f, 8.4f}, {124.2f, 8.3f}, {121.6f, 8.2f}, {117.6f, 8.1f}, {112.4f, 8.2f}, {106.1f, 8.7f}, {99.0f, 9.5f}, {91.4f, 11.0f}, {83.3f, 13.1f}, {75.1f, 16.0f}, {66.9f, 19.9f}, {59.0f, 24.9f}, {51.5f, 31.0f}, {50.4f, 33.4f}, {47.4f, 40.3f}, {42.9f, 50.9f}, {37.3f, 64.5f}, {30.9f, 80.5f}, {24.3f, 98.2f}, {17.7f, 116.9f}, {11.6f, 135.9f}, {6.4f, 154.6f}, {2.4f, 172.3f}, {0.2f, 188.2f}, {0.0f, 201.7f}, {0.0f, 202.5f}, {0.0f, 204.7f}, {0.3f, 208.1f}, {0.9f, 212.3f}, {2.0f, 217.3f}, {3.8f, 222.6f}, {6.3f, 228.2f}, {9.8f, 233.7f}, {14.3f, 238.9f}, {20.1f, 243.5f}, {27.2f, 247.4f}, {35.9f, 250.2f}, {36.3f, 250.0f}, {37.5f, 249.2f}, {39.5f, 247.8f}, {42.2f, 245.7f}, {45.6f, 242.9f}, {49.7f, 239.2f}, {54.5f, 234.7f}, {59.8f, 229.3f}, {65.7f, 223.0f}, {72.2f, 215.5f}, {79.1f, 207.0f}, {86.6f, 197.3f}, {86.9f, 196.9f}, {87.7f, 195.8f}, {89.2f, 194.2f}, {91.1f, 192.3f}, {93.6f, 190.1f}, {96.6f, 187.7f}, {100.0f, 185.4f}, {103.9f, 183.3f}, {108.2f, 181.5f}, {113.0f, 180.2f}, {118.2f, 179.5f}, {123.7f, 179.5f}, {179.9f, 179.7f}, {236.3f, 179.5f}, {241.8f, 179.5f}, {247.0f, 180.2f}, {251.8f, 181.5f}, {256.1f, 183.3f}, {260.0f, 185.4f}, {263.4f, 187.7f}, {266.4f, 190.1f}, {268.9f, 192.3f}, {270.8f, 194.2f}, {272.3f, 195.8f}, {273.1f, 196.9f}, {273.4f, 197.3f}, {280.9f, 207.0f}, {287.8f, 215.5f}, {294.3f, 223.0f}, {300.2f, 229.3f}, {305.5f, 234.7f}, {310.3f, 239.2f}, {314.4f, 242.9f}, {317.8f, 245.7f}, {320.5f, 247.8f}, {322.5f, 249.2f}, {323.7f, 250.0f}, {324.1f, 250.2f}, {332.8f, 247.4f}, {339.9f, 243.5f}, {345.7f, 238.9f}, {350.2f, 233.7f}, {353.7f, 228.2f}, {356.2f, 222.6f}, {358.0f, 217.3f}, {359.1f, 212.3f}, {359.7f, 208.1f}, {360.0f, 204.7f}, {360.0f, 202.5f}, {360.0f, 201.7f}, {359.8f, 188.2f}, {357.6f, 172.3f}, {353.6f, 154.6f}, {348.4f, 135.9f}, {342.3f, 116.9f}, {335.7f, 98.2f}, {329.1f, 80.5f}, {322.7f, 64.5f}, {317.1f, 50.9f}, {312.6f, 40.3f}, {309.6f, 33.4f}};
+	static const FGamepadPoint kShoulderLPts[] = {{53.2f, 29.5f}, {53.3f, 29.1f}, {53.8f, 27.9f}, {54.8f, 26.1f}, {56.1f, 23.7f}, {58.1f, 21.0f}, {60.6f, 18.1f}, {63.9f, 15.0f}, {67.8f, 11.9f}, {72.6f, 8.9f}, {78.3f, 6.1f}, {84.9f, 3.7f}, {92.6f, 1.8f}, {101.3f, 0.6f}, {111.2f, 0.0f}, {111.6f, 0.1f}, {112.0f, 0.1f}, {112.3f, 0.2f}, {112.7f, 0.3f}, {113.2f, 0.4f}, {113.6f, 0.5f}, {114.1f, 0.6f}, {114.5f, 0.7f}, {114.9f, 0.9f}, {115.3f, 1.0f}, {115.7f, 1.2f}, {115.9f, 1.4f}, {116.3f, 1.7f}, {116.7f, 2.1f}, {117.3f, 2.7f}, {118.0f, 3.3f}, {118.7f, 3.9f}, {119.6f, 4.6f}, {120.5f, 5.3f}, {121.5f, 6.0f}, {122.4f, 6.7f}, {123.4f, 7.3f}, {124.4f, 7.8f}, {125.3f, 8.1f}, {126.2f, 8.4f}, {125.6f, 8.3f}, {123.7f, 8.2f}, {120.7f, 8.1f}, {116.8f, 8.0f}, {112.1f, 8.2f}, {106.7f, 8.5f}, {100.6f, 9.2f}, {94.2f, 10.3f}, {87.4f, 11.9f}, {80.4f, 14.0f}, {73.4f, 16.7f}, {66.4f, 20.2f}, {59.7f, 24.4f}};
+	static const FGamepadPoint kShoulderRPts[] = {{306.6f, 29.5f}, {306.5f, 29.1f}, {306.0f, 27.9f}, {305.1f, 26.1f}, {303.7f, 23.7f}, {301.8f, 21.0f}, {299.2f, 18.1f}, {296.0f, 15.0f}, {292.0f, 11.9f}, {287.2f, 8.9f}, {281.5f, 6.1f}, {274.9f, 3.7f}, {267.2f, 1.8f}, {258.5f, 0.6f}, {248.6f, 0.0f}, {248.2f, 0.1f}, {247.9f, 0.1f}, {247.5f, 0.2f}, {247.1f, 0.3f}, {246.7f, 0.4f}, {246.2f, 0.5f}, {245.8f, 0.6f}, {245.3f, 0.7f}, {244.9f, 0.9f}, {244.5f, 1.0f}, {244.2f, 1.2f}, {243.9f, 1.4f}, {243.5f, 1.7f}, {243.1f, 2.1f}, {242.5f, 2.7f}, {241.9f, 3.3f}, {241.1f, 3.9f}, {240.2f, 4.6f}, {239.3f, 5.3f}, {238.4f, 6.0f}, {237.4f, 6.7f}, {236.4f, 7.3f}, {235.4f, 7.8f}, {234.5f, 8.1f}, {233.6f, 8.4f}, {234.3f, 8.3f}, {236.1f, 8.2f}, {239.1f, 8.1f}, {243.0f, 8.0f}, {247.7f, 8.2f}, {253.2f, 8.5f}, {259.2f, 9.2f}, {265.7f, 10.3f}, {272.4f, 11.9f}, {279.4f, 14.0f}, {286.4f, 16.7f}, {293.4f, 20.2f}, {300.2f, 24.4f}};
+	static const FGamepadPoint kDpadCrossPts[] = {{157.4f, 119.6f}, {157.1f, 119.2f}, {156.8f, 118.9f}, {156.3f, 118.5f}, {155.6f, 118.1f}, {154.7f, 118.0f}, {141.1f, 118.0f}, {141.1f, 104.4f}, {140.9f, 103.4f}, {140.6f, 102.7f}, {140.2f, 102.2f}, {139.8f, 101.9f}, {139.5f, 101.7f}, {138.3f, 101.3f}, {136.7f, 101.1f}, {135.0f, 100.9f}, {133.3f, 100.8f}, {132.1f, 100.8f}, {131.7f, 100.8f}, {131.2f, 100.8f}, {129.9f, 100.8f}, {128.1f, 100.9f}, {126.3f, 101.1f}, {124.6f, 101.3f}, {123.5f, 101.7f}, {123.1f, 101.9f}, {122.7f, 102.2f}, {122.3f, 102.7f}, {122.0f, 103.4f}, {121.8f, 104.4f}, {121.8f, 118.0f}, {108.2f, 118.0f}, {107.3f, 118.1f}, {106.6f, 118.5f}, {106.1f, 118.9f}, {105.8f, 119.2f}, {105.6f, 119.5f}, {105.2f, 120.7f}, {104.9f, 122.3f}, {104.8f, 124.1f}, {104.7f, 125.7f}, {104.7f, 126.9f}, {104.7f, 127.4f}, {104.7f, 127.9f}, {104.7f, 129.2f}, {104.8f, 130.9f}, {104.9f, 132.8f}, {105.2f, 134.4f}, {105.5f, 135.5f}, {105.8f, 135.9f}, {106.1f, 136.3f}, {106.6f, 136.7f}, {107.3f, 137.0f}, {108.2f, 137.2f}, {121.8f, 137.2f}, {121.8f, 150.8f}, {122.0f, 151.7f}, {122.3f, 152.4f}, {122.7f, 152.9f}, {123.1f, 153.3f}, {123.4f, 153.5f}, {124.6f, 153.9f}, {126.2f, 154.1f}, {127.9f, 154.3f}, {129.6f, 154.3f}, {130.8f, 154.4f}, {131.3f, 154.4f}, {131.8f, 154.4f}, {133.0f, 154.3f}, {134.8f, 154.3f}, {136.6f, 154.1f}, {138.3f, 153.9f}, {139.4f, 153.5f}, {139.8f, 153.3f}, {140.2f, 152.9f}, {140.6f, 152.4f}, {140.9f, 151.7f}, {141.1f, 150.8f}, {141.1f, 137.2f}, {154.7f, 137.2f}, {155.6f, 137.0f}, {156.3f, 136.7f}, {156.8f, 136.3f}, {157.1f, 135.9f}, {157.3f, 135.7f}, {157.7f, 134.5f}, {158.0f, 132.9f}, {158.1f, 131.1f}, {158.2f, 129.5f}, {158.2f, 128.3f}, {158.2f, 127.8f}, {158.2f, 127.3f}, {158.2f, 126.0f}, {158.1f, 124.3f}, {158.0f, 122.4f}, {157.7f, 120.8f}};
+	static const FGamepadPoint kSharePts[] = {{174.8f, 93.6f}, {173.5f, 93.5f}, {172.2f, 92.9f}, {171.2f, 92.1f}, {170.3f, 91.0f}, {169.8f, 89.8f}, {169.6f, 88.4f}, {169.8f, 87.1f}, {170.3f, 85.8f}, {171.2f, 84.7f}, {172.2f, 83.9f}, {173.5f, 83.4f}, {174.8f, 83.2f}, {184.3f, 83.2f}, {185.7f, 83.4f}, {186.9f, 83.9f}, {188.0f, 84.7f}, {188.8f, 85.8f}, {189.4f, 87.1f}, {189.5f, 88.4f}, {189.4f, 89.8f}, {188.8f, 91.0f}, {188.0f, 92.1f}, {186.9f, 92.9f}, {185.7f, 93.5f}, {184.3f, 93.6f}};
+	static const struct { const char* Role; float X, Y, R; } kPadCircles[] = {
+		{"X", 248.6f, 68.6f, 12.1f},
+		{"B", 296.7f, 68.7f, 12.1f},
+		{"A", 272.6f, 92.7f, 12.1f},
+		{"Y", 272.6f, 44.6f, 12.1f},
+		{"RS", 227.6f, 123.7f, 13.4f},
+		{"RS_OUTER", 227.6f, 123.7f, 19.9f},
+		{"DPAD", 131.4f, 127.5f, 29.3f},
+		{"LS", 86.5f, 69.8f, 13.4f},
+		{"VIEW", 153.5f, 68.2f, 8.4f},
+		{"MENU", 206.1f, 68.2f, 8.4f},
+		{"LS_OUTER", 86.5f, 69.8f, 19.9f},
+		{"XBOX", 180.0f, 32.3f, 13.8f},
+	};
+	static const float kPadBoxHeight = 250.2f;
+	// anchors: LT (73.5, 8.5); LB (107.0, 8.5); RT (286.5, 8.5); RB (253.0, 8.5); LS (86.5, 69.8); RS (227.6, 123.7); Y (272.6, 44.6)
+	// END generated gamepad outline
+
+	std::vector<FGamepadPoint> GamepadOutline() { return std::vector<FGamepadPoint>(std::begin(kBodyPts), std::end(kBodyPts)); }
+
+	std::vector<FGamepadShape> GamepadShapes()
+	{
+		auto Make = [](const char* Role, const FGamepadPoint* Pts, size_t Count)
+		{
+			FGamepadShape Shape;
+			Shape.Role = Role;
+			Shape.Points.assign(Pts, Pts + Count);
+			return Shape;
+		};
+		std::vector<FGamepadShape> Out;
+		Out.push_back(Make("BODY", kBodyPts, std::size(kBodyPts)));
+		Out.push_back(Make("SHOULDER_L", kShoulderLPts, std::size(kShoulderLPts)));
+		Out.push_back(Make("SHOULDER_R", kShoulderRPts, std::size(kShoulderRPts)));
+		Out.push_back(Make("DPAD_CROSS", kDpadCrossPts, std::size(kDpadCrossPts)));
+		Out.push_back(Make("SHARE", kSharePts, std::size(kSharePts)));
+		return Out;
+	}
+
+	std::vector<FGamepadCircle> GamepadCircles()
+	{
+		std::vector<FGamepadCircle> Out;
+		for (const auto& C : kPadCircles)
+		{
+			FGamepadCircle Circle;
+			Circle.Role = C.Role; Circle.X = C.X; Circle.Y = C.Y; Circle.R = C.R;
+			Out.push_back(Circle);
+		}
+		return Out;
+	}
+
+	float GamepadBoxHeight() { return kPadBoxHeight; }
+
+	std::vector<FGamepadCallout> GamepadCallouts(EGTAircraftId Aircraft)
+	{
+		// The same five actions as FlyPrompts, cut to one word each (Jake: minimal text). Every physical control that does something gets its own word, so the two bumpers
+		// each say theirs. Multirotor: LS moves and strafes, RS turns, RT climbs, LT descends, the bumpers glance, Y changes the view. Fixed wing: LS steers and pitches,
+		// RS looks, the bumpers are rudder, RT boosts, LT brakes, Y changes the view. Anchors are on the real outline (the trigger on the upper edge of the shoulder bump,
+		// the bumper on its lower edge, nearer the middle); the label rows are 36 px apart, in the order of the anchors from the top, so no two leader lines cross.
+		const bool bMulti = IsMultirotor(Aircraft);
+		auto Make = [](const char* Control, bool bLeft, float LabelY, float AnchorX, float AnchorY, const char* Word)
+		{
+			FGamepadCallout C;
+			C.Control = Control; C.bLeft = bLeft; C.LabelY = LabelY; C.Anchor = FGamepadPoint{AnchorX, AnchorY}; C.Label = Word;
+			return C;
+		};
+		std::vector<FGamepadCallout> Out;
+		Out.push_back(Make("LT", true, 20.0f, 73.5f, 8.5f, bMulti ? "DOWN" : "BRAKE"));
+		Out.push_back(Make("LB", true, 56.0f, 107.0f, 8.5f, bMulti ? "LOOK" : "RUDDER"));
+		Out.push_back(Make("LS", true, 92.0f, 86.5f, 69.8f, bMulti ? "MOVE" : "STEER"));
+		Out.push_back(Make("RT", false, 20.0f, 286.5f, 8.5f, bMulti ? "UP" : "BOOST"));
+		Out.push_back(Make("RB", false, 56.0f, 253.0f, 8.5f, bMulti ? "LOOK" : "RUDDER"));
+		Out.push_back(Make("Y", false, 92.0f, 272.6f, 44.6f, "CAMERA"));
+		Out.push_back(Make("RS", false, 190.0f, 227.6f, 123.7f, bMulti ? "TURN" : "LOOK"));
+		return Out;
+	}
+
+	bool ClipSegmentToCircle(float Ax, float Ay, float Bx, float By, float Cx, float Cy, float Radius, float& T0, float& T1)
+	{
+		// |A + T (B - A) - C|^2 = R^2 is a quadratic in T; the inside part is between its roots, limited to 0..1.
+		const float Dx = Bx - Ax, Dy = By - Ay, Fx = Ax - Cx, Fy = Ay - Cy;
+		const float A = Dx * Dx + Dy * Dy;
+		const float C = Fx * Fx + Fy * Fy - Radius * Radius;
+		if (A < 1.e-9f)
+		{
+			T0 = 0.0f; T1 = 1.0f;
+			return C <= 0.0f;
+		}
+		const float B = 2.0f * (Fx * Dx + Fy * Dy);
+		const float Disc = B * B - 4.0f * A * C;
+		if (Disc < 0.0f) { return false; }
+		const float Root = std::sqrt(Disc);
+		const float Lo = (-B - Root) / (2.0f * A), Hi = (-B + Root) / (2.0f * A);
+		T0 = std::max(0.0f, Lo);
+		T1 = std::min(1.0f, Hi);
+		return T0 < T1 || (T0 == T1 && C <= 0.0f);
 	}
 
 	std::vector<GTCue::EPip> GatePipStates(const FGTLiveFlight& L)
