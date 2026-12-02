@@ -139,6 +139,43 @@ def walk(nodes, adj, rng, start, target_len):
     return np.array([nodes[n] for n in path])
 
 
+def target_path(nodes, adj, target_keys, rng, length_range, sigma=0.35, limit=900.0, inner_m=700.0):
+    """Target mode (Glass Canyon): one candidate route as a shortest path on the street graph with randomly perturbed edge lengths. A target-side node is
+    picked at random, a start node at street distance length_range from it, and the path start -> target is returned (None when no start node exists)."""
+    import heapq
+    noise = {}
+
+    def weight(u, v):
+        k = (u, v) if u < v else (v, u)
+        if k not in noise:
+            noise[k] = math.exp(rng.normal(0.0, sigma))
+        return float(np.hypot(*(nodes[u] - nodes[v]))) * noise[k]
+
+    target = target_keys[int(rng.integers(len(target_keys)))]
+    dist, prev, pq = {target: 0.0}, {}, [(0.0, 0, target)]
+    n = 1
+    while pq:
+        d, _, u = heapq.heappop(pq)
+        if d > dist.get(u, 1.0e18):
+            continue
+        if d > limit:
+            break
+        for v in adj[u]:
+            nd = d + weight(u, v)
+            if nd < dist.get(v, 1.0e18):
+                dist[v] = nd
+                prev[v] = u
+                heapq.heappush(pq, (nd, n, v))
+                n += 1
+    starts = [k for k, d in dist.items() if length_range[0] <= d <= length_range[1] and abs(nodes[k][0]) < inner_m and abs(nodes[k][1]) < inner_m]
+    if not starts:
+        return None
+    path = [starts[int(rng.integers(len(starts)))]]
+    while path[-1] != target:
+        path.append(prev[path[-1]])
+    return np.array([nodes[k] for k in path])
+
+
 def resample(poly, step):
     seg = np.hypot(*np.diff(poly, axis=0).T)
     s = np.concatenate([[0.0], np.cumsum(seg)])
@@ -314,20 +351,39 @@ def design(args):
     hagc = Cells(gs, world["hag"])
     nodes, adj = load_streets(args.streets, frame)
     print("street graph: %d nodes" % len(nodes), file=sys.stderr, flush=True)
-    keys = [k for k, p in nodes.items() if abs(p[0]) < C["inner_m"] and abs(p[1]) < C["inner_m"] and not water.at(p[0], p[1])]
-    rng = np.random.default_rng(20261113)
+    end_near = getattr(args, "end_near", None)
+    if end_near:
+        # Target mode (2026-11-29, Glass Canyon scan target): instead of a random walk, every candidate is a shortest path on the street graph, with
+        # randomly perturbed edge lengths for variety, from a street node at about route length away TO a street node near the target, so every route
+        # ENDS at the target. Everything downstream (geometry filters, radar site search, scoring) is unchanged.
+        tx, ty = end_near
+        keys = [k for k, p in nodes.items() if math.hypot(p[0] - tx, p[1] - ty) <= args.end_radius and not water.at(p[0], p[1]) and len(adj[k]) >= 2]
+        if not keys:
+            raise SystemExit("no street node within %.0f m of the requested end %s" % (args.end_radius, end_near))
+        print("target mode: %d street nodes within %.0f m of ENU (%.0f, %.0f)" % (len(keys), args.end_radius, tx, ty), file=sys.stderr, flush=True)
+    else:
+        keys = [k for k, p in nodes.items() if abs(p[0]) < C["inner_m"] and abs(p[1]) < C["inner_m"] and not water.at(p[0], p[1])]
+    centroid_max = args.centroid_max if getattr(args, "centroid_max", None) else C["centroid_max_m"]
+    enclosed_min = args.enclosed_min if getattr(args, "enclosed_min", None) is not None else C["enclosed_min"]
+    bends_min = args.bends_min if getattr(args, "bends_min", None) is not None else 3
+    rng = np.random.default_rng(getattr(args, "seed", None) or 20261113)
     step = C["step_m"]
     good, seen = [], set()
     t0 = time.time()
     for it in range(args.walks):
-        start = keys[int(rng.integers(len(keys)))]
-        raw = walk(nodes, adj, rng, start, C["length_m"][1] + 40.0)
-        if raw is None:
-            continue
-        L = float(rng.uniform(*C["length_m"]))
-        raw = cut(raw, L)
-        if raw is None:
-            continue
+        if end_near:
+            raw = target_path(nodes, adj, keys, rng, (C["length_m"][0] - 40.0, C["length_m"][1] + 40.0))
+            if raw is None:
+                continue
+        else:
+            start = keys[int(rng.integers(len(keys)))]
+            raw = walk(nodes, adj, rng, start, C["length_m"][1] + 40.0)
+            if raw is None:
+                continue
+            L = float(rng.uniform(*C["length_m"]))
+            raw = cut(raw, L)
+            if raw is None:
+                continue
         seg = shape_route(raw, free, step)
         if len(seg) < 100 or np.abs(seg).max() > C["inner_m"] + 100 or water.at(seg[:, 0], seg[:, 1]).any():
             continue
@@ -346,17 +402,17 @@ def design(args):
         if (d[idx > 14] < 25.0).any():
             continue
         nb, signs = bends(seg, step)
-        if nb < 3:
+        if nb < bends_min:
             continue
         key = (round(seg[0, 0] / 10), round(seg[0, 1] / 10), round(seg[-1, 0] / 10), round(seg[-1, 1] / 10))
         if key in seen:
             continue
         seen.add(key)
         enc = enclosure(seg, hagc)
-        if enc < C["enclosed_min"]:
+        if enc < enclosed_min:
             continue
         cen = float(np.hypot(*seg.mean(axis=0)))
-        if cen > C["centroid_max_m"]:
+        if cen > centroid_max:
             continue
         mixed = len(set(signs)) > 1
         geo_score = (0.1 * min(nb, 6) + 0.3 * mixed + 0.02 * min(float(clear.mean()), 15.0) + 0.01 * min(rmin, 30.0) + 1.0 * enc - 0.001 * cen)
@@ -389,6 +445,14 @@ def design(args):
     if not best:
         raise SystemExit("no route meets the pattern; relax C or widen the search")
     best.sort(key=lambda t: -t[0])
+    if end_near:
+        # Target mode: write the next best candidates beside the chosen one (<out>.alt1.json ...) so the picture of each can be compared by eye.
+        for alt in range(1, min(len(best), 6)):
+            a_score, a_seg, a_st, a_ant, a_det, a_rs, a_nb, a_rmin, a_cmin, a_length = best[alt]
+            a_cfg = make_config(world, args, a_seg, a_st, a_ant, a_det, a_rs, a_nb, a_rmin, a_cmin, a_length)
+            Path(str(args.out) + ".alt%d.json" % alt).write_text(json.dumps(a_cfg, indent=1) + "\n")
+            print("alt%d: score %.2f length %.0f m site %s ant %.0f exposed %.3f stretches %s" % (alt, a_score, a_length, [round(a_st[0]), round(a_st[1])], a_ant,
+                  a_det["exposed_fraction"], a_det["stretch_s_m"]), file=sys.stderr, flush=True)
     score, seg, st, ant, det, rs, nb, rmin, cmin, length = best[0]
     cfg = make_config(world, args, seg, st, ant, det, rs, nb, rmin, cmin, length)
     Path(args.out).write_text(json.dumps(cfg, indent=1) + "\n")
@@ -467,6 +531,13 @@ def main(argv=None):
     d.add_argument("--out", required=True)
     d.add_argument("--walks", type=int, default=4000)
     d.add_argument("--routes", type=int, default=40)
+    d.add_argument("--end-near", type=float, nargs=2, metavar=("EAST_M", "NORTH_M"), default=None,
+                   help="target mode: every route ENDS at a street node near this point (ENU metres in the raster frame)")
+    d.add_argument("--end-radius", type=float, default=80.0, help="target mode: how far from --end-near the end node may be (m)")
+    d.add_argument("--enclosed-min", type=float, default=None, help="override the minimum enclosure share (default 0.6; wide boulevards need less)")
+    d.add_argument("--bends-min", type=int, default=None, help="override the minimum number of 35 degree bends (default 3)")
+    d.add_argument("--centroid-max", type=float, default=None, help="override the route-centroid distance limit from the box centre (m)")
+    d.add_argument("--seed", type=int, default=None, help="random seed (default 20261113)")
     r = sub.add_parser("report")
     r.add_argument("--mission-id", required=True)
     a = p.parse_args(argv)

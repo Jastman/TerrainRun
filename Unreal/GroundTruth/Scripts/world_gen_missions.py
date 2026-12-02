@@ -177,7 +177,7 @@ LOCKED_MISSIONS = [
     dict(_NEW_BASE,
          mission_id="real_lantern_zion", aircraft_id="LANTERN", map_name="GT_Lantern_Zion", floor_name="real_lantern_zion",
          floor_dir="Content/GroundTruthData/RadarFloor/real/real_lantern_zion", mission_file="real_lantern_zion.json",
-         name="LANTERN: Zion canyon country, slot canyon (real terrain)", display_name="Zion canyon country",
+         name="LANTERN: Zion canyon country, slot canyon (real terrain)", display_name="Zion National Park, Utah",
          terrain_type="slot canyon (Cesium World Terrain)",          # neutral: route claims come from route_facts only
          leaderboard_id="gt-lantern-zion-first-pass", goal_radius_m=25.0,
          verified_note="height probe 2026-11-09 (Saved/GroundTruth/height_probe_real_lantern_zion_20261109-210728.json, standalone game, 60 of 60 points sampled in 0.9 s): "
@@ -187,7 +187,7 @@ LOCKED_MISSIONS = [
                     "NOT the Virgin River Narrows (RADAR_FLOOR.md 17.3)",
          prewarm_distance_m=60.0, cruise_mps=10.0, corridor_level_agl_m=9.0,
          lighting={"time_zone": -7.0, "solar_time": 16.0, "day": 15, "month": 10, "year": 2026, "use_daylight_saving_time": False},
-         revision_note="2026-11-19: goal and relay moved to the mesa rim (castle splat target there); the route now starts on a bench part way up the slot and climbs to the rim at no more than 0.36 grade, hidden from the radar throughout (RADAR_FLOOR.md section 21). Earlier text: the first LANTERN real mission: a run down a slot canyon near the Zion Narrows, 20 to 50 m wide with 150 to 270 m walls (gt-radar RADAR_FLOOR.md section 16). Lock {4.0 s, 0.5/s} and start height 9 m are gt-radar's proposal; the "
+         revision_note="2026-11-28: route moved out of the slot onto the mesa top south of the castle (Jake: the slot climb was too steep and the start faced a wall); 634 m, nearly level (ground 1963-1998 m, flight grade <= 0.11), start faces north along open mesa, 7 gates weave left/right and alternate 9-21 m AGL, floor >= 60 m above the line. Before that, 2026-11-19: goal and relay moved to the mesa rim (castle splat target there); the route now starts on a bench part way up the slot and climbs to the rim at no more than 0.36 grade, hidden from the radar throughout (RADAR_FLOOR.md section 21). Earlier text: the first LANTERN real mission: a run down a slot canyon near the Zion Narrows, 20 to 50 m wide with 150 to 270 m walls (gt-radar RADAR_FLOOR.md section 16). Lock {4.0 s, 0.5/s} and start height 9 m are gt-radar's proposal; the "
                        "corridor's width is read at the 9 m flight level. The slot is a V in the 5 m data, so nothing under about 10 m wide is claimed."),
 ] + [
     dict(_NEW_BASE,
@@ -216,9 +216,24 @@ VALLEY_MISSIONS = [
          place_note=_LOCKED_PLACE_NOTE % "PETREL in Waimea Canyon, Kauai; gt-radar2's valley-run bake that passes all 12 criteria (PLAN v0.8.8)",
          prewarm_distance_m=168.0, cruise_mps=28.0, corridor_level_agl_m=40.0,
          lighting={"time_zone": -10.0, "solar_time": 16.0, "day": 15, "month": 10, "year": 2026, "use_daylight_saving_time": False},
-         revision_note="gt-radar2 valley-run bake vr_petrel_kauai_waimea (RADAR_FLOOR.md section 18): 1500 m, par 53.6 s at 28 m/s, 7 optional gates "
-                       "(groundtruth.gates/1 sidecar); passes all 12 strict criteria by gt-radar2's report. Lock and start height are gt-radar2's proposal "
-                       "(5.0 s, 0.5/s, 22 m). Route claims on the visitor screens come from the measured route_facts only."),
+         # Gameplay shaping of the ILLUSTRATIVE floor (2026-11-13, GTFloorShape.h): the loader lowers the floor 10 m, opens two exposed crossings (caps: the floor is pulled down to
+         # 36 and 34 m above ground within 70 m of the route between s0 and s1, fading out over 60 m) and keeps every gate 4 m hideable. 2026-11-29: the crossings sit at
+         # s 90 to 220 (the start, so a pilot flying high is seen at once) and s 600 to 720 (mid-valley); the route is 850 m longer than when the old second crossing was placed.
+         floor_extra={"gates_file": "vr_petrel_kauai_waimea_gates.json",
+                      "shape": {"bias_m": -10.0, "min_agl_m": 14.0, "gate_clearance_m": 4.0, "gate_reach_m": 70.0,
+                                "caps": [{"s0_m": 90.0, "s1_m": 220.0, "agl_m": 36.0, "half_width_m": 70.0, "ramp_m": 60.0},
+                                         {"s0_m": 600.0, "s1_m": 720.0, "agl_m": 34.0, "half_width_m": 70.0, "ramp_m": 60.0}],
+                                "note": "Gameplay shaping of the ILLUSTRATIVE floor (2026-11-13): the baked raster is untouched; the loader lowers the floor 10 m and opens two exposed "
+                                        "crossings, and keeps every gate 4 m hideable (GTFloorShape.h). Radar floor stays synthetic."}},
+         revision_note="gt-radar2 valley-run bake vr_petrel_kauai_waimea (RADAR_FLOOR.md section 18): 1500 m, par 53.6 s at 28 m/s, 6 optional gates "
+                       "(groundtruth.gates/1 sidecar; re-offset as a slalom 2026-11-10); passed all 12 strict criteria by gt-radar2's report. Lock and start height are "
+                       "gt-radar2's proposal (5.0 s, 0.5/s, 22 m). Route claims on the visitor screens come from the measured route_facts only. "
+                       # WINDOWS-FIX 2026-11-29 (Jake: the substation splat had gaps against the terrain; then \"Petrel is too short, at least par 60 seconds\"):
+                       "2026-11-29 (Windows PC): re-baked with Tools/radar_floor/waimea_extend.py. The relay moved to a shelf on the south wall of the canyon, "
+                       "where the substation scan's own ground fits the terrain (2.5 m RMS; the old route end was 8.8 m RMS), and the route now starts 850 m "
+                       "further up the same valley (the same smoothed flow line) so the run is 1,774 m, par 63.4 s, with 6 slalom gates (make_gates.py --slalom). "
+                       "The radar is unchanged; its floor leaves the finish 30 to 36 m above ground (hidden for a pilot under 30 m, not at 40 m: the hidden-finish "
+                       "criterion is waived and recorded in the mission file). WINDOWS_FIXES.md S5."),
 ]
 
 # Na Pali: box fix pending, see PLAN v0.8.8. The re-bake put the radar outside the 1.9 km terrain box (a data fault; the schema rule stays), so it is kept
@@ -244,6 +259,58 @@ PENDING_VALLEY_MISSIONS = [
 HIDDEN_LOCKED = LOCKED_MISSIONS[2:]
 LOCKED_MISSIONS = LOCKED_MISSIONS[:2]
 REAL_MISSIONS = VALLEY_MISSIONS + LOCKED_MISSIONS + MILFORD_MISSIONS + HIDDEN_LOCKED     # the file also lists the synthetic missions between the first two and the rest
+
+# HALCYON's real mission (2026-11-28, Jake: Wadi Rum terrain "too flat and featureless", move it to the Swiss Alps around Lauterbrunnen / Jungfrau).
+# Not part of build_document (Config/missions.json carries hand edits): write it with --splice real_halcyon_lauterbrunnen --replace real_halcyon_wadirum.
+HALCYON_MISSIONS = [
+    dict(_NEW_BASE,
+         mission_id="real_halcyon_lauterbrunnen", aircraft_id="HALCYON", map_name="GT_Halcyon_WadiRum",  # shell map (editor runs only; georeference snaps per mission)
+         floor_name="real_halcyon_lauterbrunnen",
+         floor_dir="Content/GroundTruthData/RadarFloor/real/real_halcyon_lauterbrunnen", mission_file="real_halcyon_lauterbrunnen.json",
+         name="HALCYON: Lauterbrunnen valley run (TR-03 EIGER SADDLE, Swiss Alps, real terrain)", display_name="Lauterbrunnen, Switzerland",
+         pin_label="Lauterbrunnen, Switzerland", terrain_type="alpine valley run (Cesium World Terrain)",
+         place_note="Jake chose the Swiss Alps around Lauterbrunnen / Jungfrau on 2026-11-28. The route is hand-routed off the Kleine Scheidegg saddle under "
+                    "the Eiger, Moench and Jungfrau, dives by Wengernalp over Wengen, turns in a hairpin into the glacial trough and runs south past "
+                    "the Staubbach falls to Stechelberg under the Breithorn and Jungfrau walls. Flown downhill: the uphill draft "
+                    "needed more climb than the jet has at the Wengen cliff. Not marked confirmed: the picture has not been reviewed.",
+         start_agl_m=120.0, start_agl_note="Design flight height is 120 m above the highest ground within 100 m; the start sits at that height over the Kleine Scheidegg saddle.",
+         goal_radius_m=300.0, relay_note_suffix=" (Stechelberg on the valley floor, about 0.95 km, under the Breithorn / Jungfrau wall).",
+         prewarm_distance_m=1266.0, cruise_mps=211.0, leaderboard_id="gt-halcyon-lauterbrunnen", lock={"seconds": 5.0, "decay_per_second": 0.5},
+         lock_from_header=False,
+         lighting={"time_zone": 1.0, "solar_time": 14.0, "day": 25, "month": 8, "year": 2026, "use_daylight_saving_time": False,
+                   "clouds_bottom_km": 3.6, "clouds_height_km": 2.0,
+                   # WINDOWS-FIX 2026-11-29: the baked height fog is authored for a level whose origin is near the ground; the georeference snaps to the 2,197 m anchor here, so the
+                   # valley floor (the goal's ground, 962.36 m) is 1,235 m under it and the fog was ~60x denser than authored by the end. This moves the fog down to the goal's ground.
+                   "fog_ref_height_m": 962.36},
+         source_raster="Content/GroundTruthData/RadarFloor/real/lauterbrunnen_cwt_20000m_20m.fobhgt",
+         revision_note="Tools/radar_floor/halcyon_mission.py valley (2026-11-28): hand-routed 12.5 km valley run (par 59.2 s at 211 m/s), every corner "
+                       "an arc of 650 m radius, start on the Kleine Scheidegg saddle (2,110 m), down to 835 m in the trough, goal and relay at "
+                       "Stechelberg. Radar set by hand below the 3,751 m summit south of the valley head (scripted pilots: 120 m above "
+                       "the ground completes unseen, the stock height-hold is locked at about 24 s). Gates (halcyon_gates.py) sit on a climb/descent envelope the jet can fly. Clouds: base "
+                       "3.6 km, 2 km thick (above the run, round the 4 km peaks). Replaces real_halcyon_wadirum."),
+]
+
+
+def splice(mission_id, replace_id=None):
+    """Replace one mission entry of Config/missions.json in place (text splice, the rest of the file untouched)."""
+    spec = [m for m in HALCYON_MISSIONS + REAL_MISSIONS if m["mission_id"] == mission_id][0]
+    doc = build_real_mission(spec)
+    if spec.get("pin_label"):
+        doc = dict(list(doc.items())[:5] + [("pin_label", spec["pin_label"])] + list(doc.items())[5:])
+    body = "\n".join("  " + line for line in render(doc).rstrip("\n").split("\n"))
+    with open(CONFIG_PATH, "r") as handle:
+        text = handle.read()
+    old = replace_id or mission_id
+    head = '  {\n   "mission_id": "%s",' % old
+    start = text.find(head)
+    if start < 0 or text.find(head, start + 1) >= 0:
+        raise SystemExit("entry %s not found exactly once in %s" % (old, CONFIG_PATH))
+    end = text.find("\n  }", start) + len("\n  }")
+    with open(CONFIG_PATH, "w") as handle:
+        handle.write(text[:start] + body + text[end:])
+    print("spliced %s over %s in %s" % (mission_id, old, CONFIG_PATH))
+    return 0
+
 
 # Visitor-facing route claims (bends, a crest, a drop, exposed stretches, gates) are made ONLY from measured numbers (each real mission's route_facts,
 # measured from its baked route profile) and only above these thresholds (2026-11-09, review: a hand-written "crest and a long drop" was not true for
@@ -533,6 +600,8 @@ def build_real_mission(spec):
         "alignment_check": {"tolerance_m": 3.0, "point_count": 5, "expected_to_match_rendered_terrain": True,
                             "note": spec["alignment_note"]},
     }
+    if spec.get("floor_extra"):
+        doc["floor"].update(spec["floor_extra"])   # WINDOWS-FIX 2026-11-29: floor keys the baked header does not carry (gates_file, shape: GTFloorShape.h), so a regenerated entry keeps them
     if lock:
         doc["lock"] = dict(lock)                   # optional per-mission lock tuning, read by gt-flow's loader (GTGreyboxMission.h)
     if spec.get("hidden"):
@@ -583,7 +652,11 @@ def main(argv=None):
     group.add_argument("--check", action="store_true")
     group.add_argument("--write", action="store_true")
     group.add_argument("--print", dest="show", action="store_true")
+    group.add_argument("--splice", metavar="MISSION_ID", help="rebuild one real mission (e.g. HALCYON_MISSIONS) and splice it into Config/missions.json")
+    parser.add_argument("--replace", metavar="OLD_ID", help="with --splice: the entry to replace (default: the same id)")
     args = parser.parse_args(argv)
+    if args.splice:
+        return splice(args.splice, args.replace)
     text = render(build_document())
     if args.show:
         sys.stdout.write(text)

@@ -38,6 +38,10 @@ AGTImpactFxActor::AGTImpactFxActor()
 	Flash = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Flash"));
 	Prepare(Flash, SphereFinder.Object);
 	Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("Light"));
+	// WINDOWS-REVIEW 2026-11-29: a light created in code is not Movable by default. A non-Movable light has no baked lighting here, so the engine counts every
+	// primitive it touches as "unbuilt" and draws the red "LIGHTING NEEDS TO BE REBUILT" overlay, and the light itself brightens the whole scene around the burst.
+	// The afterburner light (GTAircraftVisual.cpp) is already Movable; this one was missed.
+	Light->SetMobility(EComponentMobility::Movable);
 	Light->SetupAttachment(Root);
 	Light->SetIntensity(0.0f);
 	Light->SetAttenuationRadius(6000.0f);
@@ -65,13 +69,22 @@ void AGTImpactFxActor::Burst(const FVector& TravelDirection, bool bWall)
 	Spins.SetNum(DebrisCount);
 	FRandomStream Random(9173);
 	const FVector Back = -TravelDirection.GetSafeNormal();
+	UMaterialInstanceDynamic* HotDebrisMat = nullptr;
+	UMaterialInstanceDynamic* DarkDebrisMat = nullptr;
+	if (Base)
+	{
+		// [Gemini GEM-FLIGHT] Share 2 MIDs across all debris pieces instead of allocating 18 per crash.
+		HotDebrisMat = UMaterialInstanceDynamic::Create(Base, this);
+		if (HotDebrisMat) { HotDebrisMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.38f, 0.04f)); }
+		DarkDebrisMat = UMaterialInstanceDynamic::Create(Base, this);
+		if (DarkDebrisMat) { DarkDebrisMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.22f, 0.20f, 0.18f)); }
+	}
 	for (int32 I = 0; I < DebrisCount; ++I)
 	{
 		UStaticMeshComponent* Piece = Debris[I];
-		if (Base)
+		if (UMaterialInstanceDynamic* DebrisMat = (I % 4 == 0) ? HotDebrisMat : DarkDebrisMat)
 		{
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
-			if (M) { M->SetVectorParameterValue(TEXT("Color"), I % 4 == 0 ? FLinearColor(1.0f, 0.38f, 0.04f) : FLinearColor(0.22f, 0.20f, 0.18f));; Piece->SetMaterial(0, M); }
+			Piece->SetMaterial(0, DebrisMat);
 		}
 		const FVector Scatter = FVector(Random.FRandRange(-1.0f, 1.0f), Random.FRandRange(-1.0f, 1.0f), Random.FRandRange(0.0f, 1.0f));
 		Velocities[I] = (-Back * Random.FRandRange(100.0f, 600.0f) + Scatter * 1100.0f + FVector(0.0f, 0.0f, bWall ? 500.0f : 1400.0f)) * Random.FRandRange(0.6f, 1.2f);
@@ -112,6 +125,11 @@ void AGTImpactFxActor::Tick(float DeltaSeconds)
 		Velocities[I] *= FMath::Max(0.0f, 1.0f - 0.5f * DeltaSeconds);
 		Piece->AddRelativeLocation(Velocities[I] * DeltaSeconds);
 		Piece->AddLocalRotation(FRotator(Spins[I].X, Spins[I].Y, Spins[I].Z) * DeltaSeconds);
-		if (Fade < 1.0f) { Piece->SetRelativeScale3D(Piece->GetRelativeScale3D() * FMath::Lerp(0.985f, 1.0f, Fade)); }
+		// [Gemini GEM-FLIGHT] Framerate-independent debris shrink during fade-out (matches ~0.985/frame at 60 fps).
+		if (Fade < 1.0f)
+		{
+			const float Shrink = FMath::Pow(0.4f, FMath::Max(DeltaSeconds, 0.0f) * (1.0f - Fade));
+			Piece->SetRelativeScale3D(Piece->GetRelativeScale3D() * Shrink);
+		}
 	}
 }

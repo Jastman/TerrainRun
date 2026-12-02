@@ -24,10 +24,10 @@ GT_TEST(assist_modes_parse_and_resolve_per_aircraft)
 	GT_CHECK(!GTAssistModeFromString("sometimes", M));
 	FGTMissionSpec Mission;
 	// Auto: PETREL's default is NO assist since 2026-11-10 (Jake's Waimea playtest: the guard was a hidden save that fought the descent; the guard and
-	// the hug stay available by setting); LANTERN and HALCYON keep the hug (their missions are not re-routed yet; see FLIGHT.md).
+	// the hug stay available by setting); LANTERN and HALCYON none since 2026-11-28 (Jake: terrain masking paused, "remove any assists").
 	GT_CHECK(GTResolveAssistMode(Mission, GTGetAircraftSpec(EGTAircraftId::Petrel)) == EGTAssistMode::Off);
-	GT_CHECK(GTResolveAssistMode(Mission, GTGetAircraftSpec(EGTAircraftId::Lantern)) == EGTAssistMode::Hug);
-	GT_CHECK(GTResolveAssistMode(Mission, GTGetAircraftSpec(EGTAircraftId::Halcyon)) == EGTAssistMode::Hug);
+	GT_CHECK(GTResolveAssistMode(Mission, GTGetAircraftSpec(EGTAircraftId::Lantern)) == EGTAssistMode::Off);
+	GT_CHECK(GTResolveAssistMode(Mission, GTGetAircraftSpec(EGTAircraftId::Halcyon)) == EGTAssistMode::Off);
 	Mission.AssistMode = EGTAssistMode::Hug;
 	GT_CHECK(GTResolveAssistMode(Mission, GTGetAircraftSpec(EGTAircraftId::Petrel)) == EGTAssistMode::Hug);
 	Mission.AssistMode = EGTAssistMode::Guard;
@@ -71,7 +71,9 @@ GT_TEST(ground_guard_catches_a_dive_at_the_minimum_then_hands_back)
 	Run.Start(M, &Ground, nullptr);
 	const FGTAircraftSpec& S = Run.GetSpec();
 	FGTPilotInput In;
-	In.Climb = -1.0;
+	// 2026-11-29: PETREL's full stick now sinks at up to 32 m/s, but the guard (like every assist) plans with the old 6 m/s (AssistClimbMps), so this test dives at that
+	// rate (a stick of -6/32): the mechanism under test is the guard catching a descent, not out-pulling a 25 m/s plunge. PETREL's assist defaults to Off.
+	In.Climb = -S.AssistClimbMps() / std::max(1.0, S.MaxClimbMps);
 	double MinAgl = 1e9, MinSpeed = 1e9, MaxClimb = 0.0, MaxHeadingStep = 0.0;
 	double PrevTrack = Run.GetTrackRadians();
 	for (int K = 0; K < 120 * 20; ++K)
@@ -163,7 +165,7 @@ GT_TEST(ground_guard_clears_rising_ground_it_can_climb_and_reports_a_cliff_it_ca
 	}
 }
 
-GT_TEST(lantern_and_halcyon_keep_their_hug_default)
+GT_TEST(lantern_hug_still_holds_height_when_set)
 {
 	// LANTERN over rolling ground, full forward stick and nothing else: the hug holds its 9 m over the hills (without it the hex holds its altitude).
 	FRollingGround Rolling;
@@ -435,4 +437,33 @@ GT_TEST(scoring_and_gates_are_deterministic_and_survive_the_track_round_trip)
 	GT_CHECK_MSG(FGTTrack::Deserialize(Bytes.data(), Bytes.size(), Back, &Error), "%s", Error.c_str());
 	GT_CHECK(Back.Summary == A.Summary);
 	GT_CHECK_EQ(Back.Summary.GatesPassed, A.Summary.GatesPassed);
+}
+
+GT_TEST(scoring_max_points_gates_close_hidden_on_radar_rules)
+{
+	// [Gemini GEM-FLIGHT] When GTRadarRules() is false, MaxPoints omits both HiddenBonusMax (5,000) and CloseHiddenConstants::MaxPoints (3,000)
+	// so disabled radar rules never inject unreachable phantom points into S/A/B/C/D grade thresholds.
+	struct FRadarGuard
+	{
+		bool bPrev = GTRadarRules();
+		~FRadarGuard() { GTRadarRules() = bPrev; }
+	} Guard;
+
+	FGTRunSummary S;
+	S.Outcome = EGTRunOutcome::Complete;
+	S.ParSeconds = 50.0;
+	S.FlightSeconds = 35.0;       // 0.7x par -> full 2x time bonus (10,000)
+	S.GatesTotal = 5;
+	S.GatesPassed = 5;
+	S.LinePoints = GTMaxLinePoints(5);
+	S.CloseHiddenPoints = 0;
+
+	GTRadarRules() = true;
+	const FGTRunScore WithRadar = GTScoreRun(S);
+	GTRadarRules() = false;
+	const FGTRunScore NoRadar = GTScoreRun(S);
+
+	GT_CHECK_EQ(WithRadar.MaxPoints - NoRadar.MaxPoints, GTScoringConstants::HiddenBonusMax + GTCloseHiddenConstants::MaxPoints);
+	GT_CHECK_EQ(NoRadar.Points, NoRadar.MaxPoints);
+	GT_CHECK(NoRadar.Grade == EGTGrade::S);
 }

@@ -29,6 +29,11 @@ AGTGateRingsActor::AGTGateRingsActor()
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
 	Mesh = CreateDefaultSubobject<UGTCueMeshComponent>(TEXT("RingMesh"));
+	// 2026-12-01 (Jake: on PETREL Waimea the castle splat covered the last gate and the finale). Gaussian splats are a translucent Niagara system that writes no
+	// depth, so ring-versus-splat order is the per-primitive translucency sort: the ring mesh spans the whole route, its bounds centre sits mid-route, and near the end
+	// the splat's centre is closer, so the splat drew last and painted over the rings. A higher priority draws the rings after every default (0) translucent
+	// primitive, splats included: a gate or the finale behind the target now shows through it, which is what a "fly here" cue should do.
+	Mesh->TranslucencySortPriority = 10;
 	SetRootComponent(Mesh);
 }
 
@@ -89,8 +94,27 @@ void AGTGateRingsActor::Build(const std::vector<FGTGate>& Gates, const FGTGeoMap
 void AGTGateRingsActor::BuildFinale(const FGTVec3& CentreM, double RadiusM, const FGTGeoMapper& Mapper)
 {
 	bHasFinale = RadiusM > 1.0;
+	bFinaleAerial = false;
 	if (!bHasFinale) { return; }
 	FinaleWorld = Mapper.CoreToWorld(CentreM);
+	FinaleRadiusM = RadiusM;
+	if (Frames.IsEmpty())
+	{
+		Origin = FinaleWorld;
+		SetActorLocation(Origin);
+	}
+}
+
+void AGTGateRingsActor::BuildFinaleAerial(const FGTVec3& CentreM, const FGTVec3& ForwardM, double RadiusM, const FGTGeoMapper& Mapper)
+{
+	bHasFinale = RadiusM > 1.0;
+	bFinaleAerial = bHasFinale;
+	if (!bHasFinale) { return; }
+	FGTVec3 Forward(ForwardM.X, ForwardM.Y, 0.0);
+	Forward = Forward.GetSafeNormal(1.e-6, FGTVec3(0.0, 1.0, 0.0));
+	// The portal plane is where the approach enters the goal circle (the goal test is that circle, horizontal, at any height).
+	const FGTVec3 PlaneCentreM(CentreM.X - Forward.X * RadiusM, CentreM.Y - Forward.Y * RadiusM, CentreM.Z);
+	Mapper.CoreFrameToWorld(PlaneCentreM, Forward, FGTVec3::Up(), FinaleWorld, FinaleFrame);
 	FinaleRadiusM = RadiusM;
 	if (Frames.IsEmpty())
 	{
@@ -116,7 +140,7 @@ void AGTGateRingsActor::HandleGatePassed(int32 Streak, int32 GateIndex, int32 /*
 	BurstTier[GateIndex] = GTCue::StreakTier(Streak);
 }
 
-void AGTGateRingsActor::AppendRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusScale, double TubeM, const FColor& Colour, bool bTube) const
+void AGTGateRingsActor::AppendRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusScale, double TubeM, const FColor& Colour, bool bTube, float HaloScale) const
 {
 	// A square-section tube (so the ring reads from the side as well as head on) plus a soft halo that fades outward.
 	const double R = Gate.RadiusM * RadiusScale * 100.0;
@@ -137,7 +161,8 @@ void AGTGateRingsActor::AppendRing(TArray<FGTCueVertex>& Vertices, TArray<uint32
 		Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
 	};
 	const FColor Clear(Colour.R, Colour.G, Colour.B, 0);
-	const FColor Soft(Colour.R, Colour.G, Colour.B, static_cast<uint8>(Colour.A * 0.65f));
+	// [Gemini GEM-29] Dial back gate halo opacity (0.65 -> 0.22) and spread (6T/4T -> 2.4T/1.4T) so gates read crisply without blinding glow.
+	const FColor Soft(Colour.R, Colour.G, Colour.B, static_cast<uint8>(Colour.A * 0.22f * HaloScale));
 	for (int32 K = 0; K < GTRingSegments; ++K)
 	{
 		const double A0 = 2.0 * PI * K / GTRingSegments;
@@ -149,9 +174,9 @@ void AGTGateRingsActor::AppendRing(TArray<FGTCueVertex>& Vertices, TArray<uint32
 			Quad(Point(R - T, L, A0), Point(R - T, L, A1), Point(R + T, L, A0), Point(R + T, L, A1), Colour, Colour, Colour, Colour);     // front
 			Quad(Point(R - T, -L, A0), Point(R - T, -L, A1), Point(R + T, -L, A0), Point(R + T, -L, A1), Colour, Colour, Colour, Colour); // back
 		}
-		// Halo: from the tube outward to five tubes out, opacity falling to nothing.
-		Quad(Point(R + T, 0.0, A0), Point(R + T, 0.0, A1), Point(R + 6.0 * T, 0.0, A0), Point(R + 6.0 * T, 0.0, A1), Soft, Soft, Clear, Clear);
-		Quad(Point(R - T, 0.0, A0), Point(R - T, 0.0, A1), Point(R - 4.0 * T, 0.0, A0), Point(R - 4.0 * T, 0.0, A1), Soft, Soft, Clear, Clear);
+		// Halo: restrained soft aura around the tube so rings stay crisp at close range.
+		Quad(Point(R + T, 0.0, A0), Point(R + T, 0.0, A1), Point(R + 2.4 * T, 0.0, A0), Point(R + 2.4 * T, 0.0, A1), Soft, Soft, Clear, Clear);
+		Quad(Point(R - T, 0.0, A0), Point(R - T, 0.0, A1), Point(R - 1.4 * T, 0.0, A0), Point(R - 1.4 * T, 0.0, A1), Soft, Soft, Clear, Clear);
 	}
 }
 
@@ -177,6 +202,29 @@ void AGTGateRingsActor::AppendFlatRing(TArray<FGTCueVertex>& Vertices, TArray<ui
 	}
 }
 
+void AGTGateRingsActor::AppendGatePips(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, int32 Lit, float Alpha) const
+{
+	// Four small squares on an arc at 0.78 of the radius, centred on the top of the ring, 18 degrees apart (angle 90 degrees is straight up in the gate's Y-Z plane).
+	const double R = Gate.RadiusM * 100.0;
+	const double Half = FMath::Max(25.0, Gate.RadiusM * 0.055 * 100.0);
+	const GTCue::FRgb G = GTCue::FinaleGreen();
+	const auto AtPlane = [&](double Y, double Z) { return FVector3f(Gate.CentreLocal + Gate.Frame.RotateVector(FVector(0.0, Y, Z))); };
+	for (int32 K = 0; K < GTCue::kFinalGatePips; ++K)
+	{
+		const double A = FMath::DegreesToRadians(90.0 + 18.0 * (static_cast<double>(K) - 1.5));
+		const double Cy = FMath::Cos(A) * R * 0.78, Cz = FMath::Sin(A) * R * 0.78;
+		const FColor C = ToColour(G.R, G.G, G.B, (K < Lit ? 0.95f : 0.28f) * Alpha);
+		const uint32 First = static_cast<uint32>(Vertices.Num());
+		FGTCueVertex V;
+		V.Color = C;
+		V.Position = AtPlane(Cy - Half, Cz - Half); Vertices.Add(V);
+		V.Position = AtPlane(Cy + Half, Cz - Half); Vertices.Add(V);
+		V.Position = AtPlane(Cy - Half, Cz + Half); Vertices.Add(V);
+		V.Position = AtPlane(Cy + Half, Cz + Half); Vertices.Add(V);
+		Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
+	}
+}
+
 void AGTGateRingsActor::AppendFinale(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocation, double Now, bool bOverview) const
 {
 	// Green (the gates are amber and cyan): a dome of stacked rings over the goal circle, a ring on the ground at its radius, and a tall beam that clears the
@@ -187,7 +235,8 @@ void AGTGateRingsActor::AppendFinale(TArray<FGTCueVertex>& Vertices, TArray<uint
 	const float Alpha = (bOverview ? 0.45f : 0.9f) * Pulse;
 	const FColor Colour = ToColour(0.20f, 1.0f, 0.65f, Alpha);
 	const FColor Faint = ToColour(0.20f, 1.0f, 0.65f, Alpha * 0.5f);
-	const double Tube = FMath::Clamp(DistanceM * 0.004, 0.6, 3.0);
+	// 2026-11-28: caps scale with the goal radius so HALCYON's 300 m goal (seen from 20+ km at ~100 m AGL) reads; goals up to ~60 m (PETREL, LANTERN) are unchanged.
+	const double Tube = FMath::Clamp(DistanceM * 0.004, 0.6, FMath::Max(3.0, FinaleRadiusM * 0.02));
 	FGateFrame Ring;
 	Ring.Frame = FQuat::FindBetweenNormals(FVector::ForwardVector, FVector::UpVector);   // the ring's axis (its X) points up: a horizontal circle
 	Ring.RadiusM = FinaleRadiusM;
@@ -200,8 +249,8 @@ void AGTGateRingsActor::AppendFinale(TArray<FGTCueVertex>& Vertices, TArray<uint
 	}
 	Ring.CentreLocal = Base + FVector(0.0, 0.0, 50.0);
 	AppendFlatRing(Vertices, Indices, Ring, FinaleRadiusM, 1.6, Colour);
-	// the beam: two crossed vertical quads, bright at the ground and fading to nothing 170 m up
-	const double Height = 17000.0, Half = FMath::Clamp(DistanceM * 0.004, 0.8, 4.0) * 100.0;
+	// the beam: two crossed vertical quads, bright at the ground and fading to nothing 170 m up (2.5 x the goal radius for big goals: 750 m for HALCYON)
+	const double Height = FMath::Max(170.0, FinaleRadiusM * 2.5) * 100.0, Half = FMath::Clamp(DistanceM * 0.004, 0.8, FMath::Max(4.0, FinaleRadiusM * 0.06)) * 100.0;
 	const FColor Top(Colour.R, Colour.G, Colour.B, 0);
 	for (int32 Cross = 0; Cross < 2; ++Cross)
 	{
@@ -212,6 +261,165 @@ void AGTGateRingsActor::AppendFinale(TArray<FGTCueVertex>& Vertices, TArray<uint
 		V.Position = FVector3f(Base + Side); V.Color = Colour; Vertices.Add(V);
 		V.Position = FVector3f(Base - Side + FVector(0.0, 0.0, Height)); V.Color = Top; Vertices.Add(V);
 		V.Position = FVector3f(Base + Side + FVector(0.0, 0.0, Height)); V.Color = Top; Vertices.Add(V);
+		Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
+	}
+}
+
+void AGTGateRingsActor::AppendPolyFrame(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double CircumRadiusM, int32 Sides, double TubeM, const FColor& Colour, float HaloScale) const
+{
+	const double R = CircumRadiusM * 100.0;
+	const double T = TubeM * 100.0;
+	const double L = 90.0;      // half length along the flight direction, cm
+	const auto Point = [&](double Radial, double Axial, int32 Corner)
+	{
+		const double A = 2.0 * PI * Corner / Sides;
+		return FVector3f(Gate.CentreLocal + Gate.Frame.RotateVector(FVector(Axial, Radial * FMath::Cos(A), Radial * FMath::Sin(A))));
+	};
+	const auto Quad = [&](const FVector3f& A, const FVector3f& B, const FVector3f& C, const FVector3f& D, const FColor& CA, const FColor& CB, const FColor& CC, const FColor& CD)
+	{
+		const uint32 First = static_cast<uint32>(Vertices.Num());
+		FGTCueVertex V;
+		V.Position = A; V.Color = CA; Vertices.Add(V);
+		V.Position = B; V.Color = CB; Vertices.Add(V);
+		V.Position = C; V.Color = CC; Vertices.Add(V);
+		V.Position = D; V.Color = CD; Vertices.Add(V);
+		Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
+	};
+	const FColor Clear(Colour.R, Colour.G, Colour.B, 0);
+	const FColor Soft(Colour.R, Colour.G, Colour.B, static_cast<uint8>(Colour.A * 0.22f * HaloScale));
+	for (int32 K = 0; K < Sides; ++K)
+	{
+		const int32 N = K + 1;
+		Quad(Point(R + T, -L, K), Point(R + T, -L, N), Point(R + T, L, K), Point(R + T, L, N), Colour, Colour, Colour, Colour);   // outer face
+		Quad(Point(R - T, -L, K), Point(R - T, -L, N), Point(R - T, L, K), Point(R - T, L, N), Colour, Colour, Colour, Colour);   // inner face
+		Quad(Point(R - T, L, K), Point(R - T, L, N), Point(R + T, L, K), Point(R + T, L, N), Colour, Colour, Colour, Colour);     // front
+		Quad(Point(R - T, -L, K), Point(R - T, -L, N), Point(R + T, -L, K), Point(R + T, -L, N), Colour, Colour, Colour, Colour); // back
+		Quad(Point(R + T, 0.0, K), Point(R + T, 0.0, N), Point(R + 2.4 * T, 0.0, K), Point(R + 2.4 * T, 0.0, N), Soft, Soft, Clear, Clear);
+		Quad(Point(R - T, 0.0, K), Point(R - T, 0.0, N), Point(R - 1.4 * T, 0.0, K), Point(R - 1.4 * T, 0.0, N), Soft, Soft, Clear, Clear);
+	}
+}
+
+void AGTGateRingsActor::AppendScanPortal(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocation, double Now, bool bOverview, bool bPreview) const
+{
+	// The scan portal: green like the old dome (gates are amber and cyan), but a HEXAGON with a scan line, so it cannot be taken for a gate. See BuildFinaleAerial.
+	// bPreview: the last regular gate is still ahead, and the portal stands in line behind it, so only a dim hexagon is drawn (no echoes, scan line or reticle) until that gate is passed.
+	// 2026-12-02 (Jake: "way too big", "low resolution", "layered on top of the last gate"): the portal is half the goal radius (12 m at most, a gate is 8 m), and everything that
+	// is not the frame has hard edges (the first version feathered the reticle and the scan line over a few pixels, which read as a blur).
+	constexpr int32 Sides = 6;
+	const double R = FMath::Min(FinaleRadiusM * 0.5, 12.0);
+	const double Apothem = R * 0.8660254;
+	const FVector Base = FinaleWorld - Origin;
+	const FVector Axis = FinaleFrame.GetForwardVector();
+	const double DistanceM = FVector::Dist(CameraLocation, FinaleWorld) / 100.0;
+	const float Pulse = 0.85f + 0.15f * FMath::Sin(static_cast<float>(Now) * 3.0f);
+	const float Alpha = (bOverview ? 0.5f : 0.95f) * Pulse;
+	// A clear green (the first version, 0.20/1.0/0.65, rendered as a pale mint close to the cyan of passed gates); the amber gates and cyan passed rings stay distinct.
+	const FLinearColor Green(0.32f, 1.0f, 0.18f);
+
+	// The frame fades only when the camera is close to the frame itself; the filled parts (scan line, reticle) and the halo fade near the portal's plane, where they
+	// would be a bright sheet across the picture (the chase camera sits about 7 m behind the aircraft).
+	const FVector RelCm = CameraLocation - FinaleWorld;
+	const double AxialM = FVector::DotProduct(RelCm, Axis) / 100.0;
+	const double RadialM = (RelCm - Axis * (AxialM * 100.0)).Size() / 100.0;
+	const double CircleDistM = FMath::Sqrt(AxialM * AxialM + FMath::Square(FMath::Max(0.0, RadialM - Apothem)));
+	const float NearFade = GTCue::CameraProximityFade(CircleDistM, R * 0.15, R * 0.9);
+	const float PlaneFade = GTCue::CameraProximityFade(FMath::Abs(AxialM), R * 0.3, R * 1.0);
+	const double Tube = FMath::Clamp(DistanceM * 0.004, 0.45, 1.5);
+	const double LineHalfM = FMath::Max(0.1, DistanceM * 0.002);   // about 1.5 px, so the thin parts stay crisp at any range
+	const double HaloDeg = FMath::RadiansToDegrees(FMath::Atan2(R + 2.4 * Tube, FMath::Max(DistanceM, 0.1)));
+	const float HaloFade = (1.0f - static_cast<float>(FMath::SmoothStep(6.0, 14.0, HaloDeg))) * PlaneFade;
+
+	FGateFrame Plane;
+	Plane.Frame = FinaleFrame;
+	Plane.RadiusM = R;
+	// 1. The frame, and two smaller, fainter echoes beyond it toward the target: a tunnel that says "fly through".
+	static const double EchoOffsetM[] = {0.0, 0.55, 1.1};
+	static const double EchoScale[] = {1.0, 0.78, 0.56};
+	static const float EchoAlpha[] = {1.0f, 0.5f, 0.25f};
+	for (int32 E = 0; E < (bPreview ? 1 : 3); ++E)
+	{
+		Plane.CentreLocal = Base + Axis * (EchoOffsetM[E] * R * 100.0);
+		const FColor C = ToColour(Green.R, Green.G, Green.B, Alpha * (bPreview ? 0.45f : 1.0f) * EchoAlpha[E] * (E == 0 ? NearFade : FMath::Min(NearFade, PlaneFade)));
+		if (C.A < 3) { continue; }
+		AppendPolyFrame(Vertices, Indices, Plane, R * EchoScale[E], Sides, Tube * EchoScale[E], C, (E == 0 && !bPreview) ? HaloFade * 0.5f : 0.0f);
+	}
+	Plane.CentreLocal = Base;
+
+	if (bPreview || PlaneFade < 0.02f) { return; }
+	// 2. The scan line: a bright band sweeping down across the hexagon, with a soft trail above it, then starting again at the top.
+	const double Period = 2.6;
+	const double Phase = FMath::Fmod(Now, Period) / Period;                           // 0..1, top to bottom
+	const float EndFade = static_cast<float>(FMath::SmoothStep(0.0, 0.1, Phase) * (1.0 - FMath::SmoothStep(0.9, 1.0, Phase)));
+	const double LineZ = Apothem * (1.0 - 2.0 * Phase);
+	const auto HalfWidth = [&](double Z) { return R - FMath::Abs(Z) / 1.7320508; };   // chord half-width of a flat-top hexagon
+	const auto AtPlane = [&](double Y, double Z) { return FVector3f(Base + FinaleFrame.RotateVector(FVector(0.0, Y * 100.0, Z * 100.0))); };
+	// A hard, bright core line (its lower edge is sharp) with a short trail above it that fades out: the leading edge is what reads as "a scan".
+	const double TrailM = 0.22 * R, CoreM = FMath::Max(0.3, LineHalfM * 2.0);
+	const double Rows[4] = {FMath::Min(Apothem, LineZ + TrailM), FMath::Min(Apothem, LineZ + CoreM), LineZ, LineZ};
+	const float LineAlpha = Alpha * PlaneFade * EndFade;
+	const float RowAlpha[4] = {0.0f, 0.55f * LineAlpha, 0.95f * LineAlpha, 0.95f * LineAlpha};
+	if (RowAlpha[2] > 0.01f)
+	{
+		const uint32 First = static_cast<uint32>(Vertices.Num());
+		for (int32 Row = 0; Row < 3; ++Row)   // three rows: trail top (clear), the line's top edge, the line's sharp lower edge
+		{
+			const double Z = FMath::Clamp(Row == 2 ? LineZ - CoreM * 0.3 : Rows[Row], -Apothem, Apothem);
+			const double W = HalfWidth(Z) * 0.97;
+			const FColor C = ToColour(Green.R, Green.G, Green.B, Row == 2 ? RowAlpha[2] : RowAlpha[Row]);
+			FGTCueVertex V;
+			V.Position = AtPlane(-W, Z); V.Color = C; Vertices.Add(V);
+			V.Position = AtPlane(W, Z); V.Color = C; Vertices.Add(V);
+		}
+		Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3, First + 2, First + 3, First + 4, First + 4, First + 3, First + 5});
+	}
+
+	// 3. The targeting reticle: a thin HARD-edged ring with four ticks, so the building stays visible through it.
+	const FColor ReticleColour = ToColour(Green.R, Green.G, Green.B, 0.75f * Alpha * PlaneFade);
+	{
+		constexpr int32 ReticleSegments = 48;
+		const double Ring = 0.2 * R;
+		const auto OnRing = [&](double Radius, int32 K) { const double A = 2.0 * PI * K / ReticleSegments; return AtPlane(Radius * FMath::Cos(A), Radius * FMath::Sin(A)); };
+		for (int32 K = 0; K < ReticleSegments; ++K)
+		{
+			const uint32 First = static_cast<uint32>(Vertices.Num());
+			FGTCueVertex V;
+			V.Color = ReticleColour;
+			V.Position = OnRing(Ring - LineHalfM, K); Vertices.Add(V);
+			V.Position = OnRing(Ring - LineHalfM, K + 1); Vertices.Add(V);
+			V.Position = OnRing(Ring + LineHalfM, K); Vertices.Add(V);
+			V.Position = OnRing(Ring + LineHalfM, K + 1); Vertices.Add(V);
+			Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
+		}
+	}
+	for (int32 Tick = 0; Tick < 4; ++Tick)
+	{
+		const double A = 0.5 * PI * Tick;
+		const double Cy = FMath::Cos(A), Cz = FMath::Sin(A);
+		const double In = 0.26 * R, Out = 0.40 * R, Half = LineHalfM;
+		const uint32 First = static_cast<uint32>(Vertices.Num());
+		FGTCueVertex V;
+		V.Color = ReticleColour;
+		V.Position = AtPlane(Cy * In - Cz * Half, Cz * In + Cy * Half); Vertices.Add(V);
+		V.Position = AtPlane(Cy * In + Cz * Half, Cz * In - Cy * Half); Vertices.Add(V);
+		V.Position = AtPlane(Cy * Out - Cz * Half, Cz * Out + Cy * Half); Vertices.Add(V);
+		V.Position = AtPlane(Cy * Out + Cz * Half, Cz * Out - Cy * Half); Vertices.Add(V);
+		Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
+	}
+
+	// 4. A short bracket inward from each corner of the frame: the silhouette of a scanner, not of a gate.
+	for (int32 Corner = 0; Corner < Sides; ++Corner)
+	{
+		const double A = 2.0 * PI * Corner / Sides;
+		const double Cy = FMath::Cos(A), Cz = FMath::Sin(A);
+		const double In = 0.78 * R, Out = 0.92 * R, Half = LineHalfM * 1.5;
+		const FColor Bracket = ToColour(Green.R, Green.G, Green.B, 0.8f * Alpha * PlaneFade);
+		const uint32 First = static_cast<uint32>(Vertices.Num());
+		FGTCueVertex V;
+		V.Color = Bracket;
+		V.Position = AtPlane(Cy * In - Cz * Half, Cz * In + Cy * Half); Vertices.Add(V);
+		V.Position = AtPlane(Cy * In + Cz * Half, Cz * In - Cy * Half); Vertices.Add(V);
+		V.Position = AtPlane(Cy * Out - Cz * Half, Cz * Out + Cy * Half); Vertices.Add(V);
+		V.Position = AtPlane(Cy * Out + Cz * Half, Cz * Out - Cy * Half); Vertices.Add(V);
 		Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
 	}
 }
@@ -273,14 +481,17 @@ void AGTGateRingsActor::Tick(float DeltaSeconds)
 		}
 		else if (States[I] == GTCue::kGateOpen && I == Next)
 		{
-			const GTCue::FRgb C = GTCue::NextRingColour(Tier);
+			// 2026-12-02: the last two gates shift toward the finale's green (GTCue::FinaleGreenBlend); the streak tier still sets the base colour.
+			// 2026-12-02 (Jake): not with the aerial scan portal, which stands in line behind the last gate; a green last gate merged with it, so that gate stays amber.
+			const GTCue::FRgb C = GTCue::BlendTowardFinaleGreen(GTCue::NextRingColour(Tier), bFinaleAerial ? 0.0f : GTCue::FinaleGreenBlend(I, Frames.Num()));
 			Alpha = GTCue::GateAlpha(GTCue::kGateOpen, 0, 0.0f, -1.0) * Pulse;
 			Colour = ToColour(C.R, C.G, C.B, Alpha);
 		}
 		else if (States[I] == GTCue::kGateOpen && I == Hint)
 		{
 			Alpha = FMath::Max(0.5f, GTCue::GateAlpha(GTCue::kGateOpen, 1, 0.0f, -1.0));
-			Colour = ToColour(GTRingHint.R, GTRingHint.G, GTRingHint.B, Alpha);
+			const GTCue::FRgb HintC = GTCue::BlendTowardFinaleGreen(GTCue::FRgb{GTRingHint.R, GTRingHint.G, GTRingHint.B}, bFinaleAerial ? 0.0f : GTCue::FinaleGreenBlend(I, Frames.Num()));
+			Colour = ToColour(HintC.R, HintC.G, HintC.B, Alpha);
 			bTube = true;
 		}
 		else if (States[I] == GTCue::kGatePassed)
@@ -291,12 +502,37 @@ void AGTGateRingsActor::Tick(float DeltaSeconds)
 			Alpha = GTCue::GateAlpha(GTCue::kGatePassed, 0, LookBack, SincePass);
 			Colour = ToColour(GTRingPassed.R, GTRingPassed.G, GTRingPassed.B, Alpha);
 		}
+		// WINDOWS-REVIEW 2026-11-29 (Jake: a ring "washes out the view"; the flow screenshot showed it is the ring's HALO, a wide soft sheet that reaches about twice the ring's
+		// radius, filling a third of the picture when the ring is 30 m ahead, in the near-white of the streak tiers; and the camera sits only ~7 m behind the aircraft, so
+		// at the pass it is next to or inside the ring). Two separate fades:
+		//  * the BODY (the tube) fades only when the camera is close to the ring ITSELF (distance to the circle, not to the centre): nothing at 0.15 radius, full by 0.9 radius,
+		//    so it stays readable until the aircraft is through;
+		//  * the HALO fades by how much of the picture it would cover (its angular radius from the camera): full while it is under 10 degrees (a glow that helps find a far
+		//    ring), gone by 22 degrees, and also gone when the camera is near the ring's plane (it is a flat sheet: from the side it is a bright edge).
+		const FVector RelCm = CameraLocation - Gate.CentreWorld;
+		const FVector AxisDir = Gate.Frame.GetForwardVector();
+		const double AxialM = FVector::DotProduct(RelCm, AxisDir) / 100.0;
+		const double RadialM = (RelCm - AxisDir * (AxialM * 100.0)).Size() / 100.0;
+		const double CircleDistM = FMath::Sqrt(AxialM * AxialM + FMath::Square(RadialM - Gate.RadiusM));
+		const float NearFade = GTCue::CameraProximityFade(CircleDistM, Gate.RadiusM * 0.15, Gate.RadiusM * 0.9);
+		// [Gemini GEM-29] Scale minimum tube thickness proportionally to gate radius (fixes 1.5 m tube filling 6 m NYC gates) and fade halo earlier (6..14 deg).
+		const double MinTube = FMath::Clamp(Gate.RadiusM * 0.045, 0.22, 1.2);
+		const double MaxTube = FMath::Max(MinTube, FMath::Min(3.2, Gate.RadiusM * 0.065));
+		const double Tube = FMath::Clamp(DistanceM * 0.0045, MinTube, MaxTube);
+		const double HaloOuterM = Gate.RadiusM + 2.4 * Tube;
+		const double HaloDeg = FMath::RadiansToDegrees(FMath::Atan2(HaloOuterM, FMath::Max(DistanceM, 0.1)));
+		const float HaloCover = 1.0f - static_cast<float>(FMath::SmoothStep(6.0, 14.0, HaloDeg));
+		const float HaloFade = HaloCover * GTCue::CameraProximityFade(FMath::Abs(AxialM), Gate.RadiusM * 0.4, Gate.RadiusM * 1.2);
+		Alpha *= NearFade;
+		Colour.A = static_cast<uint8>(Colour.A * NearFade);
 		if (Alpha > 0.01f)
 		{
-			// Rings stay readable from far away: the tube widens with the distance.
-			// 2026-11-19: bolder (was 0.0035 per m, 0.9 to 2.4 m): the rings read pale and thin against bright terrain.
-			const double Tube = FMath::Clamp(DistanceM * 0.0055, 1.5, 3.6);
-			AppendRing(Vertices, Indices, Gate, 1.0, Tube, Colour, bTube);
+			AppendRing(Vertices, Indices, Gate, 1.0, Tube, Colour, bTube, HaloFade);
+			// The last gate carries four pips that light as you close on it (the four inputs of the scan that follows, without saying which).
+			if (!bOverview && !bFinaleAerial && I == Frames.Num() - 1 && Frames.Num() >= 2 && States[I] == GTCue::kGateOpen && (I == Next || I == Hint))
+			{
+				AppendGatePips(Vertices, Indices, Gate, GTCue::FinalGatePipsLit(DistanceM, Gate.RadiusM), FMath::Min(1.0f, Alpha * 1.4f));
+			}
 		}
 		// The burst of a pass: expanding rings, more of them and brighter at the streak steps.
 		if (PassTime[I] >= 0.0)
@@ -317,7 +553,18 @@ void AGTGateRingsActor::Tick(float DeltaSeconds)
 			}
 		}
 	}
-	if (bHasFinale) { AppendFinale(Vertices, Indices, CameraLocation, Now, bOverview); }
+	// [Gemini GEM-R2] Keep the green finale dome/beacon visible throughout Fly (even after the target splat streams in ~1 km out) so players always see the finish zone; it clears automatically when Fly ends or when bFinaleSuppressed is set.
+	// 2026-12-01 (Jake: the dome showed early, while he still had to turn away from it for the remaining gates): in Fly it appears only once the next open gate is one
+	// of the last two (or no gate is left open, or there are no gates); the pre-run overview still shows it.
+	// 2026-12-02 (Jake: only when ONE regular gate is left): the last gate only, then the finale. The aerial portal stands in line behind that last gate, so while the gate
+	// is still ahead it is a dim frame only (bPreview) and it gets its scan line, echoes and reticle once the gate is passed.
+	const bool bFinaleNear = bOverview || !bGatesDrawn || Frames.Num() == 0 || Next == INDEX_NONE || Next < 0 || Next >= Frames.Num() - 1;
+	if (bHasFinale && !bFinaleSuppressed && bFinaleNear)
+	{
+		const bool bGateAhead = bGatesDrawn && !bOverview && Frames.Num() > 0 && Next != INDEX_NONE && Next >= 0;
+		if (bFinaleAerial) { AppendScanPortal(Vertices, Indices, CameraLocation, Now, bOverview, bGateAhead); }
+		else { AppendFinale(Vertices, Indices, CameraLocation, Now, bOverview); }
+	}
 	Mesh->SetWorldLocation(Origin);
 	Mesh->SetMesh(MoveTemp(Vertices), MoveTemp(Indices));
 }

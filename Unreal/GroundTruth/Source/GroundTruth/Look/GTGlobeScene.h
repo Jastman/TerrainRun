@@ -51,6 +51,8 @@ private:
 	bool bApplied = false;
 	double LastSpace = -1.0;
 	bool bLastHoldSse = false;
+	double LastSpaceAtmKm = -1.0;
+	double LastSpaceAerial = -1.0;
 
 	UPROPERTY() TObjectPtr<ACesiumSunSky> SunSky;
 	UPROPERTY() TObjectPtr<AExponentialHeightFog> Fog;

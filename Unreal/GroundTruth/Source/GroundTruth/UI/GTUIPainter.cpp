@@ -14,6 +14,8 @@ namespace
 	TAutoConsoleVariable<float> CVarGTUITextScale(TEXT("gt.UI.TextScale"), 1.0f, TEXT("Multiplier on every UI text size (design pixels). Default 1."), ECVF_Default);
 	// gt.UI.GlassBlur 0 turns the 6 px glass blur off (a weak machine, or to compare screenshots).
 	TAutoConsoleVariable<int32> CVarGTUIGlassBlur(TEXT("gt.UI.GlassBlur"), 1, TEXT("1 blurs the background behind glass panels (6 px), 0 draws flat glass."), ECVF_Default);
+	// [Gemini GEM-UI] Disable expensive Slate post-process blur passes during Launch/Fly/Acquire for GPU headroom while preserving frosted glass on menus.
+	TAutoConsoleVariable<int32> CVarGTUIGlassBlurInFly(TEXT("gt.UI.GlassBlurInFly"), 0, TEXT("1 enables 6 px glass blur during Launch/Fly/Acquire, 0 uses crisp flat tinted backing in flight (menus keep blur)."), ECVF_Default);
 	// gt.UI.LinearTokens 1 passes the token hex values to Slate unconverted (use only if screenshots show the colours washed out).
 	TAutoConsoleVariable<int32> CVarGTUILinearTokens(TEXT("gt.UI.LinearTokens"), 0, TEXT("0 converts token sRGB values to linear for Slate (default). 1 passes them unconverted."), ECVF_Default);
 
@@ -52,6 +54,7 @@ FGTUIPainter::FGTUIPainter(const FGeometry& InGeometry, FSlateWindowElementList&
 	Origin = FVector2f(0.5f * (WidgetSize.X - GTUI::kDesignWidth * Scale), 0.5f * (WidgetSize.Y - GTUI::kDesignHeight * Scale));
 	TextScale = FMath::Clamp(CVarGTUITextScale.GetValueOnAnyThread(), 0.5f, 3.0f);
 	bBlurEnabled = CVarGTUIGlassBlur.GetValueOnAnyThread() != 0;
+	bBlurInFlyEnabled = CVarGTUIGlassBlurInFly.GetValueOnAnyThread() != 0;
 }
 
 void FGTUIPainter::SetGroup(float Alpha, float RisePx)
@@ -87,6 +90,40 @@ void FGTUIPainter::FullBleedGradient(const GTUI::FRgba& Top, const GTUI::FRgba& 
 	Stops.Add(FSlateGradientStop(FVector2f(0.0f, 0.0f), Tint(Top)));
 	Stops.Add(FSlateGradientStop(FVector2f(0.0f, WidgetSize.Y), Tint(Bottom)));
 	FSlateDrawElement::MakeGradient(Elements, Layer, Geometry.ToPaintGeometry(), Stops, Orient_Horizontal, ESlateDrawEffect::None);
+}
+
+void FGTUIPainter::FullBleedGradient(FVector2f Pos, FVector2f Size, const GTUI::FRgba& A, const GTUI::FRgba& B, bool bVertical)
+{
+	if (!(Size.X > 0.0f && Size.Y > 0.0f)) { return; }
+	const FVector2f Orig0 = ToLocal(Pos);
+	const FVector2f Orig1 = ToLocal(Pos + Size);
+	// [Gemini GEM-UI] Any edge touching the 16:9 design frame bleeds all the way to the actual widget edge so 16:10 / 21:9 screens have zero scrim seams.
+	const float X0 = Pos.X <= 0.5f ? 0.0f : Orig0.X;
+	const float Y0 = Pos.Y <= 0.5f ? 0.0f : Orig0.Y;
+	const float X1 = Pos.X + Size.X >= GTUI::kDesignWidth - 0.5f ? WidgetSize.X : Orig1.X;
+	const float Y1 = Pos.Y + Size.Y >= GTUI::kDesignHeight - 0.5f ? WidgetSize.Y : Orig1.Y;
+	const FVector2f Box(X1 - X0, Y1 - Y0);
+	if (!(Box.X > 0.0f && Box.Y > 0.0f)) { return; }
+	++Layer;
+	TArray<FSlateGradientStop> Stops;
+	const FLinearColor ColA = Tint(A);
+	const FLinearColor ColB = Tint(B);
+	if (bVertical)
+	{
+		Stops.Add(FSlateGradientStop(FVector2f(0.0f, 0.0f), ColA));
+		if (Orig0.Y > Y0 + 0.5f) { Stops.Add(FSlateGradientStop(FVector2f(0.0f, Orig0.Y - Y0), ColA)); }
+		Stops.Add(FSlateGradientStop(FVector2f(0.0f, FMath::Max(0.0f, Orig1.Y - Y0)), ColB));
+		if (Y1 > Orig1.Y + 0.5f) { Stops.Add(FSlateGradientStop(FVector2f(0.0f, Box.Y), ColB)); }
+		FSlateDrawElement::MakeGradient(Elements, Layer, MakePaint(FVector2f(X0, Y0), Box), Stops, Orient_Horizontal, ESlateDrawEffect::None);
+	}
+	else
+	{
+		Stops.Add(FSlateGradientStop(FVector2f(0.0f, 0.0f), ColA));
+		if (Orig0.X > X0 + 0.5f) { Stops.Add(FSlateGradientStop(FVector2f(Orig0.X - X0, 0.0f), ColA)); }
+		Stops.Add(FSlateGradientStop(FVector2f(FMath::Max(0.0f, Orig1.X - X0), 0.0f), ColB));
+		if (X1 > Orig1.X + 0.5f) { Stops.Add(FSlateGradientStop(FVector2f(Box.X, 0.0f), ColB)); }
+		FSlateDrawElement::MakeGradient(Elements, Layer, MakePaint(FVector2f(X0, Y0), Box), Stops, Orient_Vertical, ESlateDrawEffect::None);
+	}
 }
 
 void FGTUIPainter::Rect(FVector2f Pos, FVector2f Size, const GTUI::FRgba& Fill)
@@ -128,7 +165,8 @@ void FGTUIPainter::Glass(FVector2f Pos, FVector2f Size, bool bDanger, const GTUI
 	const FVector2f LocalBox = Size * Scale;
 	if (!(LocalBox.X > 0.0f && LocalBox.Y > 0.0f)) { return; }
 
-	if (bBlurEnabled && GroupAlpha > 0.05f)
+	const bool bDoBlur = bBlurEnabled && (!bInFly || bBlurInFlyEnabled);
+	if (bDoBlur && GroupAlpha > 0.05f)
 	{
 		// The same parameters SBackgroundBlur computes for a 6 px strength: kernel 3 times the strength, downsampled when large.
 		const float Strength = GTUI::kGlassBlurStrength * Scale;
@@ -165,7 +203,8 @@ void FGTUIPainter::Glass(FVector2f Pos, FVector2f Size, bool bDanger, const GTUI
 		}
 	}
 
-	const GTUI::FRgba Fill = bDanger ? GTUI::GlassFillDanger : GTUI::GlassFill;
+	// [Gemini GEM-UI] When blur is skipped in flight, deepen fill alpha slightly for crisp HUD legibility over bright terrain.
+	const GTUI::FRgba Fill = bDanger ? GTUI::GlassFillDanger : (bDoBlur ? GTUI::GlassFill : GTUI::Hex(GTUI::kNightHex, 0.76f));
 	const GTUI::FRgba Edge = EdgeOverride ? *EdgeOverride : (bDanger ? GTUI::Red : GTUI::GlassEdge);
 	RoundedBox(LocalPos, LocalBox, GTUI::kPanelRadius * Scale, Tint(Fill), Tint(Edge), EdgeWidth * Scale);
 }
@@ -290,6 +329,26 @@ void FGTUIPainter::Image(const FSlateBrush* Brush, FVector2f Pos, FVector2f Size
 	if (!Brush || !(Size.X > 0.0f && Size.Y > 0.0f)) { return; }
 	++Layer;
 	FSlateDrawElement::MakeBox(Elements, Layer, MakePaint(ToLocal(Pos), Size * Scale), Brush, ESlateDrawEffect::None, Tint(TintColor));
+}
+
+void FGTUIPainter::ImageCover(const FSlateBrush* Brush, float ImageAspect, const GTUI::FRgba& TintColor)
+{
+	if (!Brush || !(ImageAspect > 0.0f) || !(WidgetSize.X > 0.0f && WidgetSize.Y > 0.0f)) { return; }
+	const float CoverW = FMath::Max(WidgetSize.X, WidgetSize.Y * ImageAspect);
+	const FVector2f CoverSize(CoverW, CoverW / ImageAspect);
+	const FVector2f CoverPos(0.5f * (WidgetSize.X - CoverSize.X), 0.5f * (WidgetSize.Y - CoverSize.Y));
+	++Layer;
+	Elements.PushClip(FSlateClippingZone(Geometry.ToPaintGeometry()));   // the overflow of the cropped axis stays inside the widget
+	FSlateDrawElement::MakeBox(Elements, Layer, MakePaint(CoverPos, CoverSize), Brush, ESlateDrawEffect::None, Tint(TintColor));
+	Elements.PopClip();
+}
+
+void FGTUIPainter::ImageFitRect(const FSlateBrush* Brush, float ImageAspect, FVector2f Pos, FVector2f Size, const GTUI::FRgba& TintColor)
+{
+	if (!Brush || !(ImageAspect > 0.0f) || !(Size.X > 0.0f && Size.Y > 0.0f)) { return; }
+	const float W = FMath::Min(Size.X, Size.Y * ImageAspect);
+	const FVector2f Fit(W, W / ImageAspect);
+	Image(Brush, Pos + 0.5f * (Size - Fit), Fit, TintColor);
 }
 
 void FGTUIPainter::ClipBegin(FVector2f Pos, FVector2f Size)

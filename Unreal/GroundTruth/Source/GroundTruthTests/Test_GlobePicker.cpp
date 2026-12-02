@@ -94,17 +94,31 @@ GT_TEST(globepicker_spin_starts_and_ends_gently)
 	GT_CHECK_MSG(MaxAccel < 120.0, "acceleration %g deg/s^2", MaxAccel);
 }
 
-GT_TEST(globepicker_spin_follows_the_great_circle)
+GT_TEST(globepicker_spin_turns_east_west_only_and_never_over_a_pole)
 {
-	FSpin Spin;
-	Spin.Snap(21.0, -158.0);
-	const GTGlobe::V3 A = GTGlobe::Unit(21.0, -158.0), B = GTGlobe::Unit(60.9, 7.2);
-	const double Total = AngleBetween(A, B);
-	for (int I = 0; I < 60 * 3; ++I)
+	// Jake, 2026-11-28: the Earth only turns east-west between cities, never over the poles. Latitude eases between the two cities (it never leaves
+	// the band they span) and longitude only ever moves one way, by the short way round.
+	struct Leg { double A0, A1, B0, B1; };
+	const Leg Legs[] = {{40.7, -74.0, 35.7, 139.7}, {21.0, -158.0, 60.9, 7.2}, {60.0, -120.0, 61.0, 60.0}, {51.5, 0.0, -33.9, 151.2}, {36.0, -112.0, -36.0, 68.0}};
+	for (const Leg& L : Legs)
 	{
-		Spin.Step(60.9, 7.2, 1.0 / 60.0);
-		const double ToA = AngleBetween(A, Spin.Dir), ToB = AngleBetween(Spin.Dir, B);
-		GT_CHECK_NEAR(ToA + ToB, Total, 1e-6);                 // always on the shortest path between the two cities
+		FSpin Spin;
+		Spin.Snap(L.A0, L.A1);
+		const double LatLo = std::min(L.A0, L.B0) - 1e-6, LatHi = std::max(L.A0, L.B0) + 1e-6;
+		const double Dir = GTGlobePicker::WrapLonDeg(L.B1 - L.A1) >= 0.0 ? 1.0 : -1.0;
+		double PrevLon = Spin.LonDeg(), MaxLat = L.A0;
+		for (int I = 0; I < 60 * 15; ++I)
+		{
+			Spin.Step(L.B0, L.B1, 1.0 / 60.0);
+			GT_CHECK_MSG(Spin.LatDeg() >= LatLo && Spin.LatDeg() <= LatHi, "lat %g left the band [%g, %g]", Spin.LatDeg(), LatLo, LatHi);
+			const double DLon = GTGlobePicker::WrapLonDeg(Spin.LonDeg() - PrevLon);
+			GT_CHECK_MSG(DLon * Dir >= -1e-9, "longitude reversed (%g)", DLon);   // one way only
+			PrevLon = Spin.LonDeg();
+			MaxLat = std::max(MaxLat, std::fabs(Spin.LatDeg()));
+		}
+		GT_CHECK_NEAR(Spin.LatDeg(), L.B0, 0.05);
+		GT_CHECK_NEAR(GTGlobePicker::WrapLonDeg(Spin.LonDeg() - L.B1), 0.0, 0.05);
+		GT_CHECK_MSG(MaxLat <= std::max(std::fabs(L.A0), std::fabs(L.B0)) + 1e-6, "went poleward of both cities (%g)", MaxLat);
 	}
 }
 
@@ -208,6 +222,7 @@ namespace
 	FGTFlowController MakeChoose()
 	{
 		FGTFlowController C;
+		C.Config.bChooseAutoAdvance = true;   // these tests cover the autoplay timers and their countdown
 		C.SetFinishedAircraft({EGTAircraftId::Lantern, EGTAircraftId::Petrel, EGTAircraftId::Halcyon});
 		C.SetScanStructureCount(4);
 		C.SetPickedStructure(3);
@@ -252,7 +267,7 @@ GT_TEST(globepicker_flow_browse_delays_the_timed_start_by_the_idle_window)
 	GT_CHECK(!RunFor(C, 7.5, FGTFlowInput()));                   // past the 7 s mark, still inside the 8 s idle window
 	GT_CHECK(C.GetState() == EGTFlowState::Choose);
 	GT_CHECK(RunFor(C, 1.0, FGTFlowInput()));                    // idle window over: it starts
-	GT_CHECK(C.GetState() == EGTFlowState::Drop);
+	GT_CHECK(C.GetState() == EGTFlowState::Brief);               // [Gemini GEM-R2] Choose -> Brief precedes Drop
 }
 
 GT_TEST(globepicker_flow_without_browsing_keeps_the_original_timing)
@@ -356,4 +371,31 @@ GT_TEST(globepicker_pin_at_the_view_centre_projects_to_the_picture_centre)
 		GT_CHECK_NEAR(P.Y, 0.5, 1e-9);
 		GT_CHECK(P.bOnScreen);
 	}
+}
+
+GT_TEST(globepicker_choose_start_countdown_is_visible_in_every_case_except_a_locked_row)
+{
+	FGTFlowController C = MakeChoose();
+	FGTFlowSnapshot S;
+	C.FillSnapshot(S);
+	GT_CHECK_NEAR(S.ChooseStartSecondsRemaining, 6.0, 0.05);       // untouched: the 6 s auto-pick
+	GT_CHECK_NEAR(S.ChooseStartTotalSeconds, 6.0, 1e-9);
+	FGTFlowInput Browse;
+	Browse.bBrowse = true;
+	RunFor(C, 1.0 / 60.0, Browse);
+	RunFor(C, 2.0, FGTFlowInput());
+	C.FillSnapshot(S);
+	GT_CHECK_NEAR(S.ChooseStartSecondsRemaining, 8.0 - 2.0, 0.1);  // browsed: the 8 s idle window runs from the last move
+	GT_CHECK_NEAR(S.ChooseStartTotalSeconds, 8.0, 0.05);
+	RunFor(C, 1.0 / 60.0, Browse);                                  // moving the list again refills the bar
+	C.FillSnapshot(S);
+	GT_CHECK(S.ChooseStartSecondsRemaining > 7.5);
+	FGTFlowInput Hold;
+	Hold.bHoldChoose = true;
+	RunFor(C, 1.0 / 60.0, Hold);
+	C.FillSnapshot(S);
+	GT_CHECK(S.ChooseStartSecondsRemaining < 0.0);                  // a locked row never starts by itself, so no countdown either
+	RunFor(C, 1.0 / 60.0, FGTFlowInput());
+	C.FillSnapshot(S);
+	GT_CHECK(S.ChooseStartSecondsRemaining >= 0.0);                 // off the locked row: it counts again
 }

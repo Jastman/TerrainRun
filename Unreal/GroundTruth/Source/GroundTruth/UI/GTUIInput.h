@@ -45,7 +45,16 @@ enum class EGTUITargetKind : uint8_t
 	InitialLetter,
 	RecapContinue,
 	QuitHint,
-	ChoosePin   // a row of the Choose location list (Index = the pin's index in FGTGlobeState::Pins; unlocked or locked)
+	ChoosePin,  // a row of the Choose location list (Index = the pin's index in FGTGlobeState::Pins; unlocked or locked)
+	// [Gemini GEM-30] Escape quit confirmation modal targets.
+	QuitConfirm,
+	QuitCancel,
+	// Settings menu: OpenSettings is the small development-mode hint (like QuitHint); SettingsRow(Index = row, Direction = -1 / +1 / 0 = confirm);
+	// SettingsClose is the DONE button or a click outside the panel. The flow director handles all three itself (never the loop).
+	OpenSettings,
+	SettingsRow,
+	SettingsClose,
+	SettingsQuit   // the "QUIT [ESC]" button at the top of the settings panel: closes the menu and asks the quit question (the director handles it)
 };
 
 struct FGTUITarget

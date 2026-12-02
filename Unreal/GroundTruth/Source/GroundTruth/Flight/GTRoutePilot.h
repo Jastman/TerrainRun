@@ -36,6 +36,11 @@ struct FGTRoutePilotConfig
 	const IGTFloorQuery* Ceiling = nullptr;
 	double CeilingMarginM = 6.0;
 	double CeilingLookaheadSeconds = 5.0;
+	/** Fixed wing above cruise (SpeedFraction > 1, the fast QA flow pilot): when the route turns more than SharpTurnDegrees within
+	 *  SharpTurnLookSeconds ahead, hold cruise instead. 2026-11-28: at 1.5 x cruise the flow autopilot overshot HALCYON's Lauterbrunnen
+	 *  hairpin (gate 3 -> 4, 131 deg) into the valley wall; at cruise it makes it. */
+	double SharpTurnDegrees = 60.0;
+	double SharpTurnLookSeconds = 6.0;
 };
 
 /**

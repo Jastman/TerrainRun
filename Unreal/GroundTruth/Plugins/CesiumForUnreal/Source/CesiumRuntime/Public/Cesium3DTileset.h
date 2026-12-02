@@ -1263,6 +1263,8 @@ public:
   virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
   virtual void PostLoad() override;
   virtual void Serialize(FArchive& Ar) override;
+  // [Gemini GEM-OPS] Notify Gaussian Splat subsystem when actor hidden-in-game state toggles.
+  virtual void SetActorHiddenInGame(bool bNewHidden) override;
 
   void UpdateLoadStatus();
 

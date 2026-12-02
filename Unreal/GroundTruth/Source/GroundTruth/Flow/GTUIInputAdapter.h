@@ -54,6 +54,9 @@ inline FGTUIActionResult GTUITargetToAction(const FGTUITarget& Target, bool bCli
 		break;
 	case EGTUITargetKind::RecapContinue: In.bConfirm = true; break;
 	case EGTUITargetKind::QuitHint: R.bRequestsQuit = true; In.bAnyButton = false; break;
+	case EGTUITargetKind::OpenSettings: case EGTUITargetKind::SettingsRow: case EGTUITargetKind::SettingsClose:
+		In.bAnyButton = false; break;   // the flow director handles the settings targets itself; the loop never sees them
+	default: In.bAnyButton = false; break;
 	}
 	return R;
 }

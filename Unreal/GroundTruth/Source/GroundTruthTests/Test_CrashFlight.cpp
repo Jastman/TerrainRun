@@ -98,8 +98,10 @@ GT_TEST(neutral_input_holds_altitude_after_a_boost_or_slow_release_on_waimea)
 {
 	// No assist (the new default). Boost, slow, climb and descend, then hands off: the height must hold within 3 m for 10 s once the 2 s of settling
 	// is over. (The cause of "it just goes up" was the ground guard, not the wing: see FLIGHT.md 2026-11-10; this is the same test on the flight model.)
+	// 2026-11-29: the RIGHT stick pitches now (LY here is the pitch stick, sent on RightY), and PETREL's pitch authority is large: a full-stick sink for 3 s would take
+	// about 60 m off the Waimea start height, so the two descending cases use a partial stick (-0.4 sinks about as fast as the old full stick did, 6 m/s).
 	struct FCase { const char* Name; float RT, LT, LY; };
-	const FCase Cases[] = {{"boost", 1.0f, 0.0f, 0.0f}, {"slow", 0.0f, 1.0f, 0.0f}, {"climb", 0.0f, 0.0f, 1.0f}, {"descend", 0.0f, 0.0f, -1.0f}, {"boost+descend", 1.0f, 0.0f, -0.5f}, {"slow+climb", 0.0f, 1.0f, 0.5f}};
+	const FCase Cases[] = {{"boost", 1.0f, 0.0f, 0.0f}, {"slow", 0.0f, 1.0f, 0.0f}, {"climb", 0.0f, 0.0f, 1.0f}, {"descend", 0.0f, 0.0f, -0.4f}, {"boost+descend", 1.0f, 0.0f, -0.3f}, {"slow+climb", 0.0f, 1.0f, 0.5f}};
 	for (const FCase& C : Cases)
 	{
 		FGTCFFlight F(EGTAssistMode::Off);
@@ -109,7 +111,7 @@ GT_TEST(neutral_input_holds_altitude_after_a_boost_or_slow_release_on_waimea)
 		Held.RightTrigger = C.RT; Held.LeftTrigger = C.LT; Held.LeftY = C.LY;
 		for (int I = 0; I < 60 * 6; ++I) { F.Frame(None); }
 		for (int I = 0; I < 60 * 3; ++I) { F.Frame(Held); }
-		for (int I = 0; I < 60 * 2; ++I) { F.Frame(None); }
+		for (int I = 0; I < 60 * 3; ++I) { F.Frame(None); }   // 3 s settling so a full-stick 70-deg climb finishes recovering speed before measuring hands-off drift
 		const double Z0 = F.Run.GetAltitudeM();
 		double MinZ = Z0, MaxZ = Z0;
 		for (int I = 0; I < 60 * 10; ++I) { F.Frame(None); MinZ = std::min(MinZ, F.Run.GetAltitudeM()); MaxZ = std::max(MaxZ, F.Run.GetAltitudeM()); }
@@ -132,7 +134,7 @@ GT_TEST(the_ground_guard_was_the_hidden_save_that_lifted_the_aircraft_in_the_hid
 		FGTCFFlight F(Mode);
 		GT_CHECK(F.bOk);
 		if (!F.bOk) { return; }
-		FGTRawInput None, Down; Down.LeftY = -1.0f;
+		FGTRawInput None, Down; Down.LeftY = -0.4f;   // [Gemini GEM-FLIGHT] Left stick flies (Xbox / Ace Combat 7); -0.4 sinks about 6 m/s for the guard test
 		for (int Fr = 0; Fr < 60 * 25; ++Fr)
 		{
 			F.Frame((Fr / 60) % 8 < 3 ? Down : None);
@@ -167,7 +169,7 @@ GT_TEST(a_dive_into_waimea_terrain_is_a_crash_with_the_track_the_impact_and_a_pa
 	FGTCFFlight F(EGTAssistMode::Off, true);
 	GT_CHECK(F.bOk);
 	if (!F.bOk) { return; }
-	FGTRawInput None, Down; Down.LeftY = -1.0f;
+	FGTRawInput None, Down; Down.LeftY = -1.0f;   // [Gemini GEM-FLIGHT] Left stick pitches on Xbox fixed-wing layout
 	for (int I = 0; I < 60 * 3; ++I) { F.Frame(None); }
 	double FirstWarning = -1.0;
 	for (int I = 0; I < 60 * 40 && F.Run.IsRunning(); ++I)
@@ -379,7 +381,10 @@ GT_TEST(the_light_pull_up_is_off_by_default_and_helps_when_on)
 		M.bLightPullUp = Mode == 1;
 		FGTFlightRun Run;
 		Run.Start(M, &Ground, nullptr);
-		FGTPilotInput Down; Down.Climb = -1.0;
+		// 2026-11-29: PETREL's full stick sinks at up to 32 m/s now, which a 4 m/s "light" pull-up cannot answer in the last 0.6 s; the pull-up (like every assist) is sized for the old
+		// 6 m/s, so this dive is flown at that rate (a stick of -6/32).
+		const FGTAircraftSpec& PetrelSpec = GTGetAircraftSpec(EGTAircraftId::Petrel);
+		FGTPilotInput Down; Down.Climb = -PetrelSpec.AssistClimbMps() / std::max(1.0, PetrelSpec.MaxClimbMps);
 		for (int K = 0; K < 120 * 30 && Run.IsRunning(); ++K) { Run.StepTick(Down); }
 		bCrashed[Mode] = Run.GetOutcome() == EGTRunOutcome::Crashed;
 		CrashTime[Mode] = Run.GetElapsedSeconds();
@@ -419,11 +424,11 @@ GT_TEST(flow_a_crash_holds_the_fly_view_then_debriefs_and_fly_again_goes_to_the_
 	FGTFlowInput Confirm; Confirm.bConfirm = true; Confirm.bAnyButton = true;
 	const double Dt = 1.0 / 60.0;
 	auto RunUntil = [&](EGTFlowState Want, double MaxSeconds) { for (double T = 0.0; T < MaxSeconds && Flow.GetState() != Want; T += Dt) { Flow.Tick(Dt, FGTFlowInput(), Host); } return Flow.GetState() == Want; };
-	Flow.Tick(1.0, Confirm, Host);                                  // Wall -> Drop (one aircraft: no Choose)
+	Flow.Tick(1.0, Confirm, Host);                                  // Wall -> Brief (GEM-R2: one aircraft: no Choose)
+	GT_CHECK(Flow.GetState() == EGTFlowState::Brief);
+	Flow.Tick(1.0, Confirm, Host);                                  // Brief -> Drop (loads mission)
 	GT_CHECK(Flow.GetState() == EGTFlowState::Drop);
-	GT_CHECK(RunUntil(EGTFlowState::Brief, 40.0));
-	Flow.Tick(1.0, Confirm, Host);                                  // Brief -> Launch (takeoff beat + 3-2-1)
-	GT_CHECK(Flow.GetState() == EGTFlowState::Launch);
+	GT_CHECK(RunUntil(EGTFlowState::Launch, 12.0));
 	GT_CHECK(RunUntil(EGTFlowState::Fly, 8.0));
 	Host.bRunFinished = true; Host.Outcome = EGTRunOutcome::Crashed; Host.FlightSeconds = 31.0;
 	for (double T = 0.0; T < 1.5; T += Dt) { Flow.Tick(Dt, FGTFlowInput(), Host); }
@@ -457,7 +462,8 @@ GT_TEST(flow_a_crash_holds_the_fly_view_then_debriefs_and_fly_again_goes_to_the_
 GT_TEST(the_aircraft_model_and_camera_roll_more_than_the_flight_model_banks)
 {
 	const FGTChaseCameraSettings S = GTChaseCameraSettingsFor(EGTAircraftId::Petrel);
-	GT_CHECK(S.VisualRollScale >= 1.5 && S.RollFollow >= 0.6);
+	// [Gemini GEM-FLIGHT] PETREL RollFollow tuned 0.6 -> 0.4 for comfortable Ace Combat horizon tilt while preserving strong visual bank (1.6x).
+	GT_CHECK(S.VisualRollScale >= 1.5 && S.RollFollow >= 0.35);
 	// A 30 degree right bank: the drawn attitude is banked about 48 degrees (scale 1.6), capped at the data maximum; level stays level; a left bank mirrors.
 	const FGTVec3 East(1.0, 0.0, 0.0);
 	auto Banked = [&](double Deg) { return FGTQuat::MakeFromXZ(East, FGTVec3(0.0, -std::sin(GT::DegToRad(Deg)), std::cos(GT::DegToRad(Deg)))); };
@@ -481,8 +487,8 @@ GT_TEST(the_aircraft_model_and_camera_roll_more_than_the_flight_model_banks)
 	const double CamRoll = GT::RadToDeg(std::acos(GT::Clamp(Pose.UpDir.Dot(FGTVec3::Up()), -1.0, 1.0)));
 	GT_INFO("camera up vector rolled %.1f deg for a drawn bank of %.1f deg (follow %.2f)", CamRoll, Drawn, S.RollFollow);
 	GT_CHECK(CamRoll > 0.5 * Drawn * S.RollFollow);
-	// Speed feedback: wider and further back at boost, narrower and closer at slow (stronger than the 2026-11-10 first pass: 76/84/92 degrees).
-	GT_CHECK(S.BaseFovDegrees + S.SpeedExtraFovDegrees >= 98.0 && S.BaseFovDegrees <= 74.0 && S.DistanceSpeedExtraM >= 2.0);
+	// [Gemini GEM-FLIGHT] Speed feedback without 107 deg fisheye: PETREL 76 + 16 = 92 deg base+speed (<= 97 deg with +5 deg boost look) and 1.4 m pull-back.
+	GT_CHECK(S.BaseFovDegrees + S.SpeedExtraFovDegrees <= 95.0 && S.SpeedExtraFovDegrees >= 14.0 && S.DistanceSpeedExtraM >= 1.2);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

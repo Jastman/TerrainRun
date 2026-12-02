@@ -29,6 +29,8 @@ namespace
 	constexpr int32 kMinLevel = 10;
 	constexpr int32 kMaxLevel = 18;
 	constexpr int32 kMaxTiles = 100;
+	// [Gemini GEM-UI] Cap concurrent Bing tile HTTP requests so basemap downloads don't saturate Wi-Fi / Cesium 3D Tiles streaming.
+	constexpr int32 kMaxConcurrentTileRequests = 6;
 	constexpr float kRequestTimeoutSeconds = 25.0f;
 	constexpr uint32 kNoTileColour = 0xFF10181Fu;   // BGRA of a dark slate where a tile is missing
 }
@@ -47,6 +49,9 @@ struct FGTBingBasemapService::FJob
 	FString Credit, CreditFull;
 	// Tile download (game thread only).
 	GTBing::FTileRange Range;
+	TArray<FIntPoint> TileQueue;
+	int32 NextTileIndex = 0;
+	int32 InFlight = 0;
 	int32 Pending = 0;
 	TMap<uint64, TArray<uint8>> Tiles;   // compressed JPEG bytes by (y << 32 | x)
 	// Result (worker writes Pixels, then publishes State).
@@ -154,37 +159,63 @@ namespace
 		Job->State.store(1);
 	}
 
+	// [Gemini GEM-UI] Queue-draining tile fetcher bounded to kMaxConcurrentTileRequests in flight at once.
+	void PumpTileQueue(const TSharedPtr<FJob>& Job)
+	{
+		while (Job->InFlight < kMaxConcurrentTileRequests && Job->NextTileIndex < Job->TileQueue.Num())
+		{
+			const FIntPoint TileCoord = Job->TileQueue[Job->NextTileIndex++];
+			const int32 X = TileCoord.X;
+			const int32 Y = TileCoord.Y;
+			FString Url = Job->ImageUrl;
+			Url.ReplaceInline(TEXT("{quadkey}"), *FString(UTF8_TO_TCHAR(GTBing::QuadKey(X, Y, Job->Level).c_str())));
+			Url.ReplaceInline(TEXT("{subdomain}"), *Job->Subdomains[(X + Y) % Job->Subdomains.Num()]);
+			Url.ReplaceInline(TEXT("{culture}"), TEXT("en-US"));
+			TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+			Req->SetURL(Url);
+			Req->SetVerb(TEXT("GET"));
+			Req->SetTimeout(kRequestTimeoutSeconds);
+			++Job->InFlight;
+			Req->OnProcessRequestComplete().BindLambda([Job, X, Y](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
+			{
+				if (bOk && Response.IsValid() && Response->GetResponseCode() == 200 && Response->GetContent().Num() > 0)
+				{
+					Job->Tiles.Add(TileKey(X, Y), Response->GetContent());
+				}
+				--Job->InFlight;
+				if (--Job->Pending == 0)
+				{
+					if (Job->Tiles.Num() == 0) { Fail(Job, TEXT("no tile could be downloaded")); return; }
+					if (Job->Tiles.Num() < Job->Range.Count()) { UE_LOG(LogGroundTruth, Warning, TEXT("GTUI Bing basemap (%s): %d of %d tiles downloaded."), *Job->MissionId, Job->Tiles.Num(), Job->Range.Count()); }
+					Async(EAsyncExecution::ThreadPool, [Job]() { Compose(Job); });
+					return;
+				}
+				PumpTileQueue(Job);
+			});
+			Req->ProcessRequest();
+		}
+	}
+
 	void FetchTiles(const TSharedPtr<FJob>& Job)
 	{
+		Job->TileQueue.Reset();
+		Job->NextTileIndex = 0;
+		Job->InFlight = 0;
 		Job->Pending = Job->Range.Count();
+		if (Job->Pending <= 0)
+		{
+			Fail(Job, TEXT("empty tile range"));
+			return;
+		}
+		Job->TileQueue.Reserve(Job->Pending);
 		for (int32 Y = Job->Range.MinY; Y <= Job->Range.MaxY; ++Y)
 		{
 			for (int32 X = Job->Range.MinX; X <= Job->Range.MaxX; ++X)
 			{
-				FString Url = Job->ImageUrl;
-				Url.ReplaceInline(TEXT("{quadkey}"), *FString(UTF8_TO_TCHAR(GTBing::QuadKey(X, Y, Job->Level).c_str())));
-				Url.ReplaceInline(TEXT("{subdomain}"), *Job->Subdomains[(X + Y) % Job->Subdomains.Num()]);
-				Url.ReplaceInline(TEXT("{culture}"), TEXT("en-US"));
-				TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-				Req->SetURL(Url);
-				Req->SetVerb(TEXT("GET"));
-				Req->SetTimeout(kRequestTimeoutSeconds);
-				Req->OnProcessRequestComplete().BindLambda([Job, X, Y](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
-				{
-					if (bOk && Response.IsValid() && Response->GetResponseCode() == 200 && Response->GetContent().Num() > 0)
-					{
-						Job->Tiles.Add(TileKey(X, Y), Response->GetContent());
-					}
-					if (--Job->Pending == 0)
-					{
-						if (Job->Tiles.Num() == 0) { Fail(Job, TEXT("no tile could be downloaded")); return; }
-						if (Job->Tiles.Num() < Job->Range.Count()) { UE_LOG(LogGroundTruth, Warning, TEXT("GTUI Bing basemap (%s): %d of %d tiles downloaded."), *Job->MissionId, Job->Tiles.Num(), Job->Range.Count()); }
-						Async(EAsyncExecution::ThreadPool, [Job]() { Compose(Job); });
-					}
-				});
-				Req->ProcessRequest();
+				Job->TileQueue.Add(FIntPoint(X, Y));
 			}
 		}
+		PumpTileQueue(Job);
 	}
 
 	void FetchMetadata(const TSharedPtr<FJob>& Job, const FString& BaseUrl, const FString& Key, const FString& MapStyle)
@@ -267,7 +298,7 @@ void FGTBingBasemapService::Request(const FGTMissionBrief& Mission)
 	FString Token = ReadIonToken();
 	TSharedPtr<FJob> Job = MakeShared<FJob>();
 	Job->MissionId = Id;
-	if (Token.IsEmpty()) { Fail(Job, TEXT("no Cesium ion token available")); return; }
+	if (Token.IsEmpty()) { Started.Remove(Id); Fail(Job, TEXT("no Cesium ion token available")); return; }
 
 	Job->Frame.SetOrigin(Mission.FrameLatDeg, Mission.FrameLonDeg, Mission.FrameHeightM);
 	Job->MinE = Mission.MapMinEastM; Job->MaxE = Mission.MapMaxEastM; Job->MinN = Mission.MapMinNorthM; Job->MaxN = Mission.MapMaxNorthM;
@@ -321,7 +352,8 @@ void FGTBingBasemapService::Poll(FGTUILogos& Logos)
 	{
 		FJob& Job = *Jobs[I];
 		const int32 State = Job.State.load();
-		if (State == 2) { Jobs.RemoveAt(I); continue; }
+		// [Gemini GEM-UI] Remove failed mission from Started so transient Wi-Fi errors can retry later.
+		if (State == 2) { Started.Remove(Job.MissionId); Jobs.RemoveAt(I); continue; }
 		if (State != 1) { continue; }
 		FGTUIBasemap Map;
 		Map.MissionId = Job.MissionId;

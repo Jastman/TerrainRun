@@ -372,3 +372,175 @@ GT_TEST(scan_shot_over_a_hill_still_clears_the_terrain_with_the_wide_arc)
 		GT_CHECK((Aim - P.PositionM).GetSafeNormal().Dot(P.ForwardDir) > 0.99999);
 	}
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// TR-01 GLASS CANYON (2026-11-29): a scan layout over a real BUILDING (scene target): the radar floor is read on the street in front of it (probe), and the Acquire and Recap
+// cameras have knobs of their own, because a skyscraper far above the aircraft and next to the relay is not a castle on a hill.
+// ---------------------------------------------------------------------------------------------------------------------
+
+GT_TEST(scan_layout_floor_probe_reads_the_street_not_the_building_footprint)
+{
+	// The surface-raster floor over a building is its own roof (here 400 m inside a 20 m half-width footprint); on the street the radar horizon is 80 m.
+	struct FBuildingFloor final : IGTFloorQuery
+	{
+		bool GetFloorHeightM(double E, double N, double& Out) const override { Out = (std::fabs(E) < 20.0 && std::fabs(N) < 20.0) ? 400.0 : 80.0; return true; }
+	};
+	GTTest::FFlatGround Ground(0.0);
+	FBuildingFloor Floor;
+	FGTRelayLayout L;
+	L.Name = "Tower";
+	FGTRelayLayoutPart Low = LayoutPart("Podium", EGTPartShape::Box, 0.0, 0.0, 0.0, 30.0, 30.0, 50.0, 0.0);
+	FGTRelayLayoutPart Tall = LayoutPart("Shaft", EGTPartShape::Mast, 0.0, 0.0, 50.0, 30.0, 30.0, 300.0, 0.0);
+	FGTRelayLayoutPart Probed = Tall;
+	Probed.Name = "Probed shaft";
+	Probed.bHasProbe = true;
+	Probed.ProbeEastM = 40.0;
+	Probed.ProbeNorthM = 0.0;
+	L.Parts = {Low, Probed};
+	std::string Why;
+	GT_CHECK_MSG(L.IsValid(&Why), "%s", Why.c_str());
+	const FGTRelayCompound C = GTBuildRelayCompoundFromLayout(L, 0.0, 0.0, FGTLayoutPlacement(), &Ground);
+	const std::vector<FGTStructureInfo> Info = GTClassifyRelayCompound(C, &Floor);
+	GT_CHECK_EQ(Info.size(), 2);
+	GT_CHECK(Info[0].bFloorKnown && !Info[0].bSeen);                       // no probe: the 400 m roof floor says hidden (the 50 m podium)
+	GT_CHECK_NEAR(Info[0].HiddenMarginM, 400.0 - 50.0, 1e-9);
+	GT_CHECK(Info[1].bFloorKnown && Info[1].bSeen);                        // probe on the street: the 350 m roof is above the 80 m horizon
+	GT_CHECK_NEAR(Info[1].HiddenMarginM, 80.0 - 350.0, 1e-9);
+	// Without the probe the same shaft would read hidden (400 m): the reason the probe exists.
+	FGTRelayLayout Plain = L;
+	Plain.Parts[1].bHasProbe = false;
+	const std::vector<FGTStructureInfo> PlainInfo = GTClassifyRelayCompound(GTBuildRelayCompoundFromLayout(Plain, 0.0, 0.0, FGTLayoutPlacement(), &Ground), &Floor);
+	GT_CHECK(!PlainInfo[1].bSeen);
+}
+
+GT_TEST(scan_layout_floor_probe_turns_and_scales_with_the_placement)
+{
+	GTTest::FFlatGround Ground(0.0);
+	FGTRelayLayout L = SmallLayout();
+	L.Parts[1].bHasProbe = true;
+	L.Parts[1].ProbeEastM = 10.0;
+	L.Parts[1].ProbeNorthM = 0.0;
+	FGTLayoutPlacement Place;
+	Place.YawRadians = GT::DegToRad(90.0);
+	Place.Scale = 2.0;
+	const FGTRelayCompound C = GTBuildRelayCompoundFromLayout(L, 100.0, 200.0, Place, &Ground);
+	GT_CHECK(C.MastIndex == 1 && C.Parts[1].bHasProbe && !C.Parts[0].bHasProbe);
+	// East 10 m under a 90 degree compass turn and a scale of 2 is 20 m south of the anchor, like every other layout position.
+	GT_CHECK_NEAR(C.Parts[1].ProbeEastM, 100.0, 1e-9);
+	GT_CHECK_NEAR(C.Parts[1].ProbeNorthM, 200.0 - 20.0, 1e-9);
+	// A non-finite probe makes the layout invalid.
+	FGTRelayLayout Bad = L;
+	Bad.Parts[1].ProbeEastM = std::numeric_limits<double>::infinity();
+	GT_CHECK(!Bad.IsValid());
+}
+
+GT_TEST(scan_layout_acquire_and_recap_knobs_default_to_the_booth_and_are_range_checked)
+{
+	GTTest::FFlatGround Ground(0.0);
+	FGTRelayLayout L = SmallLayout();
+	// A layout without the new knobs behaves exactly as before: the Acquire lift follows the Scan lift, nothing else is asked for.
+	L.ScanHeightAddM = 40.0;
+	FGTRelayCompound C = GTBuildRelayCompoundFromLayout(L, 0.0, 0.0, FGTLayoutPlacement(), &Ground);
+	GT_CHECK_NEAR(C.AcquireEyeAddM, 40.0, 0.0);
+	GT_CHECK_NEAR(C.AcquireBackM, 0.0, 0.0);
+	GT_CHECK_NEAR(C.AcquireStencilM, 0.0, 0.0);
+	GT_CHECK_NEAR(C.AcquireMarginM, 0.0, 0.0);
+	GT_CHECK_NEAR(C.RecapRadiusM, 0.0, 0.0);
+	// The Acquire eye can be set apart from the Scan lift, and the other knobs are carried through.
+	L.bHasAcquireEyeAdd = true;
+	L.AcquireEyeAddM = 0.0;
+	L.AcquireBackM = 160.0;
+	L.AcquireStencilM = 10.0;
+	L.AcquireMarginM = 12.0;
+	L.RecapRadiusM = 200.0;
+	L.RecapHeightM = 250.0;
+	L.RecapLookM = 150.0;
+	std::string Why;
+	GT_CHECK_MSG(L.IsValid(&Why), "%s", Why.c_str());
+	C = GTBuildRelayCompoundFromLayout(L, 0.0, 0.0, FGTLayoutPlacement(), &Ground);
+	GT_CHECK_NEAR(C.AcquireEyeAddM, 0.0, 0.0);
+	GT_CHECK_NEAR(C.ScanHeightAddM, 40.0, 0.0);
+	GT_CHECK_NEAR(C.AcquireBackM, 160.0, 0.0);
+	GT_CHECK_NEAR(C.AcquireStencilM, 10.0, 0.0);
+	GT_CHECK_NEAR(C.AcquireMarginM, 12.0, 0.0);
+	GT_CHECK_NEAR(C.RecapRadiusM, 200.0, 0.0);
+	GT_CHECK_NEAR(C.RecapHeightM, 250.0, 0.0);
+	GT_CHECK_NEAR(C.RecapLookM, 150.0, 0.0);
+	// Out-of-range knobs are rejected.
+	for (int Which = 0; Which < 7; ++Which)
+	{
+		FGTRelayLayout Bad = L;
+		switch (Which)
+		{
+		case 0: Bad.AcquireEyeAddM = 500.0; break;
+		case 1: Bad.AcquireBackM = 700.0; break;
+		case 2: Bad.AcquireStencilM = 41.0; break;
+		case 3: Bad.AcquireMarginM = -1.0; break;
+		case 4: Bad.RecapRadiusM = 2500.0; break;
+		case 5: Bad.RecapHeightM = 1500.0; break;
+		default: Bad.RecapLookM = std::numeric_limits<double>::quiet_NaN(); break;
+		}
+		GT_CHECK_MSG(!Bad.IsValid(), "knob %d out of range was accepted", Which);
+	}
+}
+
+GT_TEST(acquire_shot_back_override_and_recap_orbit_follow_the_layout_knobs)
+{
+	GTTest::FFlatGround Ground(0.0);
+	const FGTVec3 Aircraft(0.0, 0.0, 9.0);
+	const FGTVec3 Aim(60.0, 0.0, 250.0);            // a tall target ahead and far above the aircraft
+	const FGTVec3 Heading(1.0, 0.0, 0.0);
+	// Default: the height rule puts the eye 40 m behind the aircraft (the aim is above it).
+	const FGTChaseCameraPose Near0 = GTShots::AcquireShot(Aircraft, Aim, Heading, 0.0, &Ground, GTShots::FGTShotClearance());
+	GT_CHECK_NEAR(Near0.PositionM.X, -40.0, 1e-6);
+	// The override puts it where the layout says, and the creep still closes in by a fifth.
+	const FGTChaseCameraPose Far0 = GTShots::AcquireShot(Aircraft, Aim, Heading, 0.0, &Ground, GTShots::FGTShotClearance(), 0.0, 160.0);
+	const FGTChaseCameraPose Far8 = GTShots::AcquireShot(Aircraft, Aim, Heading, 8.0, &Ground, GTShots::FGTShotClearance(), 0.0, 160.0);
+	GT_CHECK_NEAR(Far0.PositionM.X, -160.0, 1e-6);
+	GT_CHECK_NEAR(Far8.PositionM.X, -128.0, 1e-6);
+	GT_CHECK((Aim - Far0.PositionM).GetSafeNormal().Dot(Far0.ForwardDir) > 0.99999);
+	// A tall wall beside the eye lifts it with the default stencil and not with a tight one (a street between walls).
+	struct FWall final : IGTGroundQuery
+	{
+		bool GetGroundHeightM(double, double N, double& Out) const override { Out = (std::fabs(N) > 20.0 && std::fabs(N) < 60.0) ? 300.0 : 0.0; return true; }   // a 40 m wide street between 300 m walls
+	};
+	FWall Wall;
+	GTShots::FGTShotClearance Tight;
+	Tight.StencilRadiusM = 8.0;
+	Tight.MarginM = 8.0;
+	const FGTChaseCameraPose Lifted = GTShots::AcquireShot(Aircraft, Aim, Heading, 0.0, &Wall, GTShots::FGTShotClearance(), 0.0, 160.0);
+	const FGTChaseCameraPose Street = GTShots::AcquireShot(Aircraft, Aim, Heading, 0.0, &Wall, Tight, 0.0, 160.0);
+	GT_CHECK(Lifted.PositionM.Z > 300.0);
+	GT_CHECK(Street.PositionM.Z < 30.0);
+	// The Recap: the booth orbit round the relay unless the layout asks for its own round the pick.
+	GTShots::FGTShotContext X;
+	X.CompoundCenter = FGTVec3(0.0, 0.0, 0.0);
+	X.ScanCenter = FGTVec3(100.0, 50.0, 10.0);
+	X.bScanCenter = true;
+	X.Ground = &Ground;
+	const FGTChaseCameraPose Booth = GTShots::RecapShot(X, 0.0);
+	GT_CHECK_NEAR(std::hypot(Booth.PositionM.X, Booth.PositionM.Y), 70.0, 1e-6);
+	X.RecapRadiusM = 200.0;
+	X.RecapHeightM = 250.0;
+	X.RecapLookM = 150.0;
+	const FGTChaseCameraPose Own = GTShots::RecapShot(X, 5.0);
+	GT_CHECK_NEAR(std::hypot(Own.PositionM.X - 100.0, Own.PositionM.Y - 50.0), 200.0, 1e-6);
+	GT_CHECK_NEAR(Own.PositionM.Z, 260.0, 1e-6);
+	GT_CHECK((FGTVec3(100.0, 50.0, 160.0) - Own.PositionM).GetSafeNormal().Dot(Own.ForwardDir) > 0.99999);
+}
+
+GT_TEST(scan_layout_component_height_reads_from_the_pick_unless_the_layout_asks_for_the_building_ground)
+{
+	GTTest::FFlatGround Ground(0.0);
+	FGTRelayLayout L = SmallLayout();                    // the lowest base is the shed's -1, the pick's base is 2, the cap stands at z 14
+	const FGTRelayCompound Booth = GTBuildRelayCompoundFromLayout(L, 0.0, 0.0, FGTLayoutPlacement(), &Ground);
+	GT_CHECK_EQ(Booth.MastComponents.size(), 1);
+	GT_CHECK_NEAR(Booth.MastComponents[0].UpM, 12.0, 1e-9);
+	GT_CHECK_NEAR(Booth.MastComponents[0].Info.HeightM, 12.0, 1e-9);   // default: above the pick's base, as for every existing target
+	L.bComponentHeightFromGround = true;
+	FGTLayoutPlacement Place;
+	Place.Scale = 2.0;
+	const FGTRelayCompound FromGround = GTBuildRelayCompoundFromLayout(L, 0.0, 0.0, Place, &Ground);
+	GT_CHECK_NEAR(FromGround.MastComponents[0].UpM, 24.0, 1e-9);        // where the piece stands is unchanged: from the pick's base, scaled
+	GT_CHECK_NEAR(FromGround.MastComponents[0].Info.HeightM, 30.0, 1e-9);   // the card reads from the lowest base (-1), scaled
+}

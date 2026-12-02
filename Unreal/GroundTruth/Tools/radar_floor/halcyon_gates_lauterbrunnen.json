@@ -1,0 +1,14 @@
+{
+ "note": "Lauterbrunnen gate plan, 2026-12-02. Gates 1 to 4 keep their old s_m except gate 2 (3100 -> 3400, after the turn and dive). Gates 5 to 9 sit on the straight valley floor; sides were picked from a lateral terrain scan so the slope never rises above a gate (the east side rises near s=7000 to 7500 and 10500 to 11500).",
+ "gates": [
+  {"s_m": 1500},
+  {"s_m": 3400},
+  {"s_m": 4650},
+  {"s_m": 6600, "radius_m": 130, "dz_m": 56.56},
+  {"s_m": 7400, "offset_m": -190, "radius_m": 85, "dz_m": -20},
+  {"s_m": 8700, "offset_m": 190, "radius_m": 75, "dz_m": 25},
+  {"s_m": 10000, "offset_m": -190, "radius_m": 70, "dz_m": -15},
+  {"s_m": 11300, "offset_m": 80, "radius_m": 65, "dz_m": 20},
+  {"s_m": 12150, "offset_m": -120, "radius_m": 55, "dz_m": -30}
+ ]
+}

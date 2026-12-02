@@ -13,6 +13,10 @@ struct FGTPilotInput
 	double Right = 0.0;
 	double Yaw = 0.0;
 	double Climb = 0.0;
+	/** Camera look (2026-11-29, Jake: "left thumbstick should rotate camera"): the left stick, -1..1, set only by the player's input mapper. The flight core never reads it; the pawn
+	 *  passes it to the chase camera, which swings round the aircraft and springs back when it is released. */
+	double LookX = 0.0;
+	double LookY = 0.0;
 	/** Fixed wing only (2026-11-10, the player's gamepad and keyboard path): Forward is an ABSOLUTE throttle, -1 full slow, 0 cruise, +1 full boost
 	 *  (FGTAircraftSpec::ThrottleTargetSpeedMps), so a released trigger returns to cruise. False (the default, the scripted pilots and the older
 	 *  tests): Forward nudges the airspeed setpoint up or down and it stays where it was left. */
@@ -65,8 +69,29 @@ public:
 	double SpeedSetpointMps = 0.0;
 	/** Fixed wing: the smoothed vertical rate the climb stick commands (m/s), and its time constant. */
 	double VerticalCommandMps = 0.0;
-	static constexpr double ClimbResponseSeconds = 0.45;
+	// [Gemini GEM-FLIGHT] Faster fixed-wing pitch response time constant (0.45 -> 0.25 s) for Ace Combat responsiveness.
+	static constexpr double ClimbResponseSeconds = 0.25;
+	// [Gemini GEM-R2] Separate altitude-hold derivative lead (0.55 s) from stick smoothing (0.25 s) so releasing stick Y settles monotonically with zero porpoising.
+	static constexpr double HoldLeadSeconds = 0.55;
+	/** [Gemini GEM-FLIGHT] Bounded aerodynamic rudder yaw demand in [-1, 1] from the last fixed-wing update (0 for multirotors). */
+	double GetRudderYaw() const { return RudderYaw; }
+	/** [Gemini GEM-32] Current yaw heading (radians clockwise from North). */
+	double GetHeadingRadians() const { return HeadingRadians; }
+	FGTFlightDemand MakeDemand(const FGTVec3& CommandVelocityMps) const
+	{
+		FGTFlightDemand Out;
+		Out.VelocityMps = CommandVelocityMps;
+		Out.RudderYaw = RudderYaw;
+		Out.PullStick = PullStick;
+		return Out;
+	}
 
 private:
 	const FGTAircraftSpec* Spec = nullptr;
+	double RudderYaw = 0.0;
+	/** The player's pull this tick (0..1), passed to the model with the demand (FAirframeParams::PullExtraLoadFactor). */
+	double PullStick = 0.0;
+	/** [Gemini GEM-FLIGHT] Multirotor neutral-climb altitude-hold latch (eliminates turning sink when |Input.Climb| < 0.02). */
+	double AltHoldM = 0.0;
+	bool bAltHoldLatched = false;
 };

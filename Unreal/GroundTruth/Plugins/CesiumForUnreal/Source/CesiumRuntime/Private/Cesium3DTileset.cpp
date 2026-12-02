@@ -15,6 +15,7 @@
 #include "CesiumCommon.h"
 #include "CesiumCustomVersion.h"
 #include "CesiumFeaturesMetadataComponent.h"
+#include "CesiumGaussianSplatSubsystem.h"
 #include "CesiumGltfComponent.h"
 #include "CesiumGltfPointsSceneProxyUpdater.h"
 #include "CesiumGltfPrimitiveComponent.h"
@@ -1128,9 +1129,9 @@ void ACesium3DTileset::LoadTileset() {
             });
       };
 
-  // Generous per-frame time limits for loading / unloading on main thread.
-  options.mainThreadLoadingTimeLimit = 5.0;
-  options.tileCacheUnloadTimeLimit = 5.0;
+  // [Gemini GEM-OPS] Cap main-thread tile load/unload budgets to eliminate 10 ms GT spikes (was 5.0 / 5.0).
+  options.mainThreadLoadingTimeLimit = 2.0;
+  options.tileCacheUnloadTimeLimit = 1.5;
 
   options.contentOptions.generateMissingNormalsSmooth =
       this->GenerateSmoothNormals;
@@ -2478,6 +2479,18 @@ void ACesium3DTileset::Destroyed() {
   this->DestroyTileset();
 
   AActor::Destroyed();
+}
+
+// [Gemini GEM-OPS] Notify Gaussian Splat subsystem once per hidden-state toggle so Niagara tile visibility refreshes.
+void ACesium3DTileset::SetActorHiddenInGame(bool bNewHidden) {
+  const bool bWasHidden = this->IsHidden();
+  Super::SetActorHiddenInGame(bNewHidden);
+  if (bNewHidden != bWasHidden) {
+    if (UCesiumGaussianSplatSubsystem* pSplatSubsystem =
+            UCesiumGaussianSplatSubsystem::Get()) {
+      pSplatSubsystem->RecomputeBounds();
+    }
+  }
 }
 
 #if WITH_EDITOR

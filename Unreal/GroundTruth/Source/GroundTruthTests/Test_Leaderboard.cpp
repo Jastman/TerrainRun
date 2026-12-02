@@ -1,4 +1,5 @@
 // Per-aircraft leaderboard (Scoring/GTLeaderboard.h): ranks per aircraft per day, file round trip, hostile input.
+#include <limits>
 #include <string>
 
 #include "GTTestHarness.h"
@@ -52,4 +53,59 @@ GT_TEST(leaderboard_file_round_trip_and_hostile_input)
 	// Garbage lines are skipped, good lines survive.
 	FGTLeaderboard C;
 	GT_CHECK_EQ(C.Parse("not a row\n\tonly\ttabs\n# comment\nPETREL\tABC\t10\t1.0\t0.0\tQ\t3\n\n"), 1);
+}
+
+// ---- per-mission boards and the show's dates (2026-12-02: a hard mission must not rank beside an easy one) ----
+
+static FGTLeaderRow MissionRow(const char* Aircraft, const char* Initials, int Points, double Seconds, int Day, const char* Mission)
+{
+	FGTLeaderRow R = MakeRow(Aircraft, Initials, Points, Seconds, Day);
+	R.Mission = Mission;
+	return R;
+}
+
+GT_TEST(leaderboard_day_numbers_match_unreal_and_parse_strictly)
+{
+	GT_CHECK_EQ(GTDayNumber(2026, 12, 1), 739950);   // FDateTime ticks / TicksPerDay on 2026-12-01, as in the booth's leaderboard.tsv
+	GT_CHECK_EQ(GTDayNumber(2026, 12, 2), 739951);
+	GT_CHECK_EQ(GTDayNumber(2028, 3, 1) - GTDayNumber(2028, 2, 28), 2);   // 2028 is a leap year
+	int32_t D = 0;
+	GT_CHECK(GTParseDay("2026-12-03", D) && D == 739952);
+	GT_CHECK(!GTParseDay("12/03/2026", D) && !GTParseDay("2026-13-01", D) && !GTParseDay("", D) && !GTParseDay("2026-12", D));
+	FGTBoardEvent E;
+	E.Name = "I/ITSEC"; E.StartDay = 739950; E.EndDay = 739952;
+	GT_CHECK(E.Contains(739950) && E.Contains(739952) && !E.Contains(739949) && !E.Contains(739953));
+	GT_CHECK(!FGTBoardEvent().Contains(0));   // no event configured: never inside one
+}
+
+GT_TEST(leaderboard_missions_have_separate_boards_over_a_day_range)
+{
+	FGTLeaderboard B;
+	B.Add(MissionRow("LANTERN", "EAS", 30000, 40.0, 739950, "nyc"));      // an easy mission's high score
+	B.Add(MissionRow("PETREL", "MED", 20000, 30.0, 739950, "waimea"));
+	B.Add(MissionRow("PETREL", "OLD", 22000, 31.0, 739940, "waimea"));   // before the show
+	B.Add(MissionRow("PETREL", "LEG", 21000, 31.0, 739949, ""));          // saved before the mission column existed
+	const int32_t Lo = std::numeric_limits<int32_t>::min(), Hi = std::numeric_limits<int32_t>::max();
+	const auto Easy = B.TopForMission("nyc", "LANTERN", Lo, Hi, 10);
+	GT_CHECK_EQ(Easy.size(), 1);   // the 30000 never appears on the other missions' boards
+	const auto AllTime = B.TopForMission("waimea", "PETREL", Lo, Hi, 10);
+	GT_CHECK_EQ(AllTime.size(), 3);   // the older row without a mission joins its aircraft's first mission
+	GT_CHECK(AllTime[0].Initials == "OLD" && AllTime[1].Initials == "LEG" && AllTime[2].Initials == "MED");
+	const auto Show = B.TopForMission("waimea", "PETREL", 739950, 739952, 10);
+	GT_CHECK(Show.size() == 1 && Show[0].Initials == "MED");
+	GT_CHECK(B.TopForMission("waimea_2", "", Lo, Hi, 10).empty());   // a second mission of the same aircraft claims no older rows
+	GT_CHECK_EQ(B.TopForMission("waimea", "PETREL", Lo, Hi, 2).size(), 2);   // the cut to ten (here two)
+}
+
+GT_TEST(leaderboard_mission_column_round_trips_and_flights_stay_seven_columns)
+{
+	FGTLeaderboard A;
+	A.Add(MissionRow("HALCYON", "ABC", 777, 12.5, 10, "lauterbrunnen"));
+	FGTLeaderboard B;
+	GT_CHECK_EQ(B.Parse(A.Serialize()), 1);
+	GT_CHECK(B.GetRows()[0].Mission == "lauterbrunnen");
+	GT_CHECK_EQ(B.Parse("PETREL\tABC\t10\t1.0\t0.0\tQ\t3\n"), 1);   // an older seven-column row still loads, with no mission
+	GT_CHECK(B.GetRows()[0].Mission.empty());
+	GT_CHECK(A.Serialize(false).find("lauterbrunnen") == std::string::npos);   // flights.tsv appends its own outcome column; the uploader reads by position
+	GT_CHECK_EQ(B.Parse("PETREL\tABC\t10\t1.0\t0.0\tQ\t3\tm\textra\n"), 0);   // nine columns: not a row
 }

@@ -184,6 +184,15 @@ namespace GTFlightAudio
 			NoiseCoef[Index] = 0.f;
 			NoiseNorm[Index] = 0.f;
 		}
+		// [Gemini GEM-AUDIO] Reset aero bandpass & ground-rush filter states.
+		AeroFilterHigh = 0.f;
+		AeroFilterLow = 0.f;
+		GroundFilter = 0.f;
+		AeroHighCoef = 0.f;
+		AeroHighNorm = 0.f;
+		AeroLowCoef = 0.f;
+		GroundCoef = 0.f;
+		GroundNorm = 0.f;
 	}
 
 	float FSynth::Noise()
@@ -287,10 +296,15 @@ namespace GTFlightAudio
 			EngineLevel = 0.f;
 			for (double& Phase : EnginePhase) { Phase = 0.0; }
 			for (float& Filter : EngineFilter) { Filter = 0.f; }
+			AeroFilterHigh = 0.f;
+			AeroFilterLow = 0.f;
+			GroundFilter = 0.f;
 		}
 		Engine.Power += (FMath::Clamp(EngineTarget.Power, 0.f, 1.f) - Engine.Power) * Smooth;
 		Engine.Speed += (FMath::Clamp(EngineTarget.Speed, 0.f, 1.f) - Engine.Speed) * Smooth;
 		Engine.Boost += (FMath::Clamp(EngineTarget.Boost, 0.f, 1.f) - Engine.Boost) * Smooth;
+		Engine.GLoad += (FMath::Clamp(EngineTarget.GLoad, 0.f, 1.f) - Engine.GLoad) * Smooth;
+		Engine.GroundRush += (FMath::Clamp(EngineTarget.GroundRush, 0.f, 1.f) - Engine.GroundRush) * Smooth;
 
 		const double P = Engine.Power;
 		double EngineNoiseHz = 2500.0;
@@ -309,6 +323,15 @@ namespace GTFlightAudio
 			NoiseCoef[Index] = OnePoleCoef(Cutoffs[Index]);
 			NoiseNorm[Index] = static_cast<float>(FMath::Sqrt((2.0 - NoiseCoef[Index]) / NoiseCoef[Index]) * 0.577);
 		}
+		// [Gemini GEM-AUDIO] Bandpass aerodynamic G-load air rush (140..1900 Hz) + low-AGL ground rush (220..500 Hz).
+		const double AeroHighHz = 550.0 + 1350.0 * Engine.GLoad;
+		const double AeroLowHz = 140.0 + 180.0 * Engine.GLoad;
+		const double GroundHz = 220.0 + 280.0 * Engine.GroundRush;
+		AeroHighCoef = OnePoleCoef(AeroHighHz);
+		AeroHighNorm = static_cast<float>(FMath::Sqrt((2.0 - AeroHighCoef) / AeroHighCoef) * 0.577);
+		AeroLowCoef = OnePoleCoef(AeroLowHz);
+		GroundCoef = OnePoleCoef(GroundHz);
+		GroundNorm = static_cast<float>(FMath::Sqrt((2.0 - GroundCoef) / GroundCoef) * 0.577);
 	}
 
 	float FSynth::RenderEngine()
@@ -355,6 +378,28 @@ namespace GTFlightAudio
 		}
 		S += 0.18f * B * LowNoise(2);
 		S += 0.14f * V * V * LowNoise(1);
+		// [Gemini GEM-AUDIO] Subtle G-load aerodynamic buffet roar & low-AGL ground-rush presence (zero cost & bit-identical when 0).
+		if (Engine.GLoad > 0.001f)
+		{
+			const float AeroRaw = Noise();
+			AeroFilterHigh += AeroHighCoef * (AeroRaw - AeroFilterHigh);
+			AeroFilterLow += AeroLowCoef * (AeroRaw - AeroFilterLow);
+			S += 0.13f * Engine.GLoad * (AeroFilterHigh - AeroFilterLow) * AeroHighNorm;
+		}
+		else
+		{
+			AeroFilterHigh = 0.f;
+			AeroFilterLow = 0.f;
+		}
+		if (Engine.GroundRush > 0.001f)
+		{
+			GroundFilter += GroundCoef * (Noise() - GroundFilter);
+			S += 0.10f * Engine.GroundRush * (GroundFilter * GroundNorm);
+		}
+		else
+		{
+			GroundFilter = 0.f;
+		}
 		return S * EngineLevel;
 	}
 

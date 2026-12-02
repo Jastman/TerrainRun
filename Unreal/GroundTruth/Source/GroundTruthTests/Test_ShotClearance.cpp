@@ -31,6 +31,49 @@ namespace
 		bool bFinite = true;
 	};
 
+	double GTSCNum(const FGTJsonValue& Node, const char* Key, double Fallback)
+	{
+		double V = Fallback;
+		Node.GetNumber(Key, V);
+		return V;
+	}
+
+	/** The scan layout of a mission from Config/splat_targets.json ("structures"), read the way the director's loader reads it (only what the cameras need). */
+	bool GTSCReadLayout(const FGTJsonValue& Structures, FGTRelayLayout& Out)
+	{
+		Out = FGTRelayLayout();
+		Structures.GetString("name", Out.Name);
+		Out.ScanRadiusScale = GTSCNum(Structures, "scan_radius_scale", 1.0);
+		Out.ScanHeightAddM = GTSCNum(Structures, "scan_height_add_m", 0.0);
+		if (Structures.Find("acquire_eye_add_m")) { Out.bHasAcquireEyeAdd = true; Out.AcquireEyeAddM = GTSCNum(Structures, "acquire_eye_add_m", 0.0); }
+		Out.AcquireBackM = GTSCNum(Structures, "acquire_back_m", 0.0);
+		Out.AcquireStencilM = GTSCNum(Structures, "acquire_stencil_m", 0.0);
+		Out.AcquireMarginM = GTSCNum(Structures, "acquire_margin_m", 0.0);
+		Out.RecapRadiusM = GTSCNum(Structures, "recap_radius_m", 0.0);
+		Out.RecapHeightM = GTSCNum(Structures, "recap_height_m", 0.0);
+		Out.RecapLookM = GTSCNum(Structures, "recap_look_m", 0.0);
+		const FGTJsonValue* Parts = Structures.Find("parts");
+		if (!Parts || !Parts->IsArray()) { return false; }
+		for (const FGTJsonValue& P : Parts->Items)
+		{
+			FGTRelayLayoutPart Part;
+			P.GetString("name", Part.Name);
+			std::string Shape;
+			P.GetString("shape", Shape);
+			Part.Shape = Shape == "mast" ? EGTPartShape::Mast : Shape == "round" ? EGTPartShape::Round : EGTPartShape::Box;
+			Part.EastM = GTSCNum(P, "east_m", 0.0);
+			Part.NorthM = GTSCNum(P, "north_m", 0.0);
+			Part.BaseM = GTSCNum(P, "base_m", 0.0);
+			Part.SizeXM = GTSCNum(P, "size_x_m", 1.0);
+			Part.SizeYM = GTSCNum(P, "size_y_m", Part.SizeXM);
+			Part.HeightM = GTSCNum(P, "height_m", 1.0);
+			Part.HeadingDeg = GTSCNum(P, "heading_deg", 0.0);
+			if (P.Find("probe_east_m") && P.Find("probe_north_m")) { Part.bHasProbe = true; Part.ProbeEastM = GTSCNum(P, "probe_east_m", 0.0); Part.ProbeNorthM = GTSCNum(P, "probe_north_m", 0.0); }
+			Out.Parts.push_back(Part);
+		}
+		return Out.IsValid();
+	}
+
 	/** Independent check, a denser stencil than the implementation's: a 5 m grid within 20 m of the camera. */
 	double GTSCDenseMax(const IGTGroundQuery& G, double E, double N)
 	{
@@ -77,6 +120,13 @@ GT_TEST(every_cinematic_shot_keeps_terrain_clearance_on_every_mission)
 	std::string Error;
 	GT_CHECK_MSG(GTListGreyboxMissions(Text, Listing, Error), "%s", Error.c_str());
 	GT_CHECK(Listing.size() >= 5);
+	FGTJsonValue TargetsDoc;   // optional: the scan layouts; a SCENE target (a real building in the map) is orbited around its own pick with the layout's knobs
+	{
+		std::ifstream InT(Root + "/Config/splat_targets.json", std::ios::binary);
+		const std::string TargetsText((std::istreambuf_iterator<char>(InT)), std::istreambuf_iterator<char>());
+		std::string TargetsError;
+		GTParseJson(TargetsText, TargetsDoc, TargetsError);
+	}
 	int Missions = 0;
 	for (const FGTMissionListing& L : Listing)
 	{
@@ -102,9 +152,33 @@ GT_TEST(every_cinematic_shot_keeps_terrain_clearance_on_every_mission)
 		X.RouteExtentM = std::max(RMaxE - RMinE, RMaxN - RMinN) * 1.4 + 200.0;
 		const FGTRoutePoint& A = M.Spec.Route[M.Spec.Route.size() - 2];
 		const FGTRoutePoint& B = M.Spec.Route.back();
-		const FGTRelayCompound Compound = GTBuildRelayCompound(M.RelayEastM, M.RelayNorthM, std::atan2(B.EastM - A.EastM, B.NorthM - A.NorthM), &Ground);
+		FGTRelayCompound Compound = GTBuildRelayCompound(M.RelayEastM, M.RelayNorthM, std::atan2(B.EastM - A.EastM, B.NorthM - A.NorthM), &Ground);
+		if (const FGTJsonValue* Node = TargetsDoc.FindPath({"targets", L.MissionId.c_str()}))   // as AGTFlowDirector::RebuildCompound builds a scene target (2026-11-29, Glass Canyon)
+		{
+			bool bScene = false;
+			Node->GetBool("scene_target", bScene);
+			FGTRelayLayout Layout;
+			if (bScene && Node->Find("structures") && GTSCReadLayout(*Node->Find("structures"), Layout))
+			{
+				Compound = GTBuildRelayCompoundFromLayout(Layout, M.RelayEastM, M.RelayNorthM, FGTLayoutPlacement(), &Ground);
+			}
+		}
 		X.CompoundCenter = FGTVec3(Compound.CenterEastM, Compound.CenterNorthM, Compound.CenterGroundM);
 		X.MastTopM = Compound.MastTopM();
+		if (Compound.bFocusOnPick)
+		{
+			X.ScanCenter = Compound.ScanFocus();
+			X.bScanCenter = true;
+			X.ScanRadiusScale = Compound.ScanRadiusScale;
+			X.ScanHeightAddM = Compound.ScanHeightAddM;
+			X.AcquireEyeAddM = Compound.AcquireEyeAddM;
+			X.AcquireBackM = Compound.AcquireBackM;
+			X.AcquireStencilM = Compound.AcquireStencilM;
+			X.AcquireMarginM = Compound.AcquireMarginM;
+			X.RecapRadiusM = Compound.RecapRadiusM;
+			X.RecapHeightM = Compound.RecapHeightM;
+			X.RecapLookM = Compound.RecapLookM;
+		}
 		double SG = X.MapCenter.Z;
 		Ground.GetGroundHeightM(M.Spec.StartEastM, M.Spec.StartNorthM, SG);
 		X.Start = FGTVec3(M.Spec.StartEastM, M.Spec.StartNorthM, SG);
@@ -133,9 +207,16 @@ GT_TEST(every_cinematic_shot_keeps_terrain_clearance_on_every_mission)
 		// Brief for 12 s and the whole sway period (18 s), at 0.05 s steps.
 		RunTimed("brief", 40.0, 0.05, [&](double T) { return GTShots::BriefShot(X, T); }, NoUnraised, true);
 		// Scan from four sides, Drop, at 0.05 s steps (8 s each).
-		for (int Side = 0; Side < 4; ++Side)
+		std::vector<double> ScanStarts = {0.0, GT::HalfPi, 2.0 * GT::HalfPi, 3.0 * GT::HalfPi};
+		if (Compound.bFocusOnPick && TargetsDoc.FindPath({"targets", L.MissionId.c_str(), "scene_target"}))
 		{
-			X.ScanStartAngleRadians = Side * GT::HalfPi;
+			// A scene target (a real building) is scanned from where the aircraft ends the run: the goal circle about the relay, seen from the pick (about +-30 degrees about the relay's bearing).
+			const double Own = std::atan2(M.RelayNorthM - X.ScanCenter.Y, M.RelayEastM - X.ScanCenter.X);
+			ScanStarts = {Own, Own - GT::DegToRad(30.0), Own - GT::DegToRad(15.0), Own + GT::DegToRad(15.0), Own + GT::DegToRad(30.0)};
+		}
+		for (const double ScanStart : ScanStarts)
+		{
+			X.ScanStartAngleRadians = ScanStart;
 			RunTimed("scan", 8.0, 0.05, [&](double T) { return GTShots::ScanShot(X, T / 8.0); }, NoUnraised, true);
 		}
 		RunTimed("drop", 8.0, 0.05, [&](double T) { return GTShots::DropShot(X, T / 8.0); }, NoUnraised, false);
@@ -233,4 +314,158 @@ GT_TEST(a_blend_between_two_shots_across_a_ridge_is_lifted_over_it_and_starts_an
 	}
 	GT_CHECK_MSG(MinOverRidge > 0.0, "the blend passed through the ridge (%.1f m)", MinOverRidge);
 	GT_INFO("blend across a 300 m ridge: lowest height over the ridge top %.1f m", MinOverRidge);
+}
+
+// TR-01 GLASS CANYON (2026-11-29): the Acquire and Scan cameras over One World Trade Center, built the way the director builds them from the mission's scan layout
+// (Config/splat_targets.json, "real_lantern_manhattan", a scene target), flown over the baked ground raster, which here INCLUDES the buildings. The generic test above
+// flies the default arc around the relay, which sits 17 m from the tower; the real game orbits the tower axis, wider and higher. The Scan must stay clear of every roof
+// without a height pop (a lift that jumps 100 m in one frame is a camera cut), from any start bearing.
+GT_TEST(glass_canyon_acquire_and_scan_over_the_tower_stay_clear_of_the_skyline_without_height_pops)
+{
+	const std::string Root = GTSCRoot();
+	std::ifstream In(Root + "/Config/missions.json", std::ios::binary);
+	GT_CHECK_MSG(static_cast<bool>(In), "Config/missions.json missing");
+	if (!In) { return; }
+	const std::string Text((std::istreambuf_iterator<char>(In)), std::istreambuf_iterator<char>());
+	std::ifstream InT(Root + "/Config/splat_targets.json", std::ios::binary);
+	GT_CHECK_MSG(static_cast<bool>(InT), "Config/splat_targets.json missing");
+	if (!InT) { return; }
+	const std::string TargetsText((std::istreambuf_iterator<char>(InT)), std::istreambuf_iterator<char>());
+	const FGTReadProjectFile Reader = [Root](const std::string& Rel, std::vector<uint8_t>& Out)
+	{
+		std::ifstream F(Root + "/" + Rel, std::ios::binary);
+		if (!F) { return false; }
+		Out.assign(std::istreambuf_iterator<char>(F), std::istreambuf_iterator<char>());
+		return true;
+	};
+	FGTGreyboxMission M;
+	std::string Error;
+	GT_CHECK_MSG(GTLoadGreyboxMission(Text, Reader, "LANTERN", "real_lantern_manhattan", M, Error), "%s", Error.c_str());
+	GT_CHECK(M.Ground.IsValid() && M.Spec.Route.size() > 100);
+	FGTGridGroundQuery Ground(&M.Ground);
+
+	FGTJsonValue Doc;
+	GT_CHECK_MSG(GTParseJson(TargetsText, Doc, Error), "%s", Error.c_str());
+	const FGTJsonValue* Structures = Doc.FindPath({"targets", "real_lantern_manhattan", "structures"});
+	GT_CHECK(Structures != nullptr);
+	if (!Structures) { return; }
+	FGTRelayLayout Layout;
+	GT_CHECK(GTSCReadLayout(*Structures, Layout));
+	const FGTRelayCompound C = GTBuildRelayCompoundFromLayout(Layout, M.RelayEastM, M.RelayNorthM, FGTLayoutPlacement(), &Ground);
+	GT_CHECK(C.MastIndex >= 0);
+
+	GTShots::FGTShotContext X;
+	X.CompoundCenter = FGTVec3(C.CenterEastM, C.CenterNorthM, C.CenterGroundM);
+	X.MastTopM = C.MastTopM();
+	X.ScanCenter = C.ScanFocus();
+	X.bScanCenter = true;
+	X.ScanRadiusScale = C.ScanRadiusScale;
+	X.ScanHeightAddM = C.ScanHeightAddM;
+	X.AcquireEyeAddM = C.AcquireEyeAddM;
+	X.AcquireBackM = C.AcquireBackM;
+	X.AcquireStencilM = C.AcquireStencilM;
+	X.AcquireMarginM = C.AcquireMarginM;
+	X.RecapRadiusM = C.RecapRadiusM;
+	X.RecapHeightM = C.RecapHeightM;
+	X.RecapLookM = C.RecapLookM;
+	X.Ground = &Ground;
+	X.ScanSeconds = 8.0;
+	const FGTVec3 Aim = X.ScanCenter + FGTVec3(0.0, 0.0, 0.5 * X.MastTopM);
+	double RelayGround = 0.0;
+	Ground.GetGroundHeightM(M.RelayEastM, M.RelayNorthM, RelayGround);
+	const FGTVec3 Aircraft(M.RelayEastM, M.RelayNorthM, RelayGround + M.Spec.StartAglM);
+	const FGTRoutePoint& RA = M.Spec.Route[M.Spec.Route.size() - 2];
+	const FGTRoutePoint& RB = M.Spec.Route.back();
+	GT_INFO("tower pick: focus (%.1f, %.1f) at %.1f m, mast top %.0f m, aim %.1f m abs (%.0f m over the relay street); relay ground %.1f m; scan scale %.2f, height add %.0f m; acquire eye add %.0f, back %.0f, stencil %.0f, margin %.0f m",
+		X.ScanCenter.X, X.ScanCenter.Y, X.ScanCenter.Z, X.MastTopM, Aim.Z, Aim.Z - RelayGround, RelayGround, X.ScanRadiusScale, X.ScanHeightAddM, X.AcquireEyeAddM, X.AcquireBackM, X.AcquireStencilM, X.AcquireMarginM);
+
+	// 2026-11-30: the pick's own footprint radius (One Manhattan Square is 73 m long, so its facade meets a ray up to about 41 m from the axis); at least 20 m as before.
+	const FGTRelayPart& Pick = C.Parts[static_cast<size_t>(C.MastIndex)];
+	const double OwnStencilM = std::max(20.0, 0.5 * std::hypot(Pick.SizeXM, Pick.SizeYM));
+	// Is the tower's facade in view? A ray from the camera to the point of the facade nearest to it, at the aim height, must not meet any other building (the ground raster contains them).
+	auto FacadeInView = [&](const FGTVec3& Eye)
+	{
+		const FGTVec3 Out(Eye.X - X.ScanCenter.X, Eye.Y - X.ScanCenter.Y, 0.0);
+		const double D = std::hypot(Out.X, Out.Y);
+		if (D < 1.0e-6) { return true; }
+		const FGTVec3 Target(X.ScanCenter.X + Out.X / D * 14.0, X.ScanCenter.Y + Out.Y / D * 14.0, Aim.Z);
+		const double Len = (Target - Eye).Size();
+		for (double S = 0.0; S < Len - 1.0; S += 2.0)
+		{
+			const FGTVec3 P = Eye + (Target - Eye) * (S / Len);
+			if (std::hypot(P.X - X.ScanCenter.X, P.Y - X.ScanCenter.Y) < OwnStencilM) { break; }     // inside the pick's own footprint: the rest of the ray is its facade
+			double G = 0.0;
+			if (Ground.GetGroundHeightM(P.X, P.Y, G) && G > P.Z) { return false; }
+		}
+		return true;
+	};
+
+	// ACQUIRE: over the shoulder of the frozen aircraft at the relay, locked on the aim.
+	const FGTVec3 Heading(RB.EastM - RA.EastM, RB.NorthM - RA.NorthM, 0.0);
+	GTShots::FGTShotClearance AcquireClearance;
+	if (X.AcquireStencilM > 0.0) { AcquireClearance.StencilRadiusM = X.AcquireStencilM; }
+	if (X.AcquireMarginM > 0.0) { AcquireClearance.MarginM = X.AcquireMarginM; }
+	int AcquireInView = 0;
+	for (const double Seconds : {0.0, 2.0, 4.0, 6.0, 8.0})
+	{
+		const FGTChaseCameraPose Pose = GTShots::AcquireShot(Aircraft, Aim, Heading, Seconds, &Ground, AcquireClearance, X.AcquireEyeAddM, X.AcquireBackM);
+		GT_CHECK(!Pose.PositionM.ContainsNaN() && !Pose.ForwardDir.ContainsNaN());
+		const double Dist = std::hypot(Pose.PositionM.X - X.ScanCenter.X, Pose.PositionM.Y - X.ScanCenter.Y);
+		const bool bView = FacadeInView(Pose.PositionM);
+		AcquireInView += bView ? 1 : 0;
+		const double BehindAircraft = std::hypot(Pose.PositionM.X - Aircraft.X, Pose.PositionM.Y - Aircraft.Y);
+		GT_INFO("  acquire %.0f s: eye %.0f m over the relay street, %.0f m from the aircraft, %.0f m from the tower axis, looks %.0f deg %s at the aim, facade %s", Seconds, Pose.PositionM.Z - RelayGround, BehindAircraft, Dist,
+			std::fabs(GT::RadToDeg(std::asin(GT::Clamp(Pose.ForwardDir.Z, -1.0, 1.0)))), Pose.ForwardDir.Z >= 0.0 ? "up" : "down", bView ? "in view" : "BLOCKED");
+	}
+
+	// SCAN: from the aircraft's own bearing and from the bearings the goal circle allows (the aircraft ends the run anywhere inside it: about +-30 degrees about the tower).
+	const double OwnAngle = std::atan2(Aircraft.Y - X.ScanCenter.Y, Aircraft.X - X.ScanCenter.X);
+	double WorstDense = 1.e30, MaxStep = 0.0, MinAbove = 1.e30;
+	long long Raised = 0, Frames = 0, InView = 0;
+	for (const double OffsetDeg : {0.0, -30.0, -15.0, 15.0, 30.0})
+	{
+		const double Start = OwnAngle + GT::DegToRad(OffsetDeg);
+		X.ScanStartAngleRadians = Start;
+		FSCStats S;
+		double PrevZ = 0.0;
+		for (double T = 0.0; T <= 8.0 + 1e-9; T += 0.05)
+		{
+			const FGTChaseCameraPose P = GTShots::ScanShot(X, T / 8.0);
+			const double Unraised = GTShots::Scan(X.ScanCenter, X.MastTopM, Start, std::min(T / 8.0, 1.0), X.ScanRadiusScale, X.ScanHeightAddM).PositionM.Z;
+			GTSCCheckPose(Ground, P, S, PrevZ, T > 0.0, Unraised);
+			PrevZ = P.PositionM.Z;
+			InView += FacadeInView(P.PositionM) ? 1 : 0;
+			GT_CHECK((Aim - P.PositionM).GetSafeNormal().Dot(P.ForwardDir) > 0.99999);
+		}
+		GT_CHECK_MSG(S.bFinite, "scan from %.0f deg off the aircraft's bearing: a pose was not finite", OffsetDeg);
+		if (OffsetDeg == 0.0)
+		{
+			for (const double T01 : {0.0, 0.25, 0.5, 0.75, 1.0})
+			{
+				X.ScanStartAngleRadians = Start;
+				const FGTChaseCameraPose P = GTShots::ScanShot(X, T01);
+				const double Dist = std::hypot(P.PositionM.X - X.ScanCenter.X, P.PositionM.Y - X.ScanCenter.Y);
+				GT_INFO("  scan t=%.2f from the aircraft's bearing: camera %.0f m over the relay street, %.0f m from the tower axis, looks %.0f deg down, fov %.0f, facade %s", T01, P.PositionM.Z - RelayGround, Dist,
+					GT::RadToDeg(-std::asin(GT::Clamp(P.ForwardDir.Z, -1.0, 1.0))), P.FovDegrees, FacadeInView(P.PositionM) ? "in view" : "BLOCKED");
+			}
+		}
+		WorstDense = std::min(WorstDense, S.MinAboveDense);
+		MinAbove = std::min(MinAbove, S.MinAboveGround);
+		MaxStep = std::max(MaxStep, S.MaxStepM);
+		Raised += S.Raised;
+		Frames += S.Frames;
+		GT_CHECK_MSG(S.MinAboveDense >= 15.0, "scan %.0f deg off the aircraft's bearing: the camera came within %.1f m of the highest roof within 20 m", OffsetDeg, S.MinAboveDense);
+		GT_CHECK_MSG(S.MaxStepM < 60.0, "scan %.0f deg off the aircraft's bearing: the camera height jumped %.1f m in one frame", OffsetDeg, S.MaxStepM);
+	}
+	GT_INFO("  scan, 5 start bearings: %lld frames, %lld lifted over a roof (%.1f%%), lowest %.1f m over the ground under the camera, %.1f m over the highest roof within 20 m, biggest height step %.1f m per frame, facade in view in %.0f%% of the frames",
+		Frames, Raised, 100.0 * static_cast<double>(Raised) / static_cast<double>(std::max(1LL, Frames)), MinAbove, WorstDense, MaxStep, 100.0 * static_cast<double>(InView) / static_cast<double>(std::max(1LL, Frames)));
+	GT_CHECK_MSG(AcquireInView >= 4, "the Acquire eye sees the tower's facade in only %d of 5 samples", AcquireInView);
+
+	// RECAP (the booth orbit around the relay, kept for a scene target): where does it put the camera?
+	for (const double T : {0.0, 13.0, 26.0, 39.0})
+	{
+		const FGTChaseCameraPose P = GTShots::RecapShot(X, T);
+		GT_INFO("  recap %.0f s: camera %.0f m over the relay street, %.0f m from the relay, %.0f m from the tower axis", T, P.PositionM.Z - RelayGround,
+			std::hypot(P.PositionM.X - X.CompoundCenter.X, P.PositionM.Y - X.CompoundCenter.Y), std::hypot(P.PositionM.X - X.ScanCenter.X, P.PositionM.Y - X.ScanCenter.Y));
+	}
 }

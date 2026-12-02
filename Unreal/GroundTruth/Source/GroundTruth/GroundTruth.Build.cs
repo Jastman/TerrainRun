@@ -7,6 +7,11 @@ public class GroundTruth : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		// WINDOWS-FIX (see WINDOWS_FIXES.md): Cesium's public headers pull in nonstd/expected.hpp, which does a raw #include <windows.h> when C++
+		// exceptions are off (this module) under MSVC. In the packaged Game target nothing has loaded windows.h yet, so that leaks the min/max and
+		// GetEnvironmentVariable macros into our code. SEH=0 skips that include.
+		PrivateDefinitions.Add("nsel_CONFIG_NO_EXCEPTIONS_SEH=0");
+
 		// Sources are organised in subfolders (Flight/, Radar/, Scoring/, Audio/, Flow/, Cameras/, UI/, Showcase/, Platform/ ...)
 		// and included as "Flight/GTFoo.h" etc.
 		PublicIncludePaths.Add(ModuleDirectory);
@@ -44,8 +49,11 @@ public class GroundTruth : ModuleRules
 			"AudioExtensions",      // procedural engine/radar audio (USoundWaveProcedural, ISoundGenerator)
 			"Projects",             // IPluginManager (locating plugin and project content paths)
 			"ImageWrapper",         // screenshots for the spike evidence and QA
-			"ImageCore"             // FImage::ChangeFormat, used by the UI logo loader (gt-ui, added by the orchestrator 2026-11-09)
+			"ImageCore",            // FImage::ChangeFormat, used by the UI logo loader (gt-ui, added by the orchestrator 2026-11-09)
+			"MediaAssets"           // the Wall loop movie (UI/GTWallMovie.cpp: UMediaPlayer, UFileMediaSource, UMediaTexture; WALL_LOOP.md section 4, 2026-11-30)
 		});
+		// The movie itself is staged with Content/GroundTruthData (DefaultGame.ini DirectoriesToAlwaysStageAsNonUFS): Content/GroundTruthData/Movies/wall_loop.mp4.
+		// Windows decodes it with the WmfMedia plugin and the Mac with AvfMedia (both enabled by default in the engine).
 
 		// Editor-only modules (UnrealEd, Blutility, ...) are deliberately not listed: no session needs them yet.
 		// Request them from WS1 through the orchestrator if a feature does.

@@ -61,13 +61,14 @@ namespace
 		P.MaxThrustToWeight = 2.2;
 		P.ThrustLagSeconds = 0.12;
 		P.DragAreaM2 = 0.03;
-		P.VelocityResponse = 1.4;
-		P.MaxLateralAccel = GT::Gravity * 0.7;
+		// [Gemini GEM-FLIGHT] Adopt responsive LANTERN tune (0.9 G lateral, VelocityResponse 2.0, stiffer attitude loop) for crisp NYC Glass Canyon handling.
+		P.VelocityResponse = 2.0;
+		P.MaxLateralAccel = GT::Gravity * 0.9;
 		P.MaxClimbAccel = 4.5;
 		P.MaxDescentAccel = 3.0;
-		P.AttitudeStiffness = 25.0;
-		P.AttitudeDamping = 10.0;
-		P.MaxTorqueNm = 6.0;
+		P.AttitudeStiffness = 35.0;
+		P.AttitudeDamping = 12.0;
+		P.MaxTorqueNm = 8.0;
 		S.MaxSpeedMps = 14.0;
 		S.MaxClimbMps = 4.0;
 		S.TurnRateDegPerSec = 80.0;
@@ -83,6 +84,9 @@ namespace
 		S.Assist.ProbeHalfWidthM = 4.0;
 		S.Assist.PreferredAglRateMps = 3.0;
 		S.Assist.VerticalGain = 0.9;
+		// 2026-11-28 (Jake): terrain masking paused, "remove any assists" (LANTERN too). The climb stick is a direct climb rate; only the
+		// multirotor's landing flare (GTPilot.cpp) remains, so a held descent onto the ground sets down instead of striking it.
+		S.Assist.DefaultMode = EGTAssistMode::Off;
 		return S;
 	}
 
@@ -100,13 +104,25 @@ namespace
 		P.InertiaKgM2 = FGTVec3(0.65, 0.85, 1.2);
 		P.MaxThrustToWeight = 0.65;
 		P.DragAreaM2 = 0.045 * 0.65;
-		P.MaxTorqueNm = 4.0;
-		P.MaxBankRadians = 0.85;
+		// [Gemini GEM-R2] Crisp ridge-carver attitude loop & roll authority (stiffer overdamped pitch/roll, higher torque & angular rate cap, 55 deg bank) eliminating sluggish turns & pitch lag.
+		P.AttitudeStiffness = 65.0;
+		P.AttitudeDamping = 18.0;
+		P.MaxTorqueNm = 14.0;
+		P.MaxAngularRate = 3.2;
+		P.MaxBankRadians = 0.96;         // 55 deg (was 0.85 / 48.7 deg)
 		P.BankPerHeadingError = 1.5;
-		P.MaxClimbRate = 6.0;
+		// 2026-11-29 (Jake: "petrel feels like i cant pitch down enough, need more control of aircraft, really no limits in how much i can pitch up and down, within realistic
+		// flight physics"): the stick used to command at most 6 m/s of climb or sink (about 12 degrees of flight path at 28 m/s, and the model clamped the path to 20 degrees).
+		// Now full stick asks for 32 m/s, a flight path of about 70 degrees either way (MaxFlightPathRadians is a sine limit), smoothed like HALCYON's (MaxVerticalAccelMps2). What
+		// still bounds it is the physics: a 5 g lift cap, drag and thrust (7 kg, thrust to weight 0.65: a steep climb bleeds speed, the energy rule below fades the climb
+		// command as the speed falls toward the 17 m/s minimum, and a stall drops the nose), and no hover. A dive is limited only by drag.
+		P.MaxClimbRate = 32.0;
 		// The old survey preset left this off and the old racer turned it on: without it the attitude trails a steady turn
 		// and the wing turns 2 to 3 times wider than its estimate. The booth mission wants the racer behaviour.
 		P.bFollowTargetRate = true;
+		P.MaxFlightPathRadians = 0.94;   // a sine limit: about 70 degrees of flight path (was 0.35, about 20)
+		P.MaxLoadFactor = 5.0;           // the wing can lift about 5.5 g at cruise; the airframe is limited to 5
+		P.MaxPathLeadRadians = 0.2;      // the nose follows the flight path within about the angle of attack the wing can use (11 deg), not the stick's commanded path at once
 		S.MinSpeedMps = 17.0;
 		// 28 m/s since 2026-11-09 (was 25): 1.5 km in about 53 s. The bank limit (0.85 rad, 48.7 deg) still holds the tightest held bends: a 74 m
 		// bend needs atan(28^2 / (9.81 * 74)) = 47.2 deg; full stick turns on a 70 m radius at 1.51 G (FLIGHT.md 2026-11-09).
@@ -116,9 +132,23 @@ namespace
 		// level stall (about 12 m/s), so a held left trigger never stalls or hovers; the boost end leaves 3 m/s under the setpoint ceiling.
 		S.SlowSpeedMps = 21.0;
 		S.BoostSpeedMps = 35.0;
-		S.MaxClimbMps = 6.0;
-		S.TurnRateDegPerSec = 30.0;
-		S.StickRollInSeconds = 0.5;
+		S.BoostSeconds = 4.0;          // boost energy (2026-11-28): 4 s of full boost; [Gemini GEM-FLIGHT] faster 5.5 s refill
+		S.BoostRefillSeconds = 5.5;
+		S.BoostThrustScale = 1.25;
+		S.AirbrakeDragScale = 2.2;
+		S.MaxRudderYawRateRps = 0.175;
+		P.CruiseSpeedMps = S.CruiseSpeedMps;
+		P.BoostThrustScale = S.BoostThrustScale;
+		P.AirbrakeDragScale = S.AirbrakeDragScale;
+		P.MaxRudderYawRateRps = S.MaxRudderYawRateRps;
+		S.MaxClimbMps = 32.0;
+		S.LegacyClimbMps = 6.0;                // the autopilot, the terrain assists and the ceiling-close score term keep the old 6 m/s (GTAircraft.h)
+		S.bScaleVerticalByBank = true;         // a banked pull is cut by the bank (the climb only; a dive keeps the full stick) and the climb fades as the speed falls toward the minimum
+		// [Gemini GEM-R2] 24 m/s^2 vertical accel matches wing lift authority so HoldAccel (12 m/s^2) never overshoots; crisp 0.24 s roll-in & 42 deg/s turn authority.
+		S.MaxVerticalAccelMps2 = 24.0;
+		S.bLiftLimitedVerticalAccel = true;    // ... at cruise speed; slower, the wing has less lift to bend the path with, so the pull is bounded by it (no deep stall on a dive-to-climb reversal)
+		S.TurnRateDegPerSec = 42.0;
+		S.StickRollInSeconds = 0.24;
 		S.ContactClearanceM = 0.9;
 		S.HullRadiusM = 1.2;   // data (2026-11-10): the crash hull; the authored model spans about 2.4 m, the hull is deliberately smaller
 		S.StartAglM = 70.0;
@@ -163,6 +193,8 @@ namespace
 		S.MaxSpeedMps = 215.0;
 		S.SlowSpeedMps = 120.0;    // 0.75 x and 1.25 x cruise (2026-11-10), inside 90 .. 215
 		S.BoostSpeedMps = 200.0;
+		S.BoostSeconds = 4.0;          // boost energy (2026-11-28), as PETREL
+		S.BoostRefillSeconds = 8.0;
 		S.MaxClimbMps = 40.0;
 		S.TurnRateDegPerSec = 8.0;
 		S.ContactClearanceM = 4.0;
@@ -188,8 +220,11 @@ namespace
 		P.MaxThrustToWeight = 1.0;
 		P.ThrustLagSeconds = 0.5;
 		P.WingAreaM2 = 12.0;
-		P.MaxBankRadians = 1.396;     // 80 deg
-		P.MaxClimbRate = 80.0;
+		// [Gemini GEM-R2] 84 deg bank + 8.5 G load limit + 0.16 s roll-in + 30 deg/s turn command so HALCYON stays snappy even at 200-240 m/s boost (turn radius ~696 m at 240 m/s vs ~993 m).
+		P.MaxBankRadians = 1.466;     // 84 deg (was 1.396 / 80 deg)
+		// 2026-12-02 (Jake: "limited in how much you can pitch it up and down"): the model's climb command now reaches a 70 degree flight path at any speed (240 = 0.94 x the 255 m/s
+		// maximum); S.MaxClimbMps stays 80 (the autopilot, the hold window and the close-and-hidden term keep it), the stick's own range is StickPathSine below.
+		P.MaxClimbRate = 240.0;
 		// The candidate attitude loop (30 and 12, rate cap 3.5 to 4.4) rolled to 70 deg in 0.79 s; the 0.5 s target needs a
 		// stiffer loop and more control torque (see FLIGHT.md, "HALCYON retune").
 		P.AttitudeStiffness = 100.0;
@@ -197,16 +232,45 @@ namespace
 		P.MaxTorqueNm = 250000.0;
 		P.MaxAngularRate = 4.0;       // rad/s (about 230 deg/s)
 		P.bFollowTargetRate = true;
-		// Three additions over the old model (see FGTFlightModel::FAirframeParams): an 80 m/s climb needs a path angle of about
-		// 30 deg at cruise (the old 0.35 rad clamp capped it near 55 m/s); a 6 G cap on lift; and a bank limit that follows the lift
-		// available at low speed.
-		P.MaxFlightPathRadians = 0.55;
-		P.MaxLoadFactor = 6.0;
+		// [Gemini GEM-FLIGHT] Ace Combat envelope: 165 m/s cruise (keeps turn radius < 500 m while meeting Lauterbrunnen 59.2 s par), 240 m/s boost, 255 m/s max,
+		// ±46 deg flight path (0.72 sine limit), 55 m/s^2 pitch authority, 2.5 s GPWS warning, 5.5 s boost refill, punchy boost thrust, speedbrake drag, bounded rudder yaw.
+		// 2026-12-02: 0.94 (about 70 degrees, as PETREL) instead of 0.72 (46): at 165 m/s the 80 m/s climb limit gave only 29 degrees whichever angle was allowed, so the stick
+		// topped out at 29 degrees up or down (and 19 at boost). Full stick is now the angle limit at any speed.
+		P.MaxFlightPathRadians = 0.94;
+		// 2026-12-02 (Jake: "go left/right and pull back on the thumbstick for deeper left/right turns"): a banked pull adds lift along the banked lift vector, up to 6 G more than
+		// the bank itself needs and a load cap of 10.5 G (uncrewed airframe) at full pull in a full bank; the wing's lift curve decides what is delivered. See FAirframeParams.
+		P.PullExtraLoadFactor = 6.0;
+		P.PullMaxLoadFactor = 10.5;
+		// The nose may lead the actual flight path by about the angle of attack the wing can use (0.2 rad), as PETREL's: without it a pull in a hard bank swung the nose far ahead of
+		// the path (angle of attack 0.38 against stall onset 0.28, speed bleeding from 165 to 119 m/s).
+		// A push-over may lead further (halcyon_5c: a dive in an 81 degree bank; Jake 2026-11-28 "dont let me pitch the halcyon down enough"): the lift vector is sideways there.
+		P.MaxPathLeadDownRadians = 0.6;
+		P.MaxPathLeadRadians = 0.2;
+		P.MaxLoadFactor = 8.5;
 		P.bLiftLimitedBank = true;
+		S.CruiseSpeedMps = 165.0;
+		S.BoostSpeedMps = 240.0;
+		S.MaxSpeedMps = 255.0;
+		S.BoostRefillSeconds = 5.5;
+		S.BoostThrustScale = 1.35;
+		S.AirbrakeDragScale = 2.2;
+		S.MaxRudderYawRateRps = 0.175;
+		S.ImpactWarnSeconds = 2.5;
+		P.CruiseSpeedMps = S.CruiseSpeedMps;
+		P.BoostThrustScale = S.BoostThrustScale;
+		P.AirbrakeDragScale = S.AirbrakeDragScale;
+		P.MaxRudderYawRateRps = S.MaxRudderYawRateRps;
 		S.MaxClimbMps = 80.0;
-		S.TurnRateDegPerSec = 25.0;
-		S.StickRollInSeconds = 0.25;
+		S.TurnRateDegPerSec = 30.0;
+		S.StickRollInSeconds = 0.16;
 		S.bScaleVerticalByBank = true;
+		// 2026-11-28 (Jake): the terrain-masking mechanic is paused, "remove any assists". No Hug band (it capped the height at
+		// 500 m AGL, held a 60 m floor and porpoised over the lookahead); the climb stick flies the aircraft and the ground kills.
+		S.Assist.DefaultMode = EGTAssistMode::Off;
+		// 2026-12-02: 75 (was 55): a full pull asks for about 7.6 G of path bend (the wing's 8.5 G cap and its lift curve still bound it), a pitch rate of about 26 deg/s at cruise
+		// instead of 19. The stick's full range is the flight-path angle limit at any speed (StickPathSine).
+		S.MaxVerticalAccelMps2 = 75.0;
+		S.StickPathSine = 0.94;
 		return S;
 	}
 

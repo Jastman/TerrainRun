@@ -37,11 +37,11 @@ FGTAssistOutput FGTTerrainAssist::Update(double Dt, const FGTVec3& Position, con
 	if (Speed > 0.5) { TrackX = Velocity.X / Speed; TrackY = Velocity.Y / Speed; }
 	const double SideX = TrackY, SideY = -TrackX;
 	const double Look = std::max(P.LookaheadMinM, Speed * P.LookaheadSeconds);
-	const double ClimbLimit = Spec->MaxClimbMps * 0.95;
+	const double ClimbLimit = Spec->AssistClimbMps() * 0.95;
 	// Planned climb gradient (rise per metre travelled). At hover speeds cap it so the plan stays finite.
 	const double SpeedForGrade = std::max(Speed, Spec->IsFixedWing() ? Spec->MinSpeedMps : 1.0);
-	const double GradePlan = std::min(P.ClimbPlanFraction * Spec->MaxClimbMps / SpeedForGrade, 1.5);
-	const double GradeHard = std::min(0.9 * Spec->MaxClimbMps / SpeedForGrade, 2.0);
+	const double GradePlan = std::min(P.ClimbPlanFraction * Spec->AssistClimbMps() / SpeedForGrade, 1.5);
+	const double GradeHard = std::min(0.9 * Spec->AssistClimbMps() / SpeedForGrade, 2.0);
 
 	constexpr int Steps = 16;
 	if (Mode == EGTAssistMode::Guard)

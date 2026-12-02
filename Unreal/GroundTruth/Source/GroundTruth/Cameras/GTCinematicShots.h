@@ -242,14 +242,18 @@ namespace GTShots
 	 * aircraft in frame instead of looking straight down. Over StateSeconds it creeps 20 percent closer and tightens the lens (a slow lock-on). Only a
 	 * pose: the aircraft is frozen on its rails during the sequence. Terrain clearance keeps the camera above ridges and still aims at the target.
 	 */
-	inline FGTChaseCameraPose AcquireShot(const FGTVec3& AircraftPos, const FGTVec3& Target, const FGTVec3& HeadingDir, double StateSeconds, const IGTGroundQuery* Ground, const FGTShotClearance& C)
+	inline FGTChaseCameraPose AcquireShot(const FGTVec3& AircraftPos, const FGTVec3& Target, const FGTVec3& HeadingDir, double StateSeconds, const IGTGroundQuery* Ground, const FGTShotClearance& C, double MinEyeAboveTargetM = 0.0,
+		double BackOverrideM = 0.0)
 	{
 		const FGTVec3 Dir = FGTVec3(HeadingDir.X, HeadingDir.Y, 0.0).GetSafeNormal(1.e-6, FGTVec3(0.0, 1.0, 0.0));
 		const FGTVec3 Right = Dir.Cross(FGTVec3::Up()).GetSafeNormal(1.e-8, FGTVec3(1.0, 0.0, 0.0));
 		const double Creep = Smooth(GT::Clamp(StateSeconds / 8.0, 0.0, 1.0));
 		const double Height = std::max(AircraftPos.Z - Target.Z, 0.0);
-		const double Back = GT::Clamp(3.0 * Height, 40.0, 220.0) * GT::Lerp(1.0, 0.8, Creep);
-		const FGTVec3 Eye = AircraftPos - Dir * Back + Right * 8.0 + FGTVec3(0.0, 0.0, 6.0);
+		// BackOverrideM (a scan layout's acquire_back_m, 2026-11-29): a target far above the aircraft (a skyscraper) wants the eye well back so the whole target is in frame; 0 = the height rule.
+		const double Back = (BackOverrideM > 0.0 ? BackOverrideM : GT::Clamp(3.0 * Height, 40.0, 220.0)) * GT::Lerp(1.0, 0.8, Creep);
+		FGTVec3 Eye = AircraftPos - Dir * Back + Right * 8.0 + FGTVec3(0.0, 0.0, 6.0);
+		// A captured scene on the rim: the aircraft arrives low, so the plain shot looks UP at the scene's base (2026-11-19). Lift the eye to this far above the aim point, so it looks down on it.
+		if (MinEyeAboveTargetM > 0.0) { Eye.Z = std::max(Eye.Z, Target.Z + MinEyeAboveTargetM); }
 		return Cleared([&](double) { return LookAt(Eye, Target, GT::Lerp(62.0, 54.0, Creep)); }, 0.0, 0.0, Ground, C, true, Target);
 	}
 
@@ -315,6 +319,18 @@ namespace GTShots
 		/** The Scan arc's widening and extra height for the target on this mission (a layout's ScanRadiusScale and ScanHeightAddM); 1 and 0 are the booth arc. */
 		double ScanRadiusScale = 1.0;
 		double ScanHeightAddM = 0.0;
+		/** The Acquire shot's minimum eye height above its aim point; a layout without its own value makes it equal to ScanHeightAddM, the earlier behaviour. */
+		double AcquireEyeAddM = 0.0;
+		/** Optional Acquire knobs of a scan layout (0 = the booth defaults): how far behind the aircraft the eye sits, and the terrain-clearance stencil radius and margin of the Acquire eye
+		 *  (a city street: the walls beside the eye need not lift it over the roofs). */
+		double AcquireBackM = 0.0;
+		double AcquireStencilM = 0.0;
+		double AcquireMarginM = 0.0;
+		/** Optional Recap orbit of a scan layout (RecapRadiusM > 0): it circles ScanCenter (the pick) at this radius, camera height above it and look height above it, instead of the 70 m orbit
+		 *  around the relay (which, beside a skyscraper, climbs far over its roof and looks straight down). */
+		double RecapRadiusM = 0.0;
+		double RecapHeightM = 0.0;
+		double RecapLookM = 0.0;
 		const IGTGroundQuery* Ground = nullptr;
 		FGTShotClearance Clearance;
 		double DropSeconds = 8.0;
@@ -368,6 +384,8 @@ namespace GTShots
 	inline FGTChaseCameraPose DebriefShot(const FGTShotContext& X) { return TopDownSafe(X.RouteCenter, X.RouteExtentM, X.Ground, X.Clearance); }
 	inline FGTChaseCameraPose RecapShot(const FGTShotContext& X, double TimeSeconds)
 	{
+		// A scan layout may ask for its own Recap orbit around the pick (a skyscraper beside the relay); without it the booth orbit around the relay, as before.
+		if (X.RecapRadiusM > 0.0 && X.bScanCenter) { return OrbitSafe(X.ScanCenter, X.RecapRadiusM, X.RecapHeightM, X.RecapLookM, 0.8, 0.12, TimeSeconds, 60.0, X.Ground, X.Clearance); }
 		return OrbitSafe(X.CompoundCenter, 70.0, 30.0, 8.0, 0.8, 0.12, TimeSeconds, 60.0, X.Ground, X.Clearance);
 	}
 }

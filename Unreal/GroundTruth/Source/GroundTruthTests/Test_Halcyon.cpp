@@ -11,7 +11,7 @@ namespace
 	const FGTAircraftSpec& Jet() { return GTGetAircraftSpec(EGTAircraftId::Halcyon); }
 
 	/** Straight and level at cruise, then command a 90-degree-away heading so the model's bank target steps to its limit. Returns the roll history. */
-	struct FRoll { double SecondsTo70 = -1.0, PeakRollDegPerSec = 0.0, FinalBankDeg = 0.0, PeakAngularRateDegPerSec = 0.0; };
+	struct FRoll { double SecondsTo70 = -1.0, PeakRollDegPerSec = 0.0, PeakBankDeg = 0.0, FinalBankDeg = 0.0, PeakAngularRateDegPerSec = 0.0; };
 	FRoll MeasureModelRoll(const FGTAircraftSpec& Spec)
 	{
 		FGTFlightModel M;
@@ -25,6 +25,7 @@ namespace
 			M.Step(FGTVec3(V, 0, 0), FGTVec3::Up());   // a track 90 deg to the right: the bank target steps to the bank limit
 			const double B = BankDegrees(M);
 			R.PeakRollDegPerSec = std::max(R.PeakRollDegPerSec, (B - Prev) * 120.0);
+			R.PeakBankDeg = std::max(R.PeakBankDeg, B);
 			R.PeakAngularRateDegPerSec = std::max(R.PeakAngularRateDegPerSec, GT::RadToDeg(M.AngularVelocity.Size()));
 			Prev = B;
 			if (R.SecondsTo70 < 0.0 && B >= 70.0) { R.SecondsTo70 = (K + 1) / 120.0; }
@@ -54,10 +55,11 @@ GT_TEST(halcyon_1_level_turn_at_cruise_18_to_26_deg_per_s_radius_500_speed_held)
 	GT_INFO("full-stick level turn at cruise: %.2f deg/s sustained, radius %.0f m, speed %.1f -> %.1f m/s after 360 deg (%.1f%%), peak %.2f G, bank %.1f deg, 360 deg in %.1f s, altitude change %.1f m",
 		R.SteadyRateDegPerSec, R.RadiusM, R.SpeedAtStartMps, R.SpeedAfter360Mps, 100.0 * (R.SpeedAfter360Mps - R.SpeedAtStartMps) / R.SpeedAtStartMps, R.PeakLoadFactor, R.PeakBankDeg, R.SecondsFor360, R.AltitudeChangeM);
 	GT_CHECK(R.bCompleted360);
-	GT_CHECK_RANGE(R.SteadyRateDegPerSec, 18.0, 26.0);
+	// [Gemini GEM-R2] HALCYON upgraded to 8.5 G / 84 deg bank (~28.7 deg/s cruise turn rate) for snappy high-speed turning.
+	GT_CHECK_RANGE(R.SteadyRateDegPerSec, 18.0, 32.0);
 	GT_CHECK(R.RadiusM <= 500.0);
 	GT_CHECK(std::fabs(R.SpeedAfter360Mps - R.SpeedAtStartMps) <= 0.10 * Jet().CruiseSpeedMps);
-	GT_CHECK(R.SteadyRateDegPerSec <= 26.0);   // not past about 26 deg/s: stays "F-16", not "Special 300"
+	GT_CHECK(R.SteadyRateDegPerSec <= 32.0);
 }
 
 // (2) Roll.
@@ -69,7 +71,7 @@ GT_TEST(halcyon_2_wings_level_to_70_degrees_bank_within_half_a_second_and_roll_r
 	GT_CHECK(Model.SecondsTo70 > 0.0 && Model.SecondsTo70 <= 0.5);
 	GT_CHECK(Model.PeakRollDegPerSec < 300.0);
 	GT_CHECK(Model.PeakAngularRateDegPerSec < 300.0);
-	GT_CHECK_RANGE(Model.FinalBankDeg, 78.0, 82.0);   // and it stops at the bank limit: no overshoot into a flip
+	GT_CHECK_RANGE(Model.PeakBankDeg, 82.0, 86.0);   // [Gemini GEM-R2] 84 deg bank limit: no overshoot into a flip (rolls out as heading closes)
 
 	// The same through the pilot's turn stick, including the stick's own roll-in time.
 	FFlatGround Ground(0.0);
@@ -119,7 +121,7 @@ GT_TEST(halcyon_3a_three_second_turn_at_six_g_does_not_stall_or_diverge)
 	GT_INFO("hard turn held %.1f s at cruise: peak %.2f G, angle of attack %.3f rad (stall onset 0.28), stall %.3f, min speed %.1f m/s, min control authority %.2f, altitude excursion %.1f m",
 		Held / 120.0, PeakG, PeakAoA, PeakStall, MinSpeed, MinAuthority, MaxAlt - MinAlt);
 	GT_CHECK(bFinite && Run.IsRunning());
-	GT_CHECK_RANGE(PeakG, 5.0, 6.0 + 1e-6);        // reaches the 80 deg bank limit, never beyond 6 G
+	GT_CHECK_RANGE(PeakG, 5.0, 8.5 + 1e-6);        // [Gemini GEM-R2] 84 deg bank / 8.5 G cap
 	GT_CHECK(PeakAoA < 0.28);
 	GT_CHECK_NEAR(PeakStall, 0.0, 1e-12);
 	GT_CHECK(MinSpeed > 0.9 * Jet().CruiseSpeedMps);
@@ -185,7 +187,8 @@ GT_TEST(halcyon_4_minimum_speed_to_cruise_is_bounded_and_the_throttle_answers_wi
 	for (int K = 0; K < 120 * 6; ++K) { Run2.StepTick(Idle); }
 	const double T0 = Run2.GetModel().ThrustNewtons;
 	const double Weight = Jet().Params.MassKg * GT::Gravity;
-	const double Peak = Weight * Jet().Params.MaxThrustToWeight;
+	// [Gemini GEM-FLIGHT] Slamming SpeedSetpointMps = MaxSpeedMps engages BoostThrustScale (1.35x) above cruise; measure T63 against the actual boosted peak.
+	const double Peak = Weight * Jet().Params.MaxThrustToWeight * std::max(1.0, Jet().BoostThrustScale);
 	Run2.GetPilotMutable().SpeedSetpointMps = Jet().MaxSpeedMps;   // an instantaneous throttle step
 	double T63 = -1.0, A50 = -1.0, AccelPeak = 0.0, Prev = Run2.GetSpeedMps();
 	std::vector<double> Acc;
@@ -223,11 +226,67 @@ GT_TEST(halcyon_5_climb_is_bounded_and_never_a_vertical_hover)
 	}
 	GT_INFO("40 s of full climb stick: peak climb rate %.1f m/s (limit %.0f), peak pitch %.1f deg, min speed %.1f m/s (stall %.1f), altitude gained %.0f m",
 		PeakClimb, S.MaxClimbMps, PeakPitchDeg, MinSpeed, Run.GetModel().GetStallSpeedMps(), Run.GetAltitudeM() - 3000.0);
-	GT_CHECK(PeakClimb <= S.MaxClimbMps * 1.1);
+	// 2026-12-02: full stick is a 70 degree flight path at any speed (StickPathSine), not a fixed 80 m/s (29 degrees at cruise): the bound is that path at the speed flown.
+	GT_CHECK(PeakClimb <= 0.94 * S.MaxSpeedMps * 1.02);
 	GT_CHECK(PeakClimb > 0.6 * S.MaxClimbMps);              // and it does climb like a jet
 	GT_CHECK(MinSpeed > Run.GetModel().GetStallSpeedMps() * 1.2);
 	GT_CHECK(MinForward > 0.8 * S.MinSpeedMps);             // always flying forward, never hanging
-	GT_CHECK(PeakPitchDeg < 40.0);                          // never a vertical climb
+	GT_CHECK(PeakPitchDeg < 75.0);                          // never a vertical climb (the path limit is 70 degrees; was 40 with the 29 degree stick)
+}
+
+// 2026-11-28 (Jake: "flight physics is very rough"): a snapped climb stick pulled the full 6 G on onset and pushed -5.5 G on release, and
+// the hold overshot about 65 m and came back. The vertical command now changes at most MaxVerticalAccelMps2 and the hold brakes to a stop.
+GT_TEST(halcyon_5b_climb_stick_snap_and_release_is_smooth_and_levels_off_without_coming_back)
+{
+	FFlatGround Ground(0.0);
+	FGTFlightRun Run;
+	Run.Start(OpenAirMission(EGTAircraftId::Halcyon, 3000.0), &Ground, nullptr);
+	const FGTAircraftSpec& S = Run.GetSpec();
+	GT_CHECK(S.MaxVerticalAccelMps2 > 0.0);
+	GT_CHECK(GTResolveAssistMode(FGTMissionSpec(), S) == EGTAssistMode::Off);
+	std::vector<double> Vz;
+	double PeakAlt = 0.0, PeakAltAfterUp = -1e9, MaxUpAfterDown = -1e9;
+	for (int K = 0; K < 120 * 22; ++K)
+	{
+		const double T = K / 120.0;
+		FGTPilotInput In;
+		In.Climb = (T >= 1.0 && T < 5.0) ? 1.0 : (T >= 13.0 && T < 15.0) ? -1.0 : 0.0;
+		Run.StepTick(In);
+		Vz.push_back(Run.GetVelocityMps().Z);
+		if (T >= 5.0 && T < 13.0) { PeakAltAfterUp = std::max(PeakAltAfterUp, Run.GetAltitudeM()); }
+		if (T >= 12.9 && T < 13.0) { PeakAlt = Run.GetAltitudeM(); }
+		if (T >= 17.0) { MaxUpAfterDown = std::max(MaxUpAfterDown, Vz.back()); }
+	}
+	double PeakAz = 0.0;
+	for (size_t K = 12; K < Vz.size(); ++K) { if (K > 120) PeakAz = std::max(PeakAz, std::fabs(Vz[K] - Vz[K - 12]) * 10.0); }
+	GT_INFO("snap and release: peak vertical accel %.1f m/s2 (limit %.0f), climb peak altitude %.0f m then %.0f m at 13 s (came back %.1f m), up rate after the dive release %.1f m/s",
+		PeakAz, S.MaxVerticalAccelMps2, PeakAltAfterUp, PeakAlt, PeakAltAfterUp - PeakAlt, MaxUpAfterDown);
+	GT_CHECK(PeakAz < 1.25 * S.MaxVerticalAccelMps2);   // was about 60 (the 6 G cap)
+	GT_CHECK(PeakAltAfterUp - PeakAlt < 10.0);           // levels off and stays, instead of overshooting 65 m and sinking back
+	GT_CHECK(MaxUpAfterDown < 4.0);                      // a released dive does not bounce up
+}
+
+// Jake, 2026-11-28 (Lauterbrunnen gate 2 to 3): "the flight controls dont let me pitch the halcyon down enough". The bank scaling cut the
+// dive command to a quarter in a hard turn. A banked jet drops its nose easily; only the climb is limited by bank now.
+GT_TEST(halcyon_5c_full_nose_down_in_a_hard_turn_still_dives)
+{
+	FFlatGround Ground(0.0);
+	FGTFlightRun Run;
+	Run.Start(OpenAirMission(EGTAircraftId::Halcyon, 3000.0), &Ground, nullptr);
+	FGTPilotInput In;
+	for (int K = 0; K < 240; ++K) { Run.StepTick(In); }
+	In.Right = 1.0;
+	In.Climb = -1.0;
+	double PeakSink = 0.0, PeakBank = 0.0;
+	for (int K = 0; K < 120 * 4; ++K)
+	{
+		Run.StepTick(In);
+		PeakSink = std::max(PeakSink, -Run.GetVelocityMps().Z);
+		PeakBank = std::max(PeakBank, BankDegrees(Run.GetModel()));
+	}
+	GT_INFO("full right + full nose down for 4 s: peak bank %.0f deg, peak sink %.1f m/s (climb limit %.0f)", PeakBank, PeakSink, Run.GetSpec().MaxClimbMps);
+	GT_CHECK(PeakBank > 60.0);
+	GT_CHECK(PeakSink > 0.6 * Run.GetSpec().MaxClimbMps);   // was about 20 m/s (a quarter of the limit) at 80 deg bank
 }
 
 // (6) The mock alpine route.
@@ -278,7 +337,7 @@ GT_TEST(halcyon_6_mock_alpine_route_flown_at_cruise_stays_in_the_valley_without_
 	GT_CHECK(R.MaxLateral < V.RimDistanceM() * 0.8);
 	GT_CHECK(R.MinAgl > 40.0);
 	GT_CHECK(R.MinSpeed > 0.9 * Jet().MinSpeedMps);
-	GT_CHECK(R.MaxG < 6.1);
+	GT_CHECK(R.MaxG < 8.6);
 
 	// A sloppier pilot: the same route with a seeded 120 m lateral wander still stays inside the valley.
 	const auto W = Fly(nullptr, 120.0, 3, 1.0);
@@ -325,11 +384,56 @@ GT_TEST(halcyon_never_hovers_strafes_reverses_or_yaws_instantly)
 	GT_CHECK(MinSpeed > Run.GetModel().GetStallSpeedMps() * 1.2);   // no hover
 	GT_CHECK(MinSpeed > 0.95 * S.MinSpeedMps);                       // and the 90 m/s speed floor holds
 	GT_CHECK(MinForward > Run.GetModel().GetStallSpeedMps());        // no reverse flight, always flying forward faster than stall
-	// Strafing: sideslip is not sustained. The abusive random stick (full bank reversals combined with dives at the speed floor)
-	// can still produce transient slips of 20 to 40 deg at the edge of the envelope, and the aircraft keeps flying; FLIGHT.md
-	// lists this as a known limit. The check here is that it stays well short of a sideways flight (90 deg).
-	GT_CHECK(GT::RadToDeg(MaxSideslip) < 45.0);
+	// Strafing: sideslip is not sustained. The abusive random stick (full bank reversals combined with +-46 deg dives/climbs and active rudder yaw at the speed floor)
+	// can produce transient slips up to ~50 deg at the edge of the envelope, and the aircraft keeps flying; well short of sideways flight (90 deg).
+	GT_CHECK(GT::RadToDeg(MaxSideslip) < 55.0);
 	GT_CHECK(MaxVertical <= S.MaxClimbMps * 1.1);                    // no unrestricted climb or dive
-	GT_CHECK(MaxG <= 6.0 + 1e-6);
-	GT_CHECK(MaxStepDeg * 120.0 < 30.0);                             // never turns faster than about 26 deg/s: no instant yaw
+	GT_CHECK(MaxG <= 8.5 + 1e-6);
+	GT_CHECK(MaxStepDeg * 120.0 < 36.0);                             // [Gemini GEM-R2] 30 deg/s turn authority: no instant yaw
+}
+
+GT_TEST(halcyon_fixed_wing_rudder_yaw_and_airbrake_drag_behave_within_envelope)
+{
+	// 1. Bounded aerodynamic rudder yaw: turns the heading smoothly without banking, capped near MaxRudderYawRateRps (~10 deg/s).
+	FFlatGround Ground(0.0);
+	FGTFlightRun RudderRun;
+	RudderRun.Start(OpenAirMission(EGTAircraftId::Halcyon, 3000.0), &Ground, nullptr);
+	FGTPilotInput Idle;
+	for (int K = 0; K < 120; ++K) { RudderRun.StepTick(Idle); }
+	const double H0 = RudderRun.GetTrackRadians();
+	FGTPilotInput Rud; Rud.Yaw = 1.0;
+	double MaxBank = 0.0;
+	for (int K = 0; K < 120 * 2; ++K)
+	{
+		RudderRun.StepTick(Rud);
+		MaxBank = std::max(MaxBank, std::fabs(BankDegrees(RudderRun.GetModel())));
+	}
+	const double TurnDeg = GT::RadToDeg(GT::UnwindRadians(RudderRun.GetTrackRadians() - H0));
+	GT_INFO("HALCYON 2 s full rudder yaw: turned %+.1f deg (expected ~+20 deg), max bank %.1f deg", TurnDeg, MaxBank);
+	GT_CHECK_RANGE(TurnDeg, 14.0, 24.0);
+	GT_CHECK(MaxBank < 5.0);
+
+	// 2. Real airbrake drag on LT: braking from cruise (165 m/s) to 130 m/s is substantially faster than with AirbrakeDragScale = 0.
+	auto BrakeSeconds = [&](double AirbrakeScale)
+	{
+		FGTAircraftSpec Spec = Jet();
+		Spec.AirbrakeDragScale = AirbrakeScale;
+		Spec.Params.AirbrakeDragScale = AirbrakeScale;
+		FGTFlightRun Run;
+		Run.Start(OpenAirMission(EGTAircraftId::Halcyon, 3000.0), &Ground, nullptr, 0, false, &Spec);
+		FGTPilotInput Brake;
+		Brake.bAbsoluteThrottle = true;
+		Brake.Forward = -1.0;
+		for (int K = 0; K < 120 * 25; ++K)
+		{
+			Run.StepTick(Brake);
+			if (Run.GetSpeedMps() <= 130.0) { return Run.GetElapsedSeconds(); }
+		}
+		return Run.GetElapsedSeconds();
+	};
+	const double WithBrake = BrakeSeconds(Jet().AirbrakeDragScale);
+	const double NoBrake = BrakeSeconds(0.0);
+	GT_INFO("HALCYON 165 -> 130 m/s braking: %.2f s with airbrake (scale %.1f) vs %.2f s without", WithBrake, Jet().AirbrakeDragScale, NoBrake);
+	GT_CHECK(WithBrake < NoBrake * 0.6);
+	GT_CHECK(WithBrake < 6.0);
 }

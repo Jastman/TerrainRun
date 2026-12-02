@@ -152,34 +152,35 @@ GT_TEST(ui_capability_cards_show_only_rendered_entries)
 	std::vector<FGTCapabilityEntry> E(4);
 	E[0].Id = "tiles"; E[0].Name = "Streaming 3D Tiles"; E[0].bRendered = true; E[0].FirstSeenSeconds = 0.0; E[0].LastSeenSeconds = 87.0;
 	E[1].Id = "vector"; E[1].Name = "Vector tiles"; E[1].bRendered = false;
-	E[2].Id = "styling"; E[2].Name = "Blueprint metadata styling"; E[2].bRendered = true; E[2].FirstSeenSeconds = 24.0; E[2].LastSeenSeconds = 87.0;
+	E[2].Id = "styling"; E[2].Name = "Metadata styling"; E[2].bRendered = true; E[2].FirstSeenSeconds = 24.0; E[2].LastSeenSeconds = 87.0;
 	E[3].Id = "splats"; E[3].Name = "Gaussian splats"; E[3].bRendered = true;
 	std::vector<FCapabilityCard> Cards = BuildCapabilityCards(E);
-	GT_CHECK_EQ(Cards.size(), 2);                      // vector not rendered, splats parked
-	GT_CHECK(Cards.size() == 2 && Cards[0].Id == "tiles" && Cards[1].Id == "styling");
-	GT_CHECK(Cards.size() == 2 && Cards[0].Number == "01" && Cards[1].Number == "02");   // no gap where a card was removed
-	GT_CHECK(Cards.size() == 2 && Cards[0].SeenText == std::string("Session 0:00 ") + kEnDash + " 1:27");   // no flight window: the session clock, labelled
-	for (const FCapabilityCard& C : Cards) { GT_CHECK(GTUILowerCase(C.Id).find("splat") == std::string::npos); }
+	GT_CHECK_EQ(Cards.size(), 3);                      // vector not rendered; tiles, styling and splats show
+	GT_CHECK(Cards.size() == 3 && Cards[0].Id == "tiles" && Cards[1].Id == "styling" && Cards[2].Id == "splats");
+	GT_CHECK(Cards.size() == 3 && Cards[0].Number == "01" && Cards[1].Number == "02" && Cards[2].Number == "03");   // no gap where a card was removed
+	GT_CHECK(Cards.size() == 3 && Cards[0].SeenText == std::string("Session 0:00 ") + kEnDash + " 1:27");   // no flight window: the session clock, labelled
 	// All off: no cards at all.
 	for (FGTCapabilityEntry& X : E) { X.bRendered = false; }
 	GT_CHECK_EQ(BuildCapabilityCards(E).size(), 0);
 	GT_CHECK_EQ(BuildCapabilityCards({}).size(), 0);
 }
 
-GT_TEST(ui_splat_cards_are_parked_whatever_the_entry_says)
+GT_TEST(ui_splat_cards_show_only_when_the_entry_rendered)
 {
 	using namespace GTUI;
-	GT_CHECK(kSplatCardsParked);
+	GT_CHECK(!kSplatCardsParked);
 	for (const char* Id : { "splats", "splat", "SPLATS", "gaussian_splats" })
 	{
 		FGTCapabilityEntry S;
 		S.Id = Id; S.Name = "Anything"; S.bRendered = true;
 		GT_CHECK_MSG(IsSplatEntry(S), "id %s", Id);
-		GT_CHECK_MSG(BuildCapabilityCards({ S }).empty(), "id %s built a card", Id);
+		GT_CHECK_MSG(BuildCapabilityCards({ S }).size() == 1, "id %s built no card", Id);
+		S.bRendered = false;
+		GT_CHECK_MSG(BuildCapabilityCards({ S }).empty(), "id %s built a card without rendering", Id);
 	}
 	FGTCapabilityEntry ByName;
 	ByName.Id = "scan"; ByName.Name = "Gaussian splats with LOD"; ByName.bRendered = true;
-	GT_CHECK(BuildCapabilityCards({ ByName }).empty());
+	GT_CHECK(BuildCapabilityCards({ ByName }).size() == 1);
 }
 
 GT_TEST(ui_vector_card_always_says_technology_preview)
@@ -527,7 +528,7 @@ GT_TEST(ui_gallery_frames_cover_every_screen_with_honest_sample_data)
 		// HALCYON is not built: it sits in the data as unfinished in every frame that has aircraft, and the screen must not list it.
 		GT_CHECK_MSG(Unfinished == (F.Snapshot.Aircraft.empty() ? 0 : 1), "frame %s has %d unfinished aircraft", F.Name.c_str(), Unfinished);
 		for (const FGTAircraftChoice& C : F.Snapshot.Aircraft) { GT_CHECK(C.bFinished == (C.Id != EGTAircraftId::Halcyon)); }
-		for (const FGTUILeaderEntry& E : F.Extras.TodaysBest) { GT_CHECK(E.Aircraft != EGTAircraftId::Halcyon); }
+		for (const FGTUILeaderPage& Pg : F.Extras.LeaderPages) { for (const FGTUILeaderEntry& E : Pg.Rows) { GT_CHECK(E.Aircraft != EGTAircraftId::Halcyon); } }
 		// A seen sample has a negative margin and a hidden sample a positive one.
 		if (F.Snapshot.State == EGTFlowState::Fly)
 		{
@@ -549,12 +550,11 @@ GT_TEST(ui_gallery_recap_proves_the_splat_and_unrendered_gates)
 		const std::vector<FCapabilityCard> Cards = BuildCapabilityCards(F.Snapshot.Capabilities);
 		for (const FCapabilityCard& C : Cards)
 		{
-			GT_CHECK(GTUILowerCase(C.Name).find("splat") == std::string::npos);
 			GT_CHECK(GTUILowerCase(C.Sentence).find("never appear") == std::string::npos);
 		}
 		if (F.Name == "06b_recap")
 		{
-			GT_CHECK_EQ(Cards.size(), 3);   // the data holds four rendered entries, one of them a splat entry: three cards
+			GT_CHECK_EQ(Cards.size(), 4);   // four rendered entries: four cards
 			GT_INFO("06b_recap builds %zu cards from %zu entries", Cards.size(), F.Snapshot.Capabilities.size());
 			bool bVector = false;
 			for (const FCapabilityCard& C : Cards) { if (C.Id == "vector") { bVector = C.bTechnologyPreview; } }
@@ -1055,4 +1055,160 @@ GT_TEST(ui_bing_level_choice_respects_resolution_and_tile_cap)
 	GT_CHECK(GTBing::TilesCovering(Lon - Half, Lon + Half, Lat - Half, Lat + Half, L).Count() <= 100);
 	const int Coarse = GTBing::ChooseLevel(Lat, 0.05, Lon - 0.5, Lon + 0.5, Lat - 0.5, Lat + 0.5, 10, 18, 100);   // 100 km at 5 cm/px would be thousands of tiles
 	GT_CHECK(Coarse < 18 && GTBing::TilesCovering(Lon - 0.5, Lon + 0.5, Lat - 0.5, Lat + 0.5, Coarse).Count() <= 100);
+}
+
+GT_TEST(ui_finale_standby_words_radio_fade_and_bonus_count_up)
+{
+	using namespace GTUI;
+	// The stand-by follows the cue rule on the live snapshot.
+	FGTLiveFlight L;
+	L.bClockRunning = true; L.bGates = true; L.GatesTotal = 5; L.NextGateIndex = 3; L.DistanceToGoalM = 800.0;
+	GT_CHECK(!FinaleStandby(L));
+	L.NextGateIndex = 4;
+	GT_CHECK(FinaleStandby(L));
+	L.bCrashed = true;
+	GT_CHECK(!FinaleStandby(L));
+	// The bonus line names the number from the data, and is empty when the bonus is unknown.
+	GT_CHECK(AcquireBonusText(4000) == "BONUS +4,000");
+	GT_CHECK(AcquireBonusText(0).empty());
+	GT_CHECK(AcquirePopText(250) == "+250 FAST" && AcquirePopText(0).empty());
+	GT_CHECK(AcquireMissedText(4000) == "4,000 BONUS NOT EARNED" && AcquireMissedText(0).empty());
+	// The radio line is words only: it names no input.
+	const std::string Radio = StandbyRadioLine();
+	GT_CHECK(!Radio.empty());
+	for (const char* Key : {" A ", " B ", " X ", " Y ", "LB", "RB", "LT", "RT", "press", "Press"}) { GT_CHECK_MSG(Radio.find(Key) == std::string::npos, "radio line names an input: %s", Key); }
+	// The radio line fades in over 0.3 s, holds to 5 s, is gone by 6 s.
+	GT_CHECK_NEAR(StandbyRadioAlpha(0.0f), 0.0, 1e-6);
+	GT_CHECK_NEAR(StandbyRadioAlpha(0.15f), 0.5, 1e-5);
+	GT_CHECK_NEAR(StandbyRadioAlpha(2.0f), 1.0, 1e-6);
+	GT_CHECK_NEAR(StandbyRadioAlpha(5.5f), 0.5, 1e-5);
+	GT_CHECK_NEAR(StandbyRadioAlpha(6.0f), 0.0, 1e-6);
+	GT_CHECK_NEAR(StandbyRadioAlpha(60.0f), 0.0, 1e-6);
+	// The bonus counts up from 0 to the target, never backwards, never past it, and lands exactly.
+	GT_CHECK_EQ(AcquireCountUp(4000, 0.0), 0);
+	GT_CHECK_EQ(AcquireCountUp(4000, -1.0), 0);
+	GT_CHECK_EQ(AcquireCountUp(4000, 0.9), 4000);
+	GT_CHECK_EQ(AcquireCountUp(4000, 30.0), 4000);
+	GT_CHECK_EQ(AcquireCountUp(0, 0.5), 0);
+	int Prev = 0;
+	for (double T = 0.0; T <= 1.2; T += 0.01) { const int V = AcquireCountUp(4000, T); GT_CHECK(V >= Prev && V <= 4000); Prev = V; }
+	GT_CHECK(AcquireCountUp(4000, 0.2) > 1000);   // eased out: most of the number shows early
+	// The Debrief row: a full success is the gold highlighted row; a partial or a miss is the same label without it.
+	FGTDebriefData D;
+	D.bScore = true; D.Outcome = EGTRunOutcome::Complete; D.bAcquisitionAttempted = true; D.bAcquisitionSuccess = true; D.AcquisitionPoints = 4750;
+	std::vector<FScoreCell> Cells = DebriefScoreCells(D);
+	bool bFound = false;
+	for (const FScoreCell& C : Cells) { if (C.Text == "ACQUISITION") { bFound = true; GT_CHECK(C.bHighlight && C.Points == "+4,750"); } else { GT_CHECK(!C.bHighlight); } }
+	GT_CHECK(bFound);
+	D.bAcquisitionSuccess = false; D.AcquisitionPoints = 500;
+	Cells = DebriefScoreCells(D);
+	for (const FScoreCell& C : Cells) { GT_CHECK(!C.bHighlight); }
+}
+
+// ---- the live score, the combo and the score pops (2026-12-02, Jake) -----------------------------------------------------------------------------------
+
+GT_TEST(ui_live_score_text_combo_and_penalty_lines)
+{
+	using namespace GTUI;
+	FGTLiveFlight L;
+	GT_CHECK(LiveScoreText(0) == "0" && LiveScoreText(12450) == "12,450" && LiveScoreText(-30) == "0");
+	GT_CHECK(MultiplierText(1.0) == "X1" && MultiplierText(2.0) == "X2" && MultiplierText(2.5) == "X2.5" && MultiplierText(3.0) == "X3" && MultiplierText(0.2) == "X1");
+	// The combo is written as the multiplier the NEXT gate pays (streak 3 is X2.5, not X3), and only while a streak runs.
+	GT_CHECK(ComboText(L).empty() && ComboStreakText(L).empty());
+	L.bGates = true; L.GateStreak = 0; L.GateMultiplier = 1.0;
+	GT_CHECK(ComboText(L).empty() && ComboStreakText(L).empty());
+	L.GateStreak = 1; L.GateMultiplier = 1.5;
+	GT_CHECK(ComboText(L) == "COMBO X1.5" && ComboStreakText(L) == "1 IN A ROW");
+	L.GateStreak = 3; L.GateMultiplier = 2.5;
+	GT_CHECK(ComboText(L) == "COMBO X2.5" && ComboStreakText(L) == "3 IN A ROW");
+	L.bGates = false;
+	GT_CHECK(ComboText(L).empty());
+	// Close-and-hidden pays 100 a second times its multiplier; the radar penalty is 1,000 a second while seen (and only while the clock runs).
+	GT_CHECK(CloseHiddenText(L).empty());
+	L.bCloseHiddenNow = true; L.CloseHiddenMultiplier = 1.5;
+	GT_CHECK(CloseHiddenText(L) == "CLOSE +150/S");
+	L.CloseHiddenMultiplier = 1.0;
+	GT_CHECK(CloseHiddenText(L) == "CLOSE +100/S");
+	GT_CHECK(SeenPenaltyText(L).empty());
+	L.bClockRunning = true; L.bFloorKnown = true; L.bSeen = true;
+	GT_CHECK(SeenPenaltyText(L) == "SEEN -1,000/S");
+	L.bCrashed = true;
+	GT_CHECK(SeenPenaltyText(L).empty());
+	L.bCrashed = false; L.bClockRunning = false;
+	GT_CHECK(SeenPenaltyText(L).empty());
+}
+
+GT_TEST(ui_score_pop_text_scale_and_fade)
+{
+	using namespace GTUI;
+	FGTScorePop Pass;
+	Pass.Kind = EGTScorePopKind::GatePass; Pass.Points = 1125; Pass.bBullseye = true; Pass.NextMultiplier = 2.5; Pass.Streak = 3;
+	FScorePopText T = ScorePopText(Pass);
+	GT_CHECK(T.Title == "+1,125");
+	GT_CHECK(T.Sub == "BULLSEYE \xC2\xB7 COMBO X2.5 \xC2\xB7 3 IN A ROW");
+	Pass.bBullseye = false; Pass.Streak = 1; Pass.NextMultiplier = 1.5; Pass.Points = 750;
+	T = ScorePopText(Pass);
+	GT_CHECK(T.Title == "+750" && T.Sub == "GATE \xC2\xB7 COMBO X1.5 NEXT");
+	FGTScorePop Miss;
+	Miss.Kind = EGTScorePopKind::GateMiss; Miss.Streak = 2; Miss.Multiplier = 2.0;
+	T = ScorePopText(Miss);
+	GT_CHECK(T.Title == "GATE MISSED" && T.Sub == "COMBO X2 LOST");
+	Miss.Streak = 0; Miss.Multiplier = 1.0;
+	GT_CHECK(ScorePopText(Miss).Sub == "NO POINTS");
+	FGTScorePop Lost;
+	Lost.Kind = EGTScorePopKind::ComboLost; Lost.bBySeen = true; Lost.Streak = 3; Lost.Multiplier = 2.5;
+	T = ScorePopText(Lost);
+	GT_CHECK(T.Title == "COMBO LOST" && T.Sub == "SEEN BY RADAR \xC2\xB7 X2.5 LOST");
+	// The pop springs up past full size and settles on 1 (never below 0.5, never past 1.2), then holds.
+	GT_CHECK(ScorePopScale(0.0) < 0.6f);
+	GT_CHECK_NEAR(ScorePopScale(0.16), 1.2, 1e-4);
+	GT_CHECK_NEAR(ScorePopScale(0.30), 1.0, 1e-4);
+	GT_CHECK_NEAR(ScorePopScale(1.5), 1.0, 1e-6);
+	for (double Age = 0.0; Age <= 2.0; Age += 0.01) { const float Sc = ScorePopScale(Age); GT_CHECK(Sc >= 0.5f && Sc <= 1.2001f); }
+	// Fades in over 0.06 s and out over the last 0.45 s of its own lifetime (a loss lives longer than a pass).
+	Pass.AgeSeconds = 0.0; GT_CHECK_NEAR(ScorePopAlpha(Pass), 0.0, 1e-6);
+	Pass.AgeSeconds = 0.5; GT_CHECK_NEAR(ScorePopAlpha(Pass), 1.0, 1e-6);
+	Pass.AgeSeconds = FGTScoreFeed::PassSeconds; GT_CHECK_NEAR(ScorePopAlpha(Pass), 0.0, 1e-6);
+	Miss.AgeSeconds = FGTScoreFeed::PassSeconds; GT_CHECK_NEAR(ScorePopAlpha(Miss), 1.0, 1e-6);
+	Miss.AgeSeconds = FGTScoreFeed::LossSeconds; GT_CHECK_NEAR(ScorePopAlpha(Miss), 0.0, 1e-6);
+}
+
+GT_TEST(ui_score_panel_stays_clear_of_every_other_fly_panel)
+{
+	using namespace GTUI;
+	const FPanelRect Score = ScorePanelRect();
+	const FPanelRect Middle{kDesignWidth / 3.0f, kDesignHeight / 3.0f, kDesignWidth / 3.0f, kDesignHeight / 3.0f};
+	GT_CHECK(Score.W >= 300.0f && Score.H >= 180.0f);                           // big enough for the number and two rows
+	GT_CHECK(Score.X >= kMargin && Score.Y >= kMargin && Score.Y + Score.H <= kContentBottom);
+	GT_CHECK(!Score.Overlaps(Middle));
+	GT_CHECK(!Score.Overlaps(GatesPanelRect()));
+	for (bool bGates : {true, false}) { GT_CHECK(!Score.Overlaps(RadarWarningRect(bGates))); }
+	int Self = 0;
+	for (const FPanelRect& Other : FlyFixedPanels()) { if (Other.X == Score.X && Other.Y == Score.Y && Other.W == Score.W && Other.H == Score.H) { ++Self; } else { GT_CHECK(!Score.Overlaps(Other)); } }
+	GT_CHECK_EQ(Self, 1);   // it is in the fixed list exactly once, so every other panel test covers it
+}
+
+GT_TEST(ui_banked_score_counts_toward_the_live_score)
+{
+	FGTFlowSnapshot S;
+	S.State = EGTFlowState::Fly;
+	S.StateSerial = 7;
+	S.Live.ScorePoints = 1000;
+	FGTUIAnimState A;
+	A.Update(S, 1.0f / 60.0f);
+	GT_CHECK_NEAR(A.ScoreShown, 1000.0, 1e-3);   // the first frame shows the real figure (no count-up from zero)
+	S.Live.ScorePoints = 2125;                    // a gate paid 1,125
+	A.Update(S, 1.0f / 60.0f);
+	GT_CHECK(A.ScoreShown > 1000.0f && A.ScoreShown < 2125.0f);   // on its way
+	A.Advance(S, 2.0f);
+	GT_CHECK_NEAR(A.ScoreShown, 2125.0, 1e-3);   // and it lands exactly
+	S.Live.ScorePoints = 1125;                    // the radar penalty: it counts down too
+	A.Update(S, 1.0f / 60.0f);
+	GT_CHECK(A.ScoreShown < 2125.0f && A.ScoreShown > 1125.0f);
+	A.Advance(S, 2.0f);
+	GT_CHECK_NEAR(A.ScoreShown, 1125.0, 1e-3);
+	// A new state (a new run) snaps instead of counting.
+	S.StateSerial = 8; S.Live.ScorePoints = 0;
+	A.Update(S, 1.0f / 60.0f);
+	GT_CHECK_NEAR(A.ScoreShown, 0.0, 1e-3);
 }

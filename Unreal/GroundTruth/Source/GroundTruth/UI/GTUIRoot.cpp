@@ -53,6 +53,10 @@ void SGTUIRoot::SetHovered(const FGTUITarget& Target)
 
 FReply SGTUIRoot::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
+	// WINDOWS-REVIEW 2026-11-29 (Jake: on mission select "the highlighted option seems to jump around"): Slate sends a SYNTHETIC cursor move (same position, zero
+	// delta) every time the UI changes under a resting pointer. The Choose globe turns and slides pins under a pointer that is not moving, so hover picked the pin
+	// now under it, the globe turned toward that pin, the next pin slid under the pointer, and so on. Only a pointer that really moved may change the hover.
+	if (MouseEvent.GetCursorDelta().IsNearlyZero()) { return FReply::Unhandled(); }
 	SetHovered(TargetAt(MyGeometry, MouseEvent));
 	return FReply::Unhandled();
 }

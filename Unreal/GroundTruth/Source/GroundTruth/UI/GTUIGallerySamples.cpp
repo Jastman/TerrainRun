@@ -80,6 +80,7 @@ namespace GTUI
 			B.Start = B.Route.front();
 			B.Goal = B.Route.back();
 			B.Relay = B.Route.back();
+			for (int I = 4; I <= 20; I += 4) { B.Gates.push_back(B.Route[I]); }   // five gates along the line, numbered on the Brief map
 			B.MapMinEastM = -1200.0; B.MapMaxEastM = 1200.0; B.MapMinNorthM = -700.0; B.MapMaxNorthM = 1000.0;
 			auto Add = [&B](const char* Name, EGTStructureCategory Cat, double H, double E, double N, double Margin, const char* Note)
 			{
@@ -230,7 +231,9 @@ namespace GTUI
 			FGalleryFrame F;
 			F.Name = "01_wall";
 			F.Snapshot = S;
-			F.Extras.TodaysBest = { { EGTAircraftId::Lantern, "KDM", 49.6, 0.0 }, { EGTAircraftId::Petrel, "LMH", 46.1, 0.9 } };
+			F.Extras.LeaderPages = {
+				{ "I/ITSEC Top 10, New York City, Easy", { { EGTAircraftId::Lantern, "KDM", 49.6, 0.0, 31250 }, { EGTAircraftId::Lantern, "LMH", 46.1, 0.9, 28900 } } },
+				{ "All Time Top 10, New York City, Easy", { { EGTAircraftId::Lantern, "KDM", 49.6, 0.0, 31250 } } } };
 			F.Extras.GalleryTag = F.Name;
 			Frames.push_back(std::move(F));
 		}
@@ -238,16 +241,20 @@ namespace GTUI
 		{
 			FGTFlowSnapshot S = GTUIBase(EGTFlowState::Choose, 2.0, 7.0);
 			S.AutoPickSecondsRemaining = 4.0;
+			S.ChooseStartSecondsRemaining = 4.0;
 			Push("02_choose_default", S);
 			FGTFlowSnapshot L = GTUIBase(EGTFlowState::Choose, 3.2, 7.0);
 			L.Aircraft = GTUIThreeAircraft(0, true);
 			L.SelectedIndex = 0;
 			L.AutoPickSecondsRemaining = -1.0;
+			L.ChooseStartSecondsRemaining = 5.0;   // touched: the timed start still counts down (refills on every list move)
+			L.ChooseStartTotalSeconds = 8.0;
 			Push("02_choose_lantern", L);
 			// HALCYON is not finished (its retune is pending): it is in the data but must not be listed, and the two cards reflow.
 			FGTFlowSnapshot Two = GTUIBase(EGTFlowState::Choose, 2.0, 7.0);
 			Two.Aircraft[2].bFinished = false;   // (already so in every frame now; kept to say what this frame is about)
 			Two.AutoPickSecondsRemaining = 4.0;
+			Two.ChooseStartSecondsRemaining = 4.0;
 			Push("02_choose_two_finished", Two);
 		}
 		// 03 Drop: mid-way, with a sample camera altitude and tile count (the game shows only real numbers).
@@ -332,7 +339,8 @@ namespace GTUI
 		Push("05b_fly_seen_lock", GTUIFly(EGTAircraftId::Petrel, true), 2.0f);
 		Push("05a_fly_lantern", GTUIFly(EGTAircraftId::Lantern, false), 2.0f);
 		// 05B Acquire (illustrative: a fixed sequence, not a real run).
-		for (int Mode = 0; Mode < 2; ++Mode)
+		// Mode 0 preview, 1 entering (slot 1 right, slot 2 wrong, slot 3 active in yellow), 2 finished with 2 of 4 correct (partial credit).
+		for (int Mode = 0; Mode < 3; ++Mode)
 		{
 			FGTFlowSnapshot S = GTUIBase(EGTFlowState::Acquire, Mode == 0 ? 1.0 : 4.0, 9.5);
 			S.Mission = GTUIBrief("PETREL", 1500.0, 50.0);
@@ -340,12 +348,27 @@ namespace GTUI
 			S.Live.bClockRunning = false;
 			S.bAcquisitionAttempted = true;
 			S.AcquisitionLabels = {"A", "RT", "X", "LB"};
-			S.Acquisition.State = Mode == 0 ? EGTAcqState::Showing : EGTAcqState::Entering;
-			S.Acquisition.ShowFraction = 0.6;
-			S.Acquisition.Entered = Mode == 0 ? 0 : 2;
-			S.Acquisition.Active = Mode == 0 ? -1 : 2;
-			S.Acquisition.WindowRemaining = 3.4;
-			Push(Mode == 0 ? "05b_acquire_show" : "05b_acquire_enter", S, 2.0f);
+			S.AcquisitionBonusPoints = 4000;
+			S.AcquisitionTimingPerInput = 250;
+			S.AcquisitionTimingWindowSeconds = 1.2;
+			S.Acquisition.State = Mode == 0 ? EGTAcqState::Showing : (Mode == 1 ? EGTAcqState::Entering : EGTAcqState::Failed);
+			S.Acquisition.ShowFraction = Mode == 0 ? 0.6 : 1.0;
+			S.Acquisition.SlotOutcome = Mode == 0 ? std::array<int8_t, 4>{0, 0, 0, 0} : (Mode == 1 ? std::array<int8_t, 4>{1, -1, 0, 0} : std::array<int8_t, 4>{1, -1, 1, -1});
+			S.Acquisition.Attempted = Mode == 0 ? 0 : (Mode == 1 ? 2 : 4);
+			S.Acquisition.Entered = Mode == 0 ? 0 : (Mode == 1 ? 1 : 2);
+			S.Acquisition.Active = Mode == 1 ? 2 : -1;
+			S.Acquisition.WindowRemaining = Mode == 1 ? 3.4 : 0.0;
+			S.Acquisition.bFinished = Mode == 2;
+			if (Mode == 2)
+			{
+				S.AcquisitionResult.bFinished = true;
+				S.AcquisitionResult.Fail = EGTAcqFail::WrongInput;
+				S.AcquisitionResult.Entered = 2;
+				S.AcquisitionResult.Attempted = 4;
+				S.AcquisitionResult.SlotOutcome = S.Acquisition.SlotOutcome;
+				S.AcquisitionResult.Points = 500;
+			}
+			Push(Mode == 0 ? "05b_acquire_show" : (Mode == 1 ? "05b_acquire_enter" : "05b_acquire_partial"), S, 2.0f);
 		}
 		// 05C Scan.
 		{
@@ -368,25 +391,25 @@ namespace GTUI
 		// 06 Debrief: complete, and locked (rank not known: nothing is shown as a rank).
 		Push("06_debrief", GTUIDebrief(true), 2.0f);
 		Push("06_debrief_locked", GTUIDebrief(false), 2.0f);
-		// 06B Recap: tiles, vector (preview) and styling, plus a splat entry marked rendered that must NOT appear (parked).
+		// 06B Recap: tiles, vector (preview) and styling, plus a rendered splat entry.
 		{
 			FGTFlowSnapshot S = GTUIBase(EGTFlowState::Recap, 3.0, 15.0);
 			S.Mission = GTUIBrief("PETREL", 1500.0, 50.0);
 			S.Debrief = GTUIDebrief(true).Debrief;
-			S.Capabilities.push_back(GTUICap("tiles", "Streaming 3D Tiles", "One dataset from orbit down to the ground you flew over. Terrain and imagery refined as you moved. Nothing was built by hand for this place.", "926 tiles loaded at peak", true, false, 0.0, 61.0));
+			S.Capabilities.push_back(GTUICap("tiles", "Streaming 3D Tiles", "The whole place streamed live as you flew.", "926 tiles loaded at peak", true, false, 0.0, 61.0));
 			// A 32 s flight inside a 61 s session: the card must read the flight window, not the session one.
 			S.Capabilities.back().bSeenInFlight = true;
 			S.Capabilities.back().FlightFirstSeconds = 0.0;
 			S.Capabilities.back().FlightLastSeconds = 32.0;
-			S.Capabilities.push_back(GTUICap("vector", "Vector tiles", "Lines and areas are vector data, draped on the terrain and styled live.", "6 layers, 2,114 features", true, true, 14.0, 87.0));
-			S.Capabilities.push_back(GTUICap("splats", "Gaussian splats", "SHOULD NEVER APPEAR: splats are parked.", "", true, false, 79.0, 87.0));
-			S.Capabilities.push_back(GTUICap("styling", "Blueprint metadata styling", "Every structure carries data. A Blueprint colors it by what it is, then by what the radar can see.", "4 structures, 3 lenses, 0 re-tiles", true, false, 24.0, 87.0));
+			S.Capabilities.push_back(GTUICap("vector", "Vector tiles", "Map data draped on the terrain.", "6 layers, 2,114 features", true, true, 14.0, 87.0));
+			S.Capabilities.push_back(GTUICap("splats", "Gaussian splats", "A photoreal scan that sharpens as you close in.", "", true, false, 79.0, 87.0));
+			S.Capabilities.push_back(GTUICap("styling", "Metadata styling", "Structures coloured by their data.", "4 structures, 3 lenses, 0 re-tiles", true, false, 24.0, 87.0));
 			Push("06b_recap", S, 2.4f);
 			FGTFlowSnapshot One = S;
 			One.Capabilities.clear();
-			One.Capabilities.push_back(GTUICap("tiles", "Streaming 3D Tiles", "One dataset from orbit down to the ground you flew over.", "", true, false, 0.0, 87.0));
+			One.Capabilities.push_back(GTUICap("tiles", "Streaming 3D Tiles", "The whole place streamed live as you flew.", "", true, false, 0.0, 87.0));
 			One.Capabilities.push_back(GTUICap("vector", "Vector tiles", "Did not run in this flight.", "", false, true, 0.0, 0.0));
-			One.Capabilities.push_back(GTUICap("styling", "Blueprint metadata styling", "Did not run in this flight.", "", false, false, 0.0, 0.0));
+			One.Capabilities.push_back(GTUICap("styling", "Metadata styling", "Did not run in this flight.", "", false, false, 0.0, 0.0));
 			One.Debrief.bRankKnown = false;
 			Push("06b_recap_tiles_only", One, 2.4f);
 		}
@@ -420,7 +443,7 @@ namespace GTUI
 		{
 			if (F.Snapshot.State == EGTFlowState::Fly || F.Snapshot.State == EGTFlowState::Brief) { F.Snapshot.Mission.Attribution = LongCredit; }
 		}
-		Variant("01_wall", "01_wall_hover", [&](FGalleryFrame& F) { Hover(F, EGTUITargetKind::PromptA, 0, 0, 190.0f, 868.0f); F.Extras.bShowQuitHint = true; });
+		Variant("01_wall", "01_wall_hover", [&](FGalleryFrame& F) { Hover(F, EGTUITargetKind::PromptA, 0, 0, 190.0f, 868.0f); F.Extras.bShowQuitHint = true; F.Extras.bShowSettingsHint = true; });
 		Variant("02_choose_default", "02_choose_hover_card", [&](FGalleryFrame& F) { Hover(F, EGTUITargetKind::ChooseCard, 2, 0, 1500.0f, 620.0f); });
 		Variant("04_brief", "04_brief_hover_prompt", [&](FGalleryFrame& F) { Hover(F, EGTUITargetKind::PromptA, 0, 0, 150.0f, 860.0f); });
 		Variant("05a_fly_hidden", "05a_fly_keyboard", [&](FGalleryFrame& F) { F.Extras.bKeyboardActive = true; });

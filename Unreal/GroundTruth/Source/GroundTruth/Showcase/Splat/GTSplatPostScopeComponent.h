@@ -111,7 +111,6 @@ private:
 	float AutoIdleSeconds = 0.f;
 	TArray<FSavedCVar> SavedCVars;
 	TArray<FSavedLight> SavedLights;
-
 	/** One scope at a time per process: nested scopes would restore in the wrong order. */
 	static TWeakObjectPtr<UGTSplatPostScopeComponent> ActiveScope;
 };

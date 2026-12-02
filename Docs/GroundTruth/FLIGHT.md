@@ -331,3 +331,69 @@ Banked turns, then full stick down: `GTCRASH terrain at 10.2 s ... 1.4 m above g
 - Jake flying it with the pad: whether the warning is early enough, whether 1.2 m is forgiving enough, whether the slalom turns and the drawn bank are "enough turning".
 - The impact flash and debris as a picture at 3 m on the booth wall; the frame cost of 34 streak lines.
 - The wall assist (soft lane keeping, a bank blend) still runs where the corridor is narrow: it is a quiet save for walls and was left alone.
+
+## 2026-11-28: HALCYON assist removed, climb stick smoothed (halcyon-flight; Jake's packaged playtest)
+Jake: "flight physics is very rough", "seems to cap altitude", "seems to enforce minimum height". Answer to the altitude question: "we stopped the whole terrain masking mechanic for now. remove any assists".
+
+### Measured before (headless, `real_halcyon_wadirum`, 120 Hz; scratch tools, not tests)
+- Hug, the default then: the cap and the floor were the Hug band (MinAgl 60, MaxAgl 500; full stick topped out at 505 m AGL, full down held about 340 m for 5 s). Hands-off it porpoised over the 8 s lookahead: vertical accel rms 2.7 m/s², 6 sign flips/min, AGL 70 to 139 m.
+- Off, old stick: snapping the stick pulled the full 6 G (80 m/s demanded in 0.45 s, capped only by MaxLoadFactor). Release pushed −5.5 G and the hold overshot about 65 m, then sank back. Autopilot at hug 20 m: accel rms 17.7, max 67 m/s², pitch rate max 97 °/s.
+
+### Change (`Flight/`)
+- `MakeHalcyon`: `Assist.DefaultMode = Off`. `gt.Flight.Assist Guard|Hug` still works.
+- New `FGTAircraftSpec::MaxVerticalAccelMps2`. 0 keeps the old response; HALCYON uses 32.
+  - `FGTPilot` (unassisted wing): the vertical command changes at most this much per second.
+  - While the stick is held, the hold target is the real stopping height: Vz·|Vz|/(2·0.5a) + Vz·0.45 s.
+  - Released, the hold demands at most sqrt(2·0.5a·e) of the lag-led error, so it levels off with a gentle push and does not come back.
+  - `FGTFlightRun` applies the same limit after the bank/energy scaling, because rolling hard while climbing used to cut the command as fast as the jet rolls.
+- PETREL and LANTERN are unchanged (field 0). LANTERN is still Hug.
+
+### Measured after
+- Stick step at 400 m:
+  - Onset: 4.3 G peak (was 6.0), pitch rate 12 °/s (was 75), full climb in about 2.5 s.
+  - Release: −1.7 G (was −5.5), and it holds without coming back (was a 65 m overshoot).
+  - Dive release: +1.5 m/s bounce.
+- Wadi Rum autopilot, Off, hug 20: accel rms 12.4, max 36 m/s² (was 17.7 / 67), pitch rate max 28 °/s (was 97), COMPLETE.
+- Hands-off: accel rms 0.6 m/s².
+- Full stick climbs without a cap (1,730 m AGL in 25 s). Full down from 400 m crashes in 7.3 s.
+- New test `halcyon_5b_climb_stick_snap_and_release_is_smooth_and_levels_off_without_coming_back`; `assist_modes_parse_and_resolve_per_aircraft` now expects HALCYON Off.
+
+### Not verified
+No editor or packaged run yet, so nobody has felt it. The flow autopilot flies hug 20 m with assist Off and completed headless, minimum AGL 19 m.
+
+## 2026-11-28: LANTERN assist removed too (Jake: "Yes, LANTERN too")
+- `MakeLantern` now sets `Assist.DefaultMode = Off`, so all three booth aircraft default to Off. Hug and Guard can still be chosen with `gt.Flight.Assist`, `-GTAssist=` or the mission's `AssistMode`. No mission in missions.json overrides it.
+- With Off, the climb stick or triggers command a direct climb rate. The only thing left is the multirotor landing flare in `GTPilot.cpp`: a held descent sets the aircraft down instead of hitting the ground.
+- Headless check, flat ground, 10 m start, hands off the climb stick for 30 s:
+  - Full forward: holds 9.85 m.
+  - Full strafe: holds 9.85 m.
+  - Full forward plus full yaw: sinks about 0.22 m/s (9.4 m down to 3.9 m), with no contact. This is the feel risk: a long hands-off pedal turn drifts down.
+- Tests that cover the hug now set Hug explicitly: `OpenAirMission(Lantern, ..., true)`, `Test_WallAssist`, and `lantern_hug_still_holds_height_when_set` (renamed from `lantern_and_halcyon_keep_their_hug_default`).
+- Not verified: nobody has flown it in the editor or the package.
+
+## 2026-11-28: HALCYON dives in a turn (Jake, Lauterbrunnen gate 2 to 3: "dont let me pitch the halycon down enough")
+- `bScaleVerticalByBank` (GTFlightRun.cpp) cut the dive command as well as the climb. At 80 deg bank full nose-down gave 14.5 m/s of sink against an 80 m/s limit, so every descending turn floated high.
+- The bank scaling now applies to climbs only. New test `halcyon_5c_full_nose_down_in_a_hard_turn_still_dives`: 59 m/s peak sink in 4 s at 80 deg bank. Other HALCYON tests unchanged. The scripted Lauterbrunnen pilots still complete with 0 contacts.
+- Not verified: Jake has not flown the rebuilt package yet.
+
+## 2026-11-29: right stick flies, left stick looks; PETREL pitch authority (Jake's Windows playtest)
+Jake: "left thumbstick should rotate camera, right thumbstick should be flight controls" and "petrel feels like i cant pitch down enough, need more control of aircraft, less really no limits in how much i can pitch up and down, of course still within realistic flight physics". Written and measured on the Windows build; the feel at a real pad is NOT verified.
+
+### Control scheme (`Flow/GTInputLayer.h` `FGTFlightInputMapper`; `FGTPilotInput::LookX/LookY`; `Cameras/GTChaseCamera.h`; pills in `UI/GTUILogic.cpp` `FlyPrompts`)
+- Fixed wing: RIGHT stick X steers, RIGHT stick Y is pitch (up = climb), RT/LT speed; keyboard unchanged (A D / arrows steer, W S / Up Down pitch, Shift E / Ctrl Q speed).
+- Multirotor: RIGHT stick moves and strafes, LB RB (Q E) turn, RT/LT (Space, Ctrl) climb and descend.
+- LEFT stick (and the keyboard's J L I K) only LOOKS: `LookX/LookY` swing the chase camera round the aircraft (up to 150 deg yaw, 50 deg pitch, 0.12 s lag) and it springs back in 0.35 s. It never banks or pitches the aircraft (tested). Menus are unchanged: the left stick still steps the lists.
+- Tests updated: `Test_InputLayer.cpp`, `Test_GamepadFlight.cpp` (renamed `gamepad_right_stick_y_climbs_and_descends_on_the_waimea_mission`), `Test_CrashFlight.cpp`; scripts `Scripts/input_gamepad_check.txt` (RightY) and the new `Scripts/input_petrel_pitch.txt` (pitch and look measurement through `-GTInputScript`).
+
+### PETREL pitch (`Flight/GTAircraft.cpp` `MakePetrel`, `GTFlightRun.cpp`, `GTFlightModel.*`)
+- Full stick now asks 32 m/s up or down (`MaxClimbMps`/`MaxClimbRate` 32, was 6/5). `MaxFlightPathRadians` 0.94 (a SINE limit: about 70 deg of path, was 0.35 = 20 deg). `MaxLoadFactor` 5 (the wing lifts about 5.5 g at cruise).
+- Realism rules that bound it: (1) the energy rule: `bScaleVerticalByBank` cuts the climb by cos(bank) and fades it to nothing as the speed falls to the 17 m/s minimum (a dive keeps the full stick); (2) `MaxVerticalAccelMps2` 32 with `bLiftLimitedVerticalAccel`: the vertical command may not change faster than the wing's lift allows (pull-up: 0.7 x (speed/stall)^2 - 1/cos(bank) g, never under 3 m/s^2; push-over: gravity plus a little negative lift, never under 12 m/s^2); (3) `MaxPathLeadRadians` 0.2 (new, `FAirframeParams`): the nose may lead the ACTUAL flight path by only about the angle of attack the wing can use. Without (2) and (3) a dive-to-climb reversal at 20 m/s swung the nose 90 deg in 1.3 s with the path lagging (angle of attack 44 deg, a stall, min speed 10.6 m/s) and a banked pull-up slipped 40 deg sideways.
+- The autopilot, the terrain assists and the ceiling-close score term keep the OLD 6 m/s through `FGTAircraftSpec::LegacyClimbMps` / `AssistClimbMps()` (`GTRoutePilot.cpp` saturates its stick at 6/32, `GTTerrainAssist.cpp`, `GTFlightRun.cpp`). PETREL's assist still defaults to Off. Consequence: a guard or light pull-up cannot out-pull a 25 m/s plunge (it plans with 6 m/s); the two tests that dive into them (`ground_guard_catches_a_dive_at_the_minimum_then_hands_back`, `the_light_pull_up_is_off_by_default_and_helps_when_on`) now dive at the old rate (stick -6/32), and `neutral_input_holds_altitude...` uses a partial stick for its two descending cases.
+- Measured (unit tests, Waimea start): 3 s of full stick up +48 m, down -36 m (after a 3 s climb), peak vertical 29.8 m/s; 120 s of random stick: min speed 15.8 m/s (stall 12.0, floor 17.0), max sideslip 10.0 deg; level cruise and the full turn unchanged (22.8 deg/s, 70.5 m radius, 1.51 g).
+- Changed only for PETREL; HALCYON and LANTERN take the old paths (HALCYON already had `bScaleVerticalByBank` and `MaxVerticalAccelMps2`; the new fields default off).
+- Run the plain-C++ tests on Windows with `windows\Run-UnitTests.ps1` (MSVC, outside the repo). 5 of 308 fail and fail the same way with the old PETREL numbers (Test_Flow `real_petrel_milford_*` x3 and `real_petrel_playability_sweep...`, `input_sticks_and_triggers_never_confirm...`): not caused by this change, not investigated (they also load missions whose data changed today).
+
+(Update 2026-11-29 21:25: with the final Waimea data the plain-C++ suite is 305 of 309; the four failures left, Test_Flow `real_petrel_milford_*` x3 and `input_sticks_and_triggers_never_confirm...`, do not load Waimea and fail identically with the old PETREL numbers.)
+
+## 2026-12-02: HALCYON pitch and turn limits removed (Windows; Jake)
+See WINDOWS_FIXES.md for cause and measurements. Summary: HALCYON full pitch stick is now a 70 deg flight path at any speed (`StickPathSine` 0.94, model path limit 0.94, vertical response 75 m/s^2, nose lead 0.2 up / 0.6 down by sin^2 bank), and pulling back while banked adds lift (`PullExtraLoadFactor` 6, `PullMaxLoadFactor` 10.5; player path only). The fixed-wing flying stick is mapped circle-to-square (`bSquareFlightStick`) so a pad diagonal gives full bank plus full pull. LANTERN, PETREL, the autopilot (`AssistClimbMps` still 80 for HALCYON) and the scoring are unchanged. Tests: `Test_FlightFreedom.cpp`. Not flown by a person.

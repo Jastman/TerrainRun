@@ -44,6 +44,11 @@ struct FGTRelayPart
 	/** Radians clockwise from north: the part's x axis. */
 	double HeadingRadians = 0.0;
 	std::string Note;
+	/** Where the radar floor is read for this part (local ENU metres) when it is not the part's own centre. A part that stands in a building's own
+	 *  footprint has no meaningful floor there (the surface raster IS the roof), so a building target reads it on the street in front of the building. */
+	bool bHasProbe = false;
+	double ProbeEastM = 0.0;
+	double ProbeNorthM = 0.0;
 };
 
 enum class EGTComponentShape : uint8_t { Box, Disc };
@@ -80,6 +85,16 @@ struct FGTRelayCompound
 	 *  and for the orbit to centre on the pick when it sits off the compound centre. The defaults leave the shot as it was. */
 	double ScanRadiusScale = 1.0;
 	double ScanHeightAddM = 0.0;
+	/** How far above the aim point the Acquire shot's eye must be (see GTShots::AcquireShot). A layout without its own value uses ScanHeightAddM, as before. */
+	double AcquireEyeAddM = 0.0;
+	/** Optional Acquire knobs (0 = the booth defaults): eye distance behind the aircraft, clearance stencil radius and margin of the Acquire eye. */
+	double AcquireBackM = 0.0;
+	double AcquireStencilM = 0.0;
+	double AcquireMarginM = 0.0;
+	/** Optional Recap orbit around the pick (RecapRadiusM > 0): radius, camera height and look height above the pick's base. */
+	double RecapRadiusM = 0.0;
+	double RecapHeightM = 0.0;
+	double RecapLookM = 0.0;
 	bool bFocusOnPick = false;
 
 	/** Mast height including the dish on top, metres (above the ground under the mast). */
@@ -172,6 +187,10 @@ struct FGTRelayLayoutPart
 	double HeightM = 1.0;
 	double HeadingDeg = 0.0;
 	std::string Note;
+	/** Optional: read the radar floor at this layout-frame offset instead of the part's centre (a building target reads it on the street). */
+	bool bHasProbe = false;
+	double ProbeEastM = 0.0;
+	double ProbeNorthM = 0.0;
 };
 
 /** A component of the pick, in the layout frame: side and along are metres right of the pick's heading and along it, from its
@@ -199,6 +218,20 @@ struct FGTRelayLayout
 	/** Scan orbit radius multiplier and extra camera height, for a scan whose structures fill the default orbit. */
 	double ScanRadiusScale = 1.0;
 	double ScanHeightAddM = 0.0;
+	/** Optional separate lift for the Acquire eye (a skyscraper wants the scan orbit high but the Acquire eye near the street). Unset = ScanHeightAddM. */
+	bool bHasAcquireEyeAdd = false;
+	double AcquireEyeAddM = 0.0;
+	/** Optional Acquire knobs for a tall target (0 = the booth defaults): eye distance behind the aircraft (0..600 m), clearance stencil radius (0..40 m) and margin (0..60 m) of the Acquire eye. */
+	double AcquireBackM = 0.0;
+	double AcquireStencilM = 0.0;
+	double AcquireMarginM = 0.0;
+	/** Optional Recap orbit around the pick (0 = the booth orbit around the relay): radius 0..2000 m, camera height -50..1000 m and look height -50..1000 m above the pick's base. */
+	double RecapRadiusM = 0.0;
+	double RecapHeightM = 0.0;
+	double RecapLookM = 0.0;
+	/** Optional: a component's height on the card ("Mounted at") is read from the LOWEST structure's base (the building's own ground), not from the pick's base. A building whose pick is an
+	 *  upper part (the shaft above the plaza) would otherwise read its observatory at its height above that part. Placement is unchanged. */
+	bool bComponentHeightFromGround = false;
 
 	/** A layout is usable when it has parts, exactly one pick (Mast) part and sane sizes; Why says what is wrong otherwise. */
 	bool IsValid(std::string* Why = nullptr) const
@@ -224,6 +257,17 @@ struct FGTRelayLayout
 		}
 		if (!(ScanRadiusScale >= 0.25) || !(ScanRadiusScale <= 8.0)) { return Fail("scan radius scale outside 0.25..8"); }
 		if (!GT::IsFinite(ScanHeightAddM) || ScanHeightAddM < -50.0 || ScanHeightAddM > 400.0) { return Fail("scan height add outside -50..400 m"); }
+		if (bHasAcquireEyeAdd && (!GT::IsFinite(AcquireEyeAddM) || AcquireEyeAddM < -50.0 || AcquireEyeAddM > 400.0)) { return Fail("acquire eye add outside -50..400 m"); }
+		for (const FGTRelayLayoutPart& P : Parts)
+		{
+			if (P.bHasProbe && (!GT::IsFinite(P.ProbeEastM) || !GT::IsFinite(P.ProbeNorthM))) { return Fail("a structure has a non-finite floor probe"); }
+		}
+		if (!GT::IsFinite(AcquireBackM) || AcquireBackM < 0.0 || AcquireBackM > 600.0) { return Fail("acquire back outside 0..600 m"); }
+		if (!GT::IsFinite(AcquireStencilM) || AcquireStencilM < 0.0 || AcquireStencilM > 40.0) { return Fail("acquire stencil outside 0..40 m"); }
+		if (!GT::IsFinite(AcquireMarginM) || AcquireMarginM < 0.0 || AcquireMarginM > 60.0) { return Fail("acquire margin outside 0..60 m"); }
+		if (!GT::IsFinite(RecapRadiusM) || RecapRadiusM < 0.0 || RecapRadiusM > 2000.0) { return Fail("recap radius outside 0..2000 m"); }
+		if (!GT::IsFinite(RecapHeightM) || RecapHeightM < -50.0 || RecapHeightM > 1000.0) { return Fail("recap height outside -50..1000 m"); }
+		if (!GT::IsFinite(RecapLookM) || RecapLookM < -50.0 || RecapLookM > 1000.0) { return Fail("recap look height outside -50..1000 m"); }
 		return true;
 	}
 };
@@ -254,8 +298,10 @@ inline FGTRelayCompound GTBuildRelayCompoundFromLayout(const FGTRelayLayout& Lay
 	const double Scale = Place.Scale > 0.0 ? Place.Scale : 1.0;
 	const double S = std::sin(Place.YawRadians), K = std::cos(Place.YawRadians);
 	double PickBaseM = 0.0;
+	double LowestBaseM = Layout.Parts.front().BaseM;
 	for (const FGTRelayLayoutPart& L : Layout.Parts)
 	{
+		LowestBaseM = L.BaseM < LowestBaseM ? L.BaseM : LowestBaseM;
 		FGTRelayPart P;
 		P.Name = L.Name;
 		P.Category = L.Category;
@@ -269,6 +315,12 @@ inline FGTRelayCompound GTBuildRelayCompoundFromLayout(const FGTRelayLayout& Lay
 		P.HeightM = L.HeightM * Scale;
 		P.HeadingRadians = GT::DegToRad(L.HeadingDeg) + Place.YawRadians;
 		P.Note = L.Note;
+		if (L.bHasProbe)
+		{
+			P.bHasProbe = true;
+			P.ProbeEastM = CenterEastM + (L.ProbeEastM * K + L.ProbeNorthM * S) * Scale;
+			P.ProbeNorthM = CenterNorthM + (-L.ProbeEastM * S + L.ProbeNorthM * K) * Scale;
+		}
 		if (L.Shape == EGTPartShape::Mast)
 		{
 			C.MastIndex = static_cast<int>(C.Parts.size());
@@ -285,7 +337,8 @@ inline FGTRelayCompound GTBuildRelayCompoundFromLayout(const FGTRelayLayout& Lay
 		Piece.AlongM = L.AlongM * Scale;
 		// The actor stands a component at the pick's ground plus UpM, so UpM is measured from the pick's base.
 		Piece.UpM = (L.ZM - PickBaseM) * Scale;
-		Piece.Info.HeightM = Piece.UpM;
+		// The card's "Mounted at": above the pick's base, or (bComponentHeightFromGround) above the building's own ground.
+		Piece.Info.HeightM = Layout.bComponentHeightFromGround ? (L.ZM - LowestBaseM) * Scale : Piece.UpM;
 		Piece.SizeXM = L.SizeXM * Scale;
 		Piece.SizeYM = L.SizeYM * Scale;
 		Piece.SizeZM = L.SizeZM * Scale;
@@ -294,6 +347,13 @@ inline FGTRelayCompound GTBuildRelayCompoundFromLayout(const FGTRelayLayout& Lay
 	}
 	C.ScanRadiusScale = Layout.ScanRadiusScale;
 	C.ScanHeightAddM = Layout.ScanHeightAddM;
+	C.AcquireEyeAddM = Layout.bHasAcquireEyeAdd ? Layout.AcquireEyeAddM : Layout.ScanHeightAddM;
+	C.AcquireBackM = Layout.AcquireBackM;
+	C.AcquireStencilM = Layout.AcquireStencilM;
+	C.AcquireMarginM = Layout.AcquireMarginM;
+	C.RecapRadiusM = Layout.RecapRadiusM;
+	C.RecapHeightM = Layout.RecapHeightM;
+	C.RecapLookM = Layout.RecapLookM;
 	C.bFocusOnPick = true;
 	return C;
 }
@@ -312,7 +372,10 @@ inline std::vector<FGTStructureInfo> GTClassifyRelayCompound(const FGTRelayCompo
 		I.NorthM = P.NorthM;
 		I.Note = P.Note;
 		double F = 0.0;
-		if (Floor && Floor->GetFloorHeightM(P.EastM, P.NorthM, F))
+		// A part with a floor probe reads the radar floor there (a building target: on the street in front of it), not inside its own footprint.
+		const double ProbeEast = P.bHasProbe ? P.ProbeEastM : P.EastM;
+		const double ProbeNorth = P.bHasProbe ? P.ProbeNorthM : P.NorthM;
+		if (Floor && Floor->GetFloorHeightM(ProbeEast, ProbeNorth, F))
 		{
 			I.bFloorKnown = true;
 			const double Roof = P.GroundM + P.HeightM;

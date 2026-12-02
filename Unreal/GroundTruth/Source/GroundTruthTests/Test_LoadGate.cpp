@@ -98,23 +98,43 @@ GT_TEST(loadgate_bar_glides_at_any_frame_rate_even_when_the_raw_number_jumps)
 	}
 }
 
-GT_TEST(loadgate_bar_keeps_creeping_while_the_raw_number_is_stuck)
+GT_TEST(loadgate_bar_creeps_a_little_while_the_raw_number_is_stuck_but_never_lies)
 {
+	// 2026-11-30 (Jake: "make sure loading bar is accurate"): the creep used to carry a stuck 12 % load to 80 % on the bar. It now creeps at most
+	// CreepLead ahead of the real progress, so the first seconds still move but a stuck load shows as stuck.
 	FGTLoadGate G;
 	G.Config.StallStartSeconds = 1.0e9;   // the stall release (own test below) would end this on purpose
 	G.Begin(EGTLoadReason::Launch);
-	double At4 = 0.0;
-	double At10 = 0.0;
+	double At2 = 0.0;
 	double At25 = 0.0;
 	for (int I = 0; I < 60 * 25; ++I)
 	{
 		G.Tick(1.0 / 60.0, LGS(2, 12.0));                               // Cesium sits at 12 percent
-		if (I == 60 * 4) { At4 = G.Progress(); }
-		if (I == 60 * 10) { At10 = G.Progress(); }
+		if (I == 60 * 2) { At2 = G.Progress(); }
 		if (I == 60 * 25 - 1) { At25 = G.Progress(); }
 	}
-	GT_CHECK(At4 > 0.10 && At10 > At4 + 0.05 && At25 > At10 + 0.05);    // always moving, never frozen
-	GT_CHECK(At25 < G.Config.CreepCeiling + 1.0e-6 && !G.IsReady());    // but it does not pretend to be nearly done
+	const double Real = 12.0 / G.Config.ReadyProgress * 0.95;
+	GT_CHECK(At2 > Real);                                               // moving early, a little ahead of the raw number
+	GT_CHECK(At25 <= Real + G.Config.CreepLead + 1.0e-6 && !G.IsReady());   // but never more than CreepLead ahead
+}
+
+GT_TEST(loadgate_ignores_the_stale_progress_of_the_previous_views)
+{
+	// Measured 2026-11-30 (Halcyon Drop): the first frame after Begin still reports the previous scene's 90.8 %, then 24.8 % once the new views count.
+	// The bar used to latch that first frame and sit at ~85 % for the whole 30 s load.
+	FGTLoadGate G;
+	G.Begin(EGTLoadReason::Mission);
+	for (int I = 0; I < 3; ++I) { G.Tick(1.0 / 60.0, LGS(1, 90.8)); }
+	for (int I = 0; I < 60 * 3; ++I) { G.Tick(1.0 / 60.0, LGS(1, 24.8)); }
+	GT_CHECK(G.Progress() <= 24.8 / G.Config.ReadyProgress * 0.95 + G.Config.CreepLead + 1.0e-6);
+	GT_CHECK(G.BestProgress() < 25.0);
+	// A longer stale stretch (a slow first frame) moves the bar by at most a sliver, and the bar then follows the real number.
+	FGTLoadGate H;
+	H.Begin(EGTLoadReason::Mission);
+	H.Tick(1.0, LGS(1, 99.0));                                          // one long frame (the mission load itself)
+	for (int I = 0; I < 30; ++I) { H.Tick(1.0 / 60.0, LGS(1, 99.0)); }   // half a second more of the old number
+	for (int I = 0; I < 60 * 4; ++I) { H.Tick(1.0 / 60.0, LGS(1, 30.0)); }
+	GT_CHECK(H.Progress() < 0.55);
 }
 
 GT_TEST(loadgate_stage_never_goes_backwards_when_progress_dips)
@@ -202,8 +222,12 @@ GT_TEST(flow_wall_and_drop_hold_while_the_world_loads_and_the_drop_clock_starts_
 	for (int I = 0; I < 12; ++I) { C.Tick(1.0 / 60.0, Press, Host); }                              // the guard restarted: 0.4 s not yet passed
 	GT_CHECK(C.GetState() == EGTFlowState::Wall);
 	bool bGo = false;
-	for (int I = 0; I < 60 && !bGo; ++I) { bGo = C.Tick(1.0 / 60.0, Press, Host).bLoadMission; }
-	GT_CHECK(bGo && C.GetState() == EGTFlowState::Drop);
+	for (int I = 0; I < 60 && !bGo; ++I) { bGo = C.Tick(1.0 / 60.0, Press, Host).To == EGTFlowState::Brief; }
+	GT_CHECK(bGo && C.GetState() == EGTFlowState::Brief);
+	// [Gemini GEM-R2] Confirm on Brief enters Drop (starts mission load).
+	bool bLoad = false;
+	for (int I = 0; I < 60 && !bLoad; ++I) { bLoad = C.Tick(1.0 / 60.0, Press, Host).bLoadMission; }
+	GT_CHECK(bLoad && C.GetState() == EGTFlowState::Drop);
 
 	// The next mission: the Drop's 8 s only start counting once the world is ready, however long loading takes.
 	Host.bWorldReady = false;
@@ -213,7 +237,7 @@ GT_TEST(flow_wall_and_drop_hold_while_the_world_loads_and_the_drop_clock_starts_
 	int Steps = 0;
 	while (C.GetState() == EGTFlowState::Drop && Steps < 60 * 12) { C.Tick(1.0 / 60.0, FGTFlowInput(), Host); ++Steps; }
 	GT_CHECK_RANGE(Steps / 60.0, 7.9, 8.2);
-	GT_CHECK(C.GetState() == EGTFlowState::Brief);
+	GT_CHECK(C.GetState() == EGTFlowState::Launch);
 }
 
 GT_TEST(flow_a_failed_mission_still_leaves_the_drop_while_the_world_is_not_ready)
@@ -222,7 +246,8 @@ GT_TEST(flow_a_failed_mission_still_leaves_the_drop_while_the_world_is_not_ready
 	C.SetFinishedAircraft({EGTAircraftId::Petrel});
 	C.Reset();
 	FGTFlowHostStatus Host;
-	C.Tick(1.0, [] { FGTFlowInput I; I.bConfirm = true; return I; }(), Host);
+	C.Tick(1.0, [] { FGTFlowInput I; I.bConfirm = true; return I; }(), Host);          // Wall -> Brief
+	C.Tick(1.0, [] { FGTFlowInput I; I.bConfirm = true; return I; }(), Host);          // Brief -> Drop
 	GT_CHECK(C.GetState() == EGTFlowState::Drop);
 	Host.bWorldReady = false;
 	Host.bMissionFailed = true;
@@ -239,12 +264,14 @@ GT_TEST(flow_brief_leads_into_a_takeoff_beat_and_a_321_countdown_before_fly)
 	Host.bMissionReady = true;
 	FGTFlowInput Press;
 	Press.bConfirm = true;
-	C.Tick(1.0, Press, Host);                                           // Wall -> Drop
-	for (int I = 0; I < 60 * 9; ++I) { C.Tick(1.0 / 60.0, FGTFlowInput(), Host); }
+	C.Tick(1.0, Press, Host);                                           // Wall -> Brief (GEM-R2)
 	GT_CHECK(C.GetState() == EGTFlowState::Brief);
 	for (int I = 0; I < 60; ++I) { C.Tick(1.0 / 60.0, FGTFlowInput(), Host); }
-	const FGTFlowEvents Go = C.Tick(1.0 / 60.0, Press, Host);           // confirm on the Brief
-	GT_CHECK(Go.bStateChanged && Go.To == EGTFlowState::Launch && !Go.bStartRun);   // the flight has NOT started
+	const FGTFlowEvents ToDrop = C.Tick(1.0 / 60.0, Press, Host);       // confirm on the Brief -> Drop
+	GT_CHECK(ToDrop.bStateChanged && ToDrop.To == EGTFlowState::Drop && ToDrop.bLoadMission && !ToDrop.bStartRun);
+	FGTFlowEvents Go;
+	for (int I = 0; I < 60 * 10 && C.GetState() == EGTFlowState::Drop; ++I) { Go = C.Tick(1.0 / 60.0, FGTFlowInput(), Host); }
+	GT_CHECK(Go.bStateChanged && Go.To == EGTFlowState::Launch && !Go.bStartRun);   // Drop -> Launch (flight has NOT started)
 
 	FGTFlowSnapshot S;
 	C.FillSnapshot(S);
@@ -271,7 +298,7 @@ GT_TEST(loadgate_opens_at_the_soft_target_without_the_slow_tail)
 {
 	FGTLoadGate G;
 	G.Begin(EGTLoadReason::Mission);
-	const double T = LGRun(G, 10.0, LGS(1, 93.0));
+	const double T = LGRun(G, 10.0, LGS(1, 96.0));   // 2026-11-30: the soft target is 95 (was 85, tested at 93)
 	GT_CHECK(T > 0.0 && G.IsReady() && !G.TimedOut() && !G.Stalled());
 }
 

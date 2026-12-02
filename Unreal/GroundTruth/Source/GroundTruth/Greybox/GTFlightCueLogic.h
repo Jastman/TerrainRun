@@ -196,8 +196,56 @@ namespace GTCue
 	/** The colour of the NEXT ring by the streak tier: amber, then brighter gold, then pale gold, then near white (linear). */
 	inline FRgb NextRingColour(int Tier)
 	{
-		static const FRgb Table[4] = {{1.0f, 0.55f, 0.05f}, {1.0f, 0.68f, 0.12f}, {1.0f, 0.82f, 0.35f}, {1.0f, 0.95f, 0.75f}};
+		// 2026-11-29 (Jake: the rings wash out the view): the streak tiers stay amber to gold and never go near white (tier 3 was 1.0, 0.95, 0.75, a cream that read as a white haze).
+		static const FRgb Table[4] = {{1.0f, 0.55f, 0.05f}, {1.0f, 0.68f, 0.12f}, {1.0f, 0.78f, 0.22f}, {1.0f, 0.86f, 0.34f}};
 		return Table[std::max(0, std::min(3, Tier))];
+	}
+
+	// ---- finale lead-in (2026-12-02, Jake: players were surprised by the 4-input scan after the last gate) ------------------------
+	// The last two gates shift toward the finale's green and the last gate carries four pips that light as you close on it, so "something different is next" is
+	// in the picture before it starts. Nothing here says WHAT to press.
+
+	/** The finale's green (linear), the same as the scan portal and the dome. */
+	inline FRgb FinaleGreen() { return FRgb{0.20f, 1.0f, 0.65f}; }
+
+	/** How far a gate's colour is blended toward the finale green: 0 for every gate but the last two, 0.25 for the second to last, 0.55 for the last. */
+	inline float FinaleGreenBlend(int GateIndex, int GateCount)
+	{
+		if (GateCount < 2 || GateIndex < 0 || GateIndex >= GateCount) { return 0.0f; }
+		const int FromEnd = GateCount - 1 - GateIndex;
+		return FromEnd == 0 ? 0.55f : (FromEnd == 1 ? 0.25f : 0.0f);
+	}
+
+	/** A colour moved Blend (0..1) of the way toward the finale green. */
+	inline FRgb BlendTowardFinaleGreen(const FRgb& C, float Blend)
+	{
+		const float T = std::max(0.0f, std::min(1.0f, Blend));
+		const FRgb G = FinaleGreen();
+		return FRgb{C.R + (G.R - C.R) * T, C.G + (G.G - C.G) * T, C.B + (G.B - C.B) * T};
+	}
+
+	inline constexpr int kFinalGatePips = 4;
+
+	/** How many of the last gate's four pips are lit at this distance (metres from the gate's centre) for a gate of this radius: none beyond 6.5 radii, one more
+	 *  each 1.5 radii closer, all four inside 2 radii. Always 0..4 and never fewer when closer. */
+	inline int FinalGatePipsLit(double DistanceM, double GateRadiusM)
+	{
+		if (!(GateRadiusM > 0.0) || !(DistanceM >= 0.0)) { return 0; }
+		const double Rel = DistanceM / GateRadiusM;
+		int Lit = 0;
+		for (int K = 0; K < kFinalGatePips; ++K) { if (Rel <= 6.5 - 1.5 * static_cast<double>(K)) { ++Lit; } }
+		return Lit;
+	}
+
+	/** True while the visitor is on the last stretch to the finale: with gates, the next open gate is the last one (or none is open); without gates, the relay is within
+	 *  400 m. Never when the clock is stopped or the aircraft crashed, and never while the relay is farther than 2.5 km (a long approach is not a stand-by yet).
+	 *  The HUD turns this into "STANDBY TO ACQUIRE" and the radio line. */
+	inline bool AcquireStandby(bool bGates, int GatesTotal, int NextGateIndex, double DistanceToGoalM, bool bClockRunning, bool bCrashed)
+	{
+		if (!bClockRunning || bCrashed) { return false; }
+		if (DistanceToGoalM > 2500.0) { return false; }
+		if (bGates && GatesTotal > 0) { return NextGateIndex < 0 || NextGateIndex >= GatesTotal - 1; }
+		return DistanceToGoalM > 0.0 && DistanceToGoalM <= 400.0;
 	}
 
 	/** Colour of a burst ring: cyan at tier 0, white-cyan, gold, then white-gold. */

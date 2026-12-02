@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Flow/GTInputLayer.h"
+#include "Flow/GTInputScript.h"
 #include "Flow/GTUIInputAdapter.h"
 #include "GTTestHarness.h"
 
@@ -134,7 +135,8 @@ GT_TEST(input_ui_pointer_targets_give_the_same_loop_input_as_the_gamepad)
 	Flow.Tick(0.4, Hover(EGTUITargetKind::ChooseCard, 2).Input, Host);
 	GT_CHECK(Flow.GetState() == EGTFlowState::Choose && Flow.GetSelectedAircraft() == EGTAircraftId::Halcyon && Flow.HasChosen());
 	const FGTFlowEvents E = Flow.Tick(0.1, Click(EGTUITargetKind::ChooseCard, 0).Input, Host);
-	GT_CHECK(E.bStateChanged && E.To == EGTFlowState::Drop && E.bLoadMission && Flow.GetSelectedAircraft() == EGTAircraftId::Lantern);
+	// [Gemini GEM-R2] Choose -> Brief precedes Drop (mission loads on Brief -> Drop).
+	GT_CHECK(E.bStateChanged && E.To == EGTFlowState::Brief && !E.bLoadMission && Flow.GetSelectedAircraft() == EGTAircraftId::Lantern);
 	FGTFlowController Flow2;
 	Flow2.SetFinishedAircraft({EGTAircraftId::Lantern, EGTAircraftId::Petrel});
 	Flow2.Reset();
@@ -187,10 +189,10 @@ GT_TEST(input_flight_keys_map_per_aircraft_kind_and_ramp)
 	R = GTILDown({C::KeyCtrl});
 	for (int I = 0; I < 20; ++I) { In = Wing.Update(R, true, 0.05); }
 	GT_CHECK_NEAR(In.Forward, -1.0, 1e-9);
-	// A key ramps (a quarter second to full), it is not an instant full stick.
+	// A key ramps (attack rate 7.0/s -> ~0.14 s to full), it is not an instant full stick.
 	FGTFlightInputMapper Ramp;
 	In = Ramp.Update(GTILDown({C::KeyD}), true, 0.05);
-	GT_CHECK_RANGE(In.Right, 0.15, 0.25);
+	GT_CHECK_RANGE(In.Right, 0.30, 0.40);
 	// Multirotor: WASD and arrows move and strafe, E and Q turn, Space or Shift climb, Ctrl descends.
 	R = GTILDown({C::KeyW, C::KeyD, C::KeyE, C::KeySpace});
 	for (int I = 0; I < 20; ++I) { In = Multi.Update(R, false, 0.05); }
@@ -198,18 +200,95 @@ GT_TEST(input_flight_keys_map_per_aircraft_kind_and_ramp)
 	R = GTILDown({C::KeyDown, C::KeyLeft, C::KeyQ, C::KeyCtrl});
 	for (int I = 0; I < 20; ++I) { In = Multi.Update(R, false, 0.05); }
 	GT_CHECK_NEAR(In.Forward, -1.0, 1e-9); GT_CHECK_NEAR(In.Right, -1.0, 1e-9); GT_CHECK_NEAR(In.Yaw, -1.0, 1e-9); GT_CHECK_NEAR(In.Climb, -1.0, 1e-9);
-	// Gamepad: dead zone, expo, triggers; a wing's left stick Y is the height, RT minus LT the speed.
+	// Gamepad (Gemini GEM-FLIGHT Xbox / Ace Combat 7 scheme): 2D radial dead zone (0.12), expo 1.5, triggers;
+	// fixed-wing LEFT stick flies (X banks, Y climbs/dives), RT minus LT is boost/airbrake, RIGHT stick looks around, LB/RB rudder yaw.
 	FGTFlightInputMapper Pad;
 	FGTRawInput G;
-	G.LeftX = 0.05f; G.LeftY = 0.5f; G.RightTrigger = 1.0f; G.LeftTrigger = 0.25f;
+	G.LeftX = 0.0f; G.LeftY = 0.5f; G.RightTrigger = 1.0f; G.LeftTrigger = 0.25f;
 	In = Pad.Update(G, true, 0.016);
 	GT_CHECK_NEAR(In.Right, 0.0, 1e-9);
 	GT_CHECK_RANGE(In.Climb, 0.2, 0.5);
 	GT_CHECK_NEAR(In.Forward, 1.0 - FGTFlightInputMapper::Trigger(0.25), 1e-6);
+	GT_CHECK_NEAR(In.LookX, 0.0, 1e-9); GT_CHECK_NEAR(In.LookY, 0.0, 1e-9);
+	FGTFlightInputMapper LookPad;
+	FGTRawInput L;
+	L.RightX = 1.0f; L.RightY = -1.0f;
+	In = LookPad.Update(L, true, 0.016);
+	GT_CHECK_NEAR(In.Right, 0.0, 1e-9); GT_CHECK_NEAR(In.Climb, 0.0, 1e-9);                       // the right stick neither banks nor pitches
+	GT_CHECK_NEAR(In.LookX, 0.70710678, 1e-5); GT_CHECK_NEAR(In.LookY, -0.70710678, 1e-5);        // 2D radial deadzone normalizes diagonal to unit circle
+	FGTFlightInputMapper LookKeys;
+	In = LookKeys.Update(GTILDown({C::KeyJ, C::KeyI}), true, 0.016);
+	GT_CHECK_NEAR(In.LookX, -1.0, 1e-9); GT_CHECK_NEAR(In.LookY, 1.0, 1e-9);                      // the keyboard looks with J L I K
+	FGTFlightInputMapper MultiPad;
+	FGTRawInput M;
+	M.LeftX = 1.0f; M.LeftY = 1.0f;
+	In = MultiPad.Update(M, false, 0.016);
+	GT_CHECK_NEAR(In.Right, 0.70710678, 1e-5); GT_CHECK_NEAR(In.Forward, 0.70710678, 1e-5); GT_CHECK_NEAR(In.LookX, 0.0, 1e-9);   // multirotor left stick moves and strafes
 	GT_CHECK_NEAR(FGTFlightInputMapper::Trigger(0.03), 0.0, 1e-9);
 	GT_CHECK_NEAR(FGTFlightInputMapper::Shape(1.0), 1.0, 1e-9);
 	GT_CHECK_NEAR(FGTFlightInputMapper::Shape(-0.1), 0.0, 1e-9);
-	GT_CHECK_NEAR(FGTFlightInputMapper::Shape(-0.14), 0.0, 1e-9);
+	GT_CHECK_NEAR(FGTFlightInputMapper::Shape(-0.11), 0.0, 1e-9);
+}
+
+GT_TEST(input_radial_deadzone_invert_pitch_rudder_and_twin_stick_multirotor)
+{
+	// 1. 2D scaled radial deadzone: eliminates cardinal cross-sticking at deflection, snaps tiny cross-axis near centre (R < 0.22).
+	double OutX = 0.0, OutY = 0.0;
+	FGTFlightInputMapper::ShapeStick(0.08, 0.08, OutX, OutY);                                      // R = 0.113 < 0.12 -> dead zone
+	GT_CHECK_NEAR(OutX, 0.0, 1e-9); GT_CHECK_NEAR(OutY, 0.0, 1e-9);
+	FGTFlightInputMapper::ShapeStick(0.05, 0.50, OutX, OutY);                                      // R = 0.502 >= 0.22 -> smooth non-zero X (no cross-sticking)
+	GT_CHECK(OutX > 0.01 && OutY > 0.2);
+	FGTFlightInputMapper::ShapeStick(0.015, 0.18, OutX, OutY);                                     // R < 0.22, |X| < 0.02 -> tiny centre cardinal snap
+	GT_CHECK_NEAR(OutX, 0.0, 1e-9); GT_CHECK(OutY > 0.0);
+
+	// 2. bInvertPitch: inverts fixed-wing gamepad LS-Y only, NEVER keyboard W/S or Up/Down, and NEVER multirotor LS-Y.
+	FGTFlightInputMapper Inv;
+	Inv.bInvertPitch = true;
+	FGTRawInput StickUp; StickUp.LeftY = 1.0f;
+	GT_CHECK_NEAR(Inv.Update(StickUp, true, 0.016).Climb, -1.0, 1e-9);                             // fixed-wing stick up dives when inverted
+	GT_CHECK_NEAR(Inv.Update(StickUp, false, 0.016).Forward, 1.0, 1e-9);                           // multirotor forward unaffected
+	FGTFlightInputMapper InvKey;
+	InvKey.bInvertPitch = true;
+	FGTPilotInput KeyIn;
+	for (int I = 0; I < 20; ++I) { KeyIn = InvKey.Update(GTILDown({C::KeyW}), true, 0.05); }
+	GT_CHECK_NEAR(KeyIn.Climb, 1.0, 1e-9);                                                         // keyboard W still climbs
+
+	// 3. Fixed-wing LB/RB bounded rudder yaw ramps cleanly without affecting bank.
+	FGTFlightInputMapper Rud;
+	FGTPilotInput RIn;
+	for (int I = 0; I < 20; ++I) { RIn = Rud.Update(GTILDown({C::PadRB}), true, 0.05); }
+	GT_CHECK_NEAR(RIn.Yaw, 1.0, 1e-9); GT_CHECK_NEAR(RIn.Right, 0.0, 1e-9);
+	for (int I = 0; I < 20; ++I) { RIn = Rud.Update(GTILDown({C::PadLB}), true, 0.05); }
+	GT_CHECK_NEAR(RIn.Yaw, -1.0, 1e-9);
+
+	// 4. Multirotor Xbox twin-stick: RS-X analog yaw, RS-Y pitch glance, LB/RB horizontal glance, RT/LT climb/descend.
+	FGTFlightInputMapper MP;
+	FGTRawInput MR;
+	MR.RightX = 1.0f; MR.RightY = 0.0f; MR.RightTrigger = 1.0f; MR.Set(C::PadLB, true);
+	FGTPilotInput MIn;
+	for (int I = 0; I < 20; ++I) { MIn = MP.Update(MR, false, 0.05); }
+	GT_CHECK_NEAR(MIn.Yaw, 1.0, 1e-9);
+	GT_CHECK_NEAR(MIn.Climb, 1.0, 1e-9);
+	GT_CHECK_NEAR(MIn.LookX, -1.0, 1e-9);
+	FGTRawInput MPitch; MPitch.RightY = 1.0f; MPitch.LeftTrigger = 1.0f;
+	MIn = MP.Update(MPitch, false, 0.016);
+	GT_CHECK_NEAR(MIn.LookY, 1.0, 1e-9);
+	GT_CHECK_NEAR(MIn.Climb, -1.0, 1e-9);
+}
+
+GT_TEST(input_camera_toggle_maps_pad_y_and_key_v)
+{
+	FGTFlowInputMapper Pad, Key;
+	const FGTFlowInput PadEdge = GTILPress(Pad, C::PadY);
+	const FGTFlowInput KeyEdge = GTILPress(Key, C::KeyV);
+	GT_CHECK(PadEdge.bToggleCamera && PadEdge.bAnyButton);
+	GT_CHECK(KeyEdge.bToggleCamera && KeyEdge.bAnyButton && !KeyEdge.bToggleFloor);
+	// Holding V or PadY never re-triggers until released.
+	GT_CHECK(!Pad.Update(GTILDown({C::PadY})).bToggleCamera);
+	GT_CHECK(!Key.Update(GTILDown({C::KeyV})).bToggleCamera);
+	// Script name KeyV parses back to EGTControl::KeyV, and never triggers quit in kiosk mode.
+	EGTControl Parsed = C::PadA;
+	GT_CHECK(FGTInputScript::ControlFromName("KeyV", Parsed) && Parsed == C::KeyV);
 }
 
 namespace

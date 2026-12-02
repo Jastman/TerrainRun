@@ -1,0 +1,61 @@
+{
+ "attribution": "(c) OpenStreetMap contributors (ODbL 1.0)",
+ "bounds_enu_m": [
+  [
+   -348.85,
+   -2480.6,
+   -15.68
+  ],
+  [
+   359.12,
+   2144.54,
+   250.93
+  ]
+ ],
+ "bridge_main_span_center_enu_m": [
+  3.19,
+  -1669.77
+ ],
+ "bridge_main_span_m": 445.6,
+ "bridge_soffit_up_m": 29.32,
+ "bridge_towers_enu_m": [
+  [
+   89.91,
+   -1875.01
+  ],
+  [
+   -83.53,
+   -1464.53
+  ]
+ ],
+ "building": "Flatiron Building (OSM way 264768896) + Manhattan Bridge",
+ "centre_enu_m": [
+  72.46,
+  2110.99
+ ],
+ "flatiron_ground_abs_m": -21.34,
+ "flatiron_ground_up_m": 1.207,
+ "flatiron_height_m": 87.0,
+ "glb_sha256": "b89df7894b5f437732d888be0a69b0ced847fd00110aa1fb9972eb5701b870ce",
+ "mask": {
+  "dilate_m": 2.2,
+  "file": "real_lantern_manhattan_hero_mask.png",
+  "half_m": 2400.0,
+  "px": 2048
+ },
+ "mask_hidden_osm_ids": [
+  "w/264768896",
+  "w/317352033",
+  "w/1255353996",
+  "w/611246737",
+  "w/641104358"
+ ],
+ "mask_stone_osm_ids": [
+  "w/317352708",
+  "w/1255363983"
+ ],
+ "mission": "real_lantern_manhattan",
+ "one_manhattan_square_parts": 2,
+ "triangles": 35272,
+ "vertices": 95896
+}

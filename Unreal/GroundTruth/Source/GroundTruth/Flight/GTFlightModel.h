@@ -12,6 +12,16 @@
  * the old tested one; the multirotor branch is the old Newton branch that the old racer never used (it integrated
  * velocity kinematically at frame dt), and is now the multirotor flight path.
  */
+/** [Gemini GEM-FLIGHT] Structured flight demand passed from pilot/run to FGTFlightModel::Step. */
+struct FGTFlightDemand
+{
+	FGTVec3 VelocityMps;
+	/** Fixed wing: bounded aerodynamic rudder yaw demand in [-1, 1] (+1 = yaw right). */
+	double RudderYaw = 0.0;
+	/** Fixed wing, the player's pull (0..1, the climb stick pulled back): extra load factor for the wing while it is banked, see FAirframeParams::PullExtraLoadFactor. */
+	double PullStick = 0.0;
+};
+
 struct FGTFlightModel
 {
 	enum class EAirframe : uint8_t { Multirotor, FixedWing };
@@ -51,8 +61,27 @@ struct FGTFlightModel
 		 *  lift the wing produces (0 = none); and a bank limit that shrinks at low speed to what the wing can lift, so a slow
 		 *  aircraft cannot be commanded into a bank it cannot hold (it would sink and slip instead). */
 		double MaxFlightPathRadians = 0.35;
+		/** 2026-11-29: how far the nose may lead the ACTUAL flight path (rad) while it follows a commanded path. 0 = no limit (the old behaviour: the nose goes to the commanded path at
+		 *  once and the velocity follows as lift allows, so a big pitch command swings the nose far ahead of the path: a stall in level flight, a sideslip in a bank). About the angle of
+		 *  attack the wing can use (0.2 rad = 11 deg) makes the nose follow the path the way a real aircraft's does. */
+		double MaxPathLeadRadians = 0.0;
+		/** 2026-12-02: the same limit for a nose BELOW the path (a push-over), when it should differ; 0 = the same as MaxPathLeadRadians. A pull is the stall risk (the wing's positive angle of
+		 *  attack); in a hard bank the lift vector is sideways and a push-over can only be made by the nose, so HALCYON lets it lead further down. */
+		double MaxPathLeadDownRadians = 0.0;
 		double MaxLoadFactor = 0.0;
+		/** 2026-12-02 (Jake: "go left/right and pull back on the thumbstick for deeper left/right turns"). Fixed wing, 0 = off (PETREL, LANTERN unchanged). Bank rolls the
+		 *  lift vector sideways, and pulling the stick back is more lift along it: a banked pull turns tighter (and climbs by the vertical part of the lift, as a real
+		 *  wing does). A full pull in a full bank asks for PullExtraLoadFactor more G than the bank itself needs; the share is sin(bank), so a pull with the wings level is
+		 *  still only the climb command. PullMaxLoadFactor (0 = MaxLoadFactor) lifts the load cap by the same share. The wing's own lift curve still limits what it can
+		 *  deliver (about 9.8 G at HALCYON's cruise, rising with the square of the speed), and the extra induced drag bleeds speed in a sustained pulled turn. */
+		double PullExtraLoadFactor = 0.0;
+		double PullMaxLoadFactor = 0.0;
 		bool bLiftLimitedBank = false;
+		/** [Gemini GEM-FLIGHT] Fixed-wing cruise reference speed (m/s), boost peak-thrust scale, speedbrake drag multiplier, and bounded rudder yaw cap (rad/s). */
+		double CruiseSpeedMps = 0.0;
+		double BoostThrustScale = 1.0;
+		double AirbrakeDragScale = 0.0;
+		double MaxRudderYawRateRps = 0.0;
 	};
 
 	static constexpr double StepSeconds = 1.0 / 120.0;
@@ -60,7 +89,11 @@ struct FGTFlightModel
 	void Initialize(const FGTVec3& PositionM, const FGTVec3& VelocityMps, const FGTVec3& Up, EAirframe Airframe,
 		const FAirframeParams& Params);
 	/** One fixed 1/120 s step. Returns false if the state went non-finite (the caller must surface that). */
-	bool Step(const FGTVec3& CommandVelocityMps, const FGTVec3& Up, bool bPowered = true);
+	bool Step(const FGTVec3& CommandVelocityMps, const FGTVec3& Up, bool bPowered = true, double RudderYaw = 0.0, double PullStick = 0.0);
+	bool Step(const FGTFlightDemand& Demand, const FGTVec3& Up, bool bPowered = true)
+	{
+		return Step(Demand.VelocityMps, Up, bPowered, Demand.RudderYaw, Demand.PullStick);
+	}
 	/** Teleports to PositionM with the current attitude and no velocity (used by recovery logic). */
 	void StopAt(const FGTVec3& PositionM);
 

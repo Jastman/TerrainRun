@@ -21,8 +21,10 @@
 #include "Flight/GTCorridor.h"
 #include "Flow/GTAcqFeedback.h"
 #include "Flow/GTAcquisition.h"
+#include "Flow/GTPlayerSettings.h"
 #include "Radar/GTCoverageRaster.h"
 #include "Scoring/GTRunSummary.h"
+#include "Scoring/GTScoreFeed.h"
 
 /** Booth loop, in order. Storyboard v8 timings in seconds: Wall 5, Choose 7, Drop 8, Brief 12, Launch about 5 (takeoff beat + 3-2-1, added 2026-11-18), Fly 47, Acquire about 9.5 (TARGET ACQUISITION SEQUENCE, Docs/GroundTruth/ACQUISITION.md), Scan 8, Debrief 20, Recap 15. */
 enum class EGTFlowState : uint8_t { Wall, Choose, Drop, Brief, Launch, Fly, Acquire, Scan, Debrief, Recap };
@@ -165,6 +167,8 @@ struct FGTMissionBrief
 	bool bHasGeoFrame = false;
 	double FrameLatDeg = 0.0, FrameLonDeg = 0.0, FrameHeightM = 0.0;
 	std::vector<FGTMapPoint> Route;
+	/** Gate centres in flight order (empty when gates are off); the Brief map numbers them 1..N. */
+	std::vector<FGTMapPoint> Gates;
 	/** Coarse picture of the ILLUSTRATIVE radar floor for the HUD map (built once in BuildBrief; empty without a floor). */
 	FGTCoverageRaster Coverage;
 	std::vector<FGTStructureInfo> Structures;
@@ -217,6 +221,11 @@ struct FGTLiveFlight
 	double SpeedMps = 0.0;
 	/** 0..1 across the aircraft's speed range (fixed wing: slow 0, cruise about 0.5, boost 1; 2026-11-10, gt-input): for a speed readout or cue. */
 	double SpeedFraction = 0.0;
+	/** Boost energy (2026-11-28, Flight/GTBoost.h): bar 0..1, locked = emptied and refilling (no boost until full), active = boosting now. */
+	bool bBoostEnabled = false;
+	double BoostEnergy = 1.0;
+	bool bBoostLocked = false;
+	bool bBoostActive = false;
 	double AltitudeM = 0.0;
 	bool bAglKnown = false;
 	double AglM = 0.0;
@@ -248,6 +257,18 @@ struct FGTLiveFlight
 	int LastGatePoints = 0;
 	bool bLastGateBullseye = false;
 	double NextGateDistanceM = 0.0;
+	/** The live score (2026-12-02, Jake: nothing on screen showed the points, where they came from, or what was lost). ScorePoints is what the run has BANKED so
+	 *  far, the part of the final score that is known in flight: gates (line) plus close-and-hidden minus the exposure penalty, floored at zero, exactly as
+	 *  GTScoreRun adds them. The relay, time and hidden bonuses are added at the finish. LastGateMultiplier is the multiplier the last pass earned. bCloseHiddenNow
+	 *  with CloseHiddenMultiplier: close-and-hidden is paying right now. ScorePops: the short-lived gate and combo events (Scoring/GTScoreFeed.h), newest first. */
+	int ScorePoints = 0;
+	int ScoreLinePoints = 0;
+	int ScoreClosePoints = 0;
+	int ScoreExposurePenalty = 0;
+	double LastGateMultiplier = 1.0;
+	bool bCloseHiddenNow = false;
+	double CloseHiddenMultiplier = 1.0;
+	std::vector<FGTScorePop> ScorePops;
 	/** Next-gate edge marker (2026-11-19): where the next open gate's centre falls on the screen, as -1..1 from the screen centre (+Y up; a gate behind
 	 *  the camera gets X = +-2). bNextGateMarker is true when the centre is near or past the frame edge, so the ring itself is cropped or not in view. */
 	bool bNextGateMarker = false;
@@ -273,6 +294,24 @@ struct FGTLiveFlight
 	bool bCrashed = false;
 	FGTMapPoint Position;
 	double HeadingDegrees = 0.0;   // clockwise from north
+	// [Gemini GEM-UI] Ace Combat HUD telemetry: attitude, load factor, vertical speed, and velocity-vector flight path marker (0..1 screen coords).
+	double PitchDegrees = 0.0;
+	double RollDegrees = 0.0;
+	double LoadFactorG = 1.0;
+	double VerticalSpeedMps = 0.0;
+	float FpmNdcX = 0.5f;
+	float FpmNdcY = 0.5f;
+	bool bFpmValid = false;
+	bool bFirstPerson = false;
+	/** First-person HUD (2026-11-30): the true horizon as the active camera sees it, in design pixels (1920 x 1080, y down). HorizonX/Y is the
+	 *  horizon point straight ahead (may be off screen), HorizonDirX/Y the unit direction along it to the right, PitchPxPerDeg the design pixels
+	 *  per degree of elevation near it. Set whenever a gate projection runs (every gate mission); bHorizonValid false otherwise. */
+	bool bHorizonValid = false;
+	float HorizonX = 960.0f;
+	float HorizonY = 540.0f;
+	float HorizonDirX = 1.0f;
+	float HorizonDirY = 0.0f;
+	float PitchPxPerDeg = 0.0f;
 	FGTWallLive Wall;
 	/** Three short prompts, always visible, for this aircraft ("Steer", "Speed", "Hug terrain"). */
 	std::vector<std::string> Prompts;
@@ -313,12 +352,17 @@ struct FGTGlobePin
 };
 
 /** Choose-screen globe: pins and the live camera altitude (real: Pawn camera height above the ellipsoid, metres). */
+/** How many rows of the Choose location list show at once (the UI draws this many; the director scrolls the window to match). */
+inline constexpr int kChooseStripRows = 6;
+
 struct FGTGlobeState
 {
 	std::vector<FGTGlobePin> Pins;
 	double AltitudeM = 0.0;
 	/** Choose only: the highlighted row of the location list (index into Pins; -1 when not on Choose). The globe turns to it and its pin pulses. */
 	int CursorPin = -1;
+	/** Choose only: the first row of the location list the strip draws (the director keeps it between frames so the window only scrolls when the cursor would leave it); -1 = let the UI work it out. */
+	int StripFirst = -1;
 	/** Seconds since the visitor pressed confirm on a LOCKED row (the row shakes for a moment); -1 when not shaking. */
 	double LockedShakeAgeSeconds = -1.0;
 };
@@ -425,6 +469,8 @@ struct FGTDebriefData
 	/** Initials entry: stick up and down sets the letter at the cursor, left and right move it. */
 	char Initials[4] = {'A', 'A', 'A', 0};
 	int InitialsCursor = 0;
+	// [Gemini GEM-UI] Seconds remaining before Debrief auto-advances to Recap (extended on initials/scrub input).
+	double RemainingSeconds = 0.0;
 };
 
 /** One line of the capability log as the recap, the QR page and the email may use it. Cards appear ONLY where bRendered. */
@@ -460,6 +506,7 @@ struct FGTLoadingState
 	double RevealSeconds = -1.0;    // seconds since the gate became ready; negative while still loading. The overlay fades out over GTLoadRevealSeconds.
 	bool bTimedOut = false;
 	std::string MissionName;        // the mission being loaded (empty at app start)
+	std::string MissionId;          // its id, to pick the mission's loading still (empty at app start)
 };
 
 /** The pre-flight beat and the 3-2-1 (Launch state). Phase 0 = takeoff beat, 1 = countdown. All times are seconds in the Launch state. */
@@ -492,6 +539,15 @@ struct FGTFlowSnapshot
 	int SelectedIndex = 0;
 	/** Seconds until the default aircraft starts by itself (counts down from 6), or negative when someone has chosen. */
 	double AutoPickSecondsRemaining = -1.0;
+	/** Seconds until Choose moves on by itself, whoever has touched what (untouched, touched or browsing); negative while a LOCKED row is highlighted (no timed start). */
+	double ChooseStartSecondsRemaining = -1.0;
+	/** The length of the current countdown window, so the bar drains from full to empty (it refills each time the visitor moves the list). */
+	double ChooseStartTotalSeconds = 6.0;
+
+	// Debrief and Recap (post-mission walk-away, 2026-12-02): seconds until the booth returns to the Wall because nobody touched the screen, present only inside the last
+	// PostMissionWarnSeconds (the screens then show a minimal timer and a draining bar); negative = nothing to show.
+	double PostMissionReturnSecondsRemaining = -1.0;
+	double PostMissionWarnSeconds = 30.0;
 
 	FGTMissionBrief Mission;
 	FGTLiveFlight Live;
@@ -510,6 +566,11 @@ struct FGTFlowSnapshot
 	double AcqCueAge = 1.0e9;
 	/** The four glyph labels of the sequence for the device in use ("A", "LT", "K" ...), in order; empty strings until a run reaches the relay. */
 	std::array<std::string, 4> AcquisitionLabels;
+	/** The scoring knobs the HUD names before and during the sequence (2026-12-02, Jake: make the bonus clear and celebratory): the acquisition bonus, the extra per input pressed within
+	 *  the timing window, and that window in seconds. From the flow config (data); 0 means unknown and the HUD says nothing about a bonus. */
+	int AcquisitionBonusPoints = 0;
+	int AcquisitionTimingPerInput = 0;
+	double AcquisitionTimingWindowSeconds = 0.0;
 	FGTDebriefData Debrief;
 
 	/** Whole-loop capability log for the Recap (and live for the HUD if wanted). */
@@ -531,6 +592,14 @@ struct FGTFlowSnapshot
 	std::string ErrorText;
 	/** Optional footer line. Empty: Jake, 2026-11-13, no disclaimer labels in the experience. */
 	std::string FooterText;
+	// [Gemini GEM-UI] True while running an autonomous idle booth attract demonstration.
+	bool bAttractDemo = false;
+	// [Gemini GEM-30] True while the Esc quit confirmation modal is open in development mode.
+	bool bQuitConfirmOpen = false;
+	/** The settings menu (Flow/GTPlayerSettings.h): open flag, highlighted row, and the values it shows. */
+	bool bSettingsOpen = false;
+	int SettingsCursor = 0;
+	FGTPlayerSettings PlayerSettings;
 };
 
 /** Implemented by the flow director; the UI holds a pointer and calls GetSnapshot() once per frame. */

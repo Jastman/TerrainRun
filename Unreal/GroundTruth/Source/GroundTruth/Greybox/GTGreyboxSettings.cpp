@@ -1,5 +1,6 @@
 #include "Greybox/GTGreyboxSettings.h"
 #include "Scoring/GTScoring.h"
+#include "Flow/GTPlayerSettings.h"
 
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -20,14 +21,22 @@ namespace
 		TEXT("Ground Truth: 1 = hitting the ground or a canyon wall with the aircraft's hull is a CRASH that ends the run (default); 0 = the old arcade bounce. Also -GTNoCrash."), ECVF_Default);
 	TAutoConsoleVariable<int32> GTGBCVarPullUp(TEXT("gt.Flight.PullUp"), 0,
 		TEXT("Ground Truth: 1 = a LIGHT automatic pull-up in the last moments before a predicted terrain impact (never for a wall). Default 0. Also -GTPullUp."), ECVF_Default);
+	TAutoConsoleVariable<float> GTGBCVarBoostSeconds(TEXT("gt.Flight.BoostSeconds"), 0.0f,
+		TEXT("Ground Truth: seconds of full boost from a full boost bar (fixed wing). 0 = each aircraft's own value (PETREL and HALCYON 4). Read when a run starts."), ECVF_Default);
+	TAutoConsoleVariable<float> GTGBCVarBoostRefill(TEXT("gt.Flight.BoostRefillSeconds"), 0.0f,
+		TEXT("Ground Truth: seconds to refill the boost bar from empty; an emptied bar locks boost until full. 0 = each aircraft's own value (8). Read when a run starts."), ECVF_Default);
 	TAutoConsoleVariable<int32> GTGBCVarGates(TEXT("gt.Flight.Gates"), 1,
 		TEXT("Ground Truth: 1 = fly the mission's optional gates (they only score; missing one never fails a run), 0 = no gates. Also -GTNoGates."), ECVF_Default);
 	TAutoConsoleVariable<int32> GTGBCVarGateRings(TEXT("gt.Flight.GateRings"), 1,
 		TEXT("Ground Truth: 1 = draw a ring at each gate, 0 = hide the rings (the gates still score). Also -GTNoGateRings."), ECVF_Default);
 	TAutoConsoleVariable<int32> GTGBCVarMarkers(TEXT("gt.Flight.Markers"), 0,
 		TEXT("Ground Truth: 1 = show the map's baked greybox markers (route dots, start sphere, goal/relay cylinders, radar cone) in play, 0 = hide them (default). Test aid. Also -GTMarkers."), ECVF_Default);
-	TAutoConsoleVariable<int32> GTGBCVarWallAssist(TEXT("gt.Greybox.WallAssist"), 1,
-		TEXT("Ground Truth greybox: 1 = soft corridor wall assist on (default; only where the mission has a corridor block), 0 = off."), ECVF_Default);
+	// [Gemini GEM-FLIGHT] Default WallAssist off (0) so corridor lane-keeping never fights Waimea slalom steering or clamps speed.
+	TAutoConsoleVariable<int32> GTGBCVarWallAssist(TEXT("gt.Greybox.WallAssist"), 0,
+		TEXT("Ground Truth greybox: 0 = soft corridor wall assist off (default), 1 = on (only where the mission has a corridor block)."), ECVF_Default);
+	// [Gemini GEM-FLIGHT] Fixed-wing gamepad pitch inversion toggle (stick Y only; keyboard W/S & arrows never inverted).
+	TAutoConsoleVariable<int32> GTGBCVarInvertPitch(TEXT("gt.Input.InvertPitch"), -1,
+		TEXT("Ground Truth: -1 = use the player setting (default; the settings menu, Tab or Start; classic inverted flight is the default), 0 = force gamepad left stick up climbs, 1 = force pull back climbs (fixed-wing stick Y only)."), ECVF_Default);
 	TAutoConsoleVariable<float> GTGBCVarReadyTimeout(TEXT("gt.Greybox.ReadyTimeout"), 0.0f,
 		TEXT("Ground Truth greybox: seconds before the Ready screen launches by itself (0 = wait for a button)."), ECVF_Default);
 	TAutoConsoleVariable<float> GTGBCVarEndedTimeout(TEXT("gt.Greybox.EndedTimeout"), 0.0f,
@@ -35,7 +44,7 @@ namespace
 	TAutoConsoleVariable<float> GTGBCVarSnapKm(TEXT("gt.Greybox.SnapGeoreferenceKm"), 20.0f,
 		TEXT("Ground Truth greybox: move the level's Cesium georeference origin to the mission anchor when it is farther than this many km."), ECVF_Default);
 	TAutoConsoleVariable<int32> GTGBCVarFlow(TEXT("gt.Flow.Enabled"), 1, TEXT("Ground Truth: 1 = run the booth loop, 0 = the bare greybox."), ECVF_Default);
-	// Default LANTERN,PETREL,HALCYON (2026-11-17, first complete draft): one real mission per aircraft (Zion, Waimea, Wadi Rum).
+	// Default LANTERN,PETREL,HALCYON (2026-11-17, first complete draft): one real mission per aircraft (Zion, Waimea, Wadi Rum; HALCYON moved to Lauterbrunnen 2026-11-28).
 	TAutoConsoleVariable<FString> GTGBCVarFinished(TEXT("gt.Flow.Finished"), TEXT("LANTERN,PETREL,HALCYON"),
 		TEXT("Ground Truth: comma list of finished aircraft offered on Choose your aircraft (LANTERN,PETREL,HALCYON). One entry skips the Choose screen."), ECVF_Default);
 	TAutoConsoleVariable<int32> GTGBCVarFloorInFlight(TEXT("gt.Flow.FloorInFlight"), 0,
@@ -75,6 +84,8 @@ FGTGreyboxSettings GTGreyboxReadSettings()
 	}
 	Settings.bCrash = GTGBCVarCrash.GetValueOnGameThread() != 0 && !FParse::Param(FCommandLine::Get(), TEXT("GTNoCrash"));
 	Settings.bPullUp = GTGBCVarPullUp.GetValueOnGameThread() != 0 || FParse::Param(FCommandLine::Get(), TEXT("GTPullUp"));
+	Settings.BoostSeconds = GTGBCVarBoostSeconds.GetValueOnGameThread();
+	Settings.BoostRefillSeconds = GTGBCVarBoostRefill.GetValueOnGameThread();
 	Settings.bGates = GTGBCVarGates.GetValueOnGameThread() != 0 && !FParse::Param(FCommandLine::Get(), TEXT("GTNoGates"));
 	Settings.bGateRings = GTGBCVarGateRings.GetValueOnGameThread() != 0 && !FParse::Param(FCommandLine::Get(), TEXT("GTNoGateRings"));
 	Settings.bMarkers = GTGBCVarMarkers.GetValueOnGameThread() != 0 || FParse::Param(FCommandLine::Get(), TEXT("GTMarkers"));
@@ -116,4 +127,10 @@ FGTGreyboxSettings GTGreyboxReadSettings()
 	if (FParse::Value(FCommandLine::Get(), TEXT("GTAutopilotHug="), Value) && Value > 0.0f) { Settings.AutopilotHugM = Value; }
 	if (FParse::Value(FCommandLine::Get(), TEXT("GTAutopilotSpeed="), Value) && Value > 0.0f) { Settings.AutopilotSpeed = Value; }
 	return Settings;
+}
+
+bool GTInputInvertPitch()
+{
+	const int32 Forced = GTGBCVarInvertPitch.GetValueOnGameThread();
+	return Forced < 0 ? GTPlayerSettings().bInvertPitch : Forced != 0;
 }

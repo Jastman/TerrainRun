@@ -139,7 +139,7 @@ The project must build on Mac and Windows (decision n, four machines). Intended 
 ### 7a. Packaged booth builds (Mac done 2026-11-18; Windows NOT run)
 Command (Mac; same on Windows with `-platform=Win64` and `RunUAT.bat`; run from `Unreal/GroundTruth`):
 ```
-RunUAT.sh BuildCookRun -project="$PWD/GroundTruth.uproject" -noP4 -platform=Mac -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory="$PWD/Saved/Packaged" -map=GT_Petrel_Waimea+GT_Lantern_Zion+GT_Halcyon_WadiRum -unattended -utf8output -nocompileeditor -NoHotReload
+RunUAT.sh BuildCookRun -project="$PWD/GroundTruth.uproject" -noP4 -platform=Mac -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory="$PWD/Saved/Packaged" -map=GT_Petrel_Waimea+GT_Lantern_Zion -unattended -utf8output -nocompileeditor -NoHotReload
 ```
 - The `-archive` dir holds only the bare shell on Mac. The real build is `Saved/StagedBuilds/<Mac|Windows>`; copy that folder to `Saved/Packaged/GroundTruth-<Mac|Win>` and run from there.
 - `Config/missions.json` and `Config/splat_targets.json` are staged through `RuntimeDependencies` in `GroundTruth.Build.cs` (not by `DefaultGame.ini`). Without them the app shows "The mission could not be loaded." Never stage `Config/Private`.

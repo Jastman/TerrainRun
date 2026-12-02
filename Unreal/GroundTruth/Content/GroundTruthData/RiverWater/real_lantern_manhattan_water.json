@@ -1,0 +1,17 @@
+{
+ "mission": "real_lantern_manhattan",
+ "level_abs_m": -33.55,
+ "river_surface_cwt_abs_m": -18.456,
+ "centre_enu_m": [
+  0.0,
+  0.0
+ ],
+ "half_m": 3000.0,
+ "cell_m": 100.0,
+ "vertices": 3721,
+ "triangles": 7200,
+ "up_range_m": [
+  -16.507,
+  -15.094
+ ]
+}

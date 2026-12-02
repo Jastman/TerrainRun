@@ -163,8 +163,8 @@ public:
 	static bool ControlFromName(const std::string& Name, EGTControl& Out)
 	{
 		static const char* const Names[] = {"PadA", "PadB", "PadX", "PadY", "PadLB", "PadRB", "PadStart", "PadBack", "PadDUp", "PadDDown", "PadDLeft", "PadDRight",
-			"KeyEnter", "KeySpace", "KeyEsc", "KeyX", "KeyT", "KeyW", "KeyA", "KeyS", "KeyD", "KeyUp", "KeyDown", "KeyLeft", "KeyRight", "KeyQ", "KeyE", "KeyP", "KeyR",
-			"KeyComma", "KeyPeriod", "KeyShift", "KeyCtrl", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyU", "KeyO", "KeyN", "KeyM"};
+			"KeyEnter", "KeySpace", "KeyEsc", "KeyBackspace", "KeyX", "KeyT", "KeyV", "KeyW", "KeyA", "KeyS", "KeyD", "KeyUp", "KeyDown", "KeyLeft", "KeyRight", "KeyQ", "KeyE", "KeyP", "KeyR",
+			"KeyComma", "KeyPeriod", "KeyShift", "KeyCtrl", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyU", "KeyO", "KeyN", "KeyM", "KeyTab"};
 		static_assert(sizeof(Names) / sizeof(Names[0]) == static_cast<size_t>(EGTControl::Count), "every EGTControl needs a script name");
 		for (size_t I = 0; I < static_cast<size_t>(EGTControl::Count); ++I) { if (Name == Names[I]) { Out = static_cast<EGTControl>(I); return true; } }
 		return false;

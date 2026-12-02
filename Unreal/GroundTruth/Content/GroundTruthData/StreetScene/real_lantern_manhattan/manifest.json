@@ -1,0 +1,164 @@
+{
+ "mission": "real_lantern_manhattan",
+ "generator": "Tools/street_scene/build_street_scene.py",
+ "seed": 20261130,
+ "frame": {
+  "lat": 40.758,
+  "lon": -73.988,
+  "height_m": -18.456,
+  "note": "ENU tangent frame; glTF axes (east, up, -north) metres, as gen_hero.py"
+ },
+ "extent_enu_m": {
+  "e0": 60.0,
+  "e1": 1130.0,
+  "n0": -160.0,
+  "n1": 860.0
+ },
+ "extent_lonlat": {
+  "west": -73.98728946774892,
+  "south": 40.75655919106818,
+  "east": -73.9746164674506,
+  "north": 40.76574355400322,
+  "note": "lon/lat of the ENU corners (the extent is a box in the tangent plane)"
+ },
+ "texture": {
+  "albedo": "ground_albedo.png",
+  "roughness": "ground_rough.png",
+  "width_px": 4280,
+  "height_px": 4080,
+  "m_per_px": 0.25,
+  "supersample": 3,
+  "uv": "u = (east - e0) / width, v = (n1 - north) / height (v = 0 at the north edge, glTF convention)",
+  "srgb": {
+   "albedo": true,
+   "roughness": false
+  }
+ },
+ "mesh": {
+  "file": "ground.glb",
+  "grid_m": 4.0,
+  "vertices": 72784,
+  "triangles": 138258,
+  "top_triangles": 136170,
+  "skirt_triangles": 2088,
+  "skirt_m": 2.0,
+  "lift_m": 0.15,
+  "land_min_height_m": -33.9,
+  "land_cells": 68085,
+  "holes_filled": 0,
+  "building_dilate_m": 6.0,
+  "street_keep_m": 0.5,
+  "bounds_enu_m": [
+   [
+    60.0,
+    -160.0,
+    -6.85
+   ],
+   [
+    1128.0,
+    860.0,
+    10.92
+   ]
+  ]
+ },
+ "clip": {
+  "file": "clip.json",
+  "polygons": 1,
+  "vertices": [
+   4
+  ]
+ },
+ "props": {
+  "file": "props.json",
+  "counts": {
+   "car_sedan": 1144,
+   "car_suv": 776,
+   "taxi": 316,
+   "van": 255,
+   "box_truck": 91,
+   "bus": 2,
+   "tree_plane": 97,
+   "tree_park": 16,
+   "street_lamp": 11,
+   "traffic_signal": 106
+  },
+  "stats": {
+   "parked": 2510,
+   "queued": 72,
+   "buses": 2,
+   "osm_trees": 97,
+   "osm_tree_drops": {
+    "road": 6,
+    "building": 0,
+    "corridor": 0,
+    "water/out": 292
+   },
+   "park_fill": 16,
+   "lamps": 11,
+   "lamp_source": "osm",
+   "signals": 106
+  }
+ },
+ "inputs": {
+  "dem": {
+   "path": "Content/GroundTruthData/RadarFloor/real/nyc_mid_north_cwt_4000m_5m.fobhgt",
+   "sha256": "0a57ac584a8aaa6c38333d207bc2fa6b78e5df51c3929fc8f00daa87dad60439"
+  },
+  "buildings": {
+   "path": "Content/GroundTruthData/RadarFloor/real/nyc_mid_north_buildings.json.gz",
+   "sha256": "6917715a179e92083fb6d828565069dba702a3549b0f03238b15cd1faa4a8380"
+  },
+  "route_sha256": "d0806ba03810a29e2b1a40ed1290d8f3de8908480af894d183c1a862bbb01f31",
+  "osm_cache": {
+   "file": "osm_overpass.json.gz",
+   "sha256": "809c59cacc280af1cbe49a5a2cf08f6d4a2c611566d6a6d02a9d29d22d7f4e5d",
+   "fetched_utc": "2026-12-01T13:44:27Z",
+   "overpass_timestamp_osm_base": "2026-12-01T13:42:44Z",
+   "bbox_s_w_n_e": [
+    40.7552,
+    -73.9891,
+    40.7671,
+    -73.9728
+   ]
+  }
+ },
+ "files": {
+  "ground.glb": {
+   "bytes": 4280684,
+   "sha256": "a5a454d01b5a5328112656f71864881fd0bb471182299f5ee2aec480be2274c8"
+  },
+  "ground_albedo.png": {
+   "bytes": 16089617,
+   "sha256": "d0c7d750ec8f1933073fd72ee8e72a91c998d10eb2a6b3dc7d902e678b864840"
+  },
+  "ground_rough.png": {
+   "bytes": 1093033,
+   "sha256": "5561437cb7ea840f7f98a344469553fb3a954b7dce8ea2f0a5739f53ea10aeb2"
+  },
+  "ground_preview.png": {
+   "bytes": 1392923,
+   "sha256": "4de3b01c6b70f337a15adce21c5035c3f887fb391135740d2dd5139755baf7b3"
+  },
+  "props_debug.png": {
+   "bytes": 1429921,
+   "sha256": "6203acaae39527e60b2fc1c9460d4da033b69e58a6e77235983afd891ec6a8b5"
+  },
+  "clip.json": {
+   "bytes": 1023,
+   "sha256": "c6fb8ad00dc90302d72d735a04e1e3a84e757cacfb284f7006dc995d15f0847d"
+  },
+  "props.json": {
+   "bytes": 224959,
+   "sha256": "c4d12df5362b27a98674e2f56d49bad98cb6b6f807dee2c245e75a523bf5b337"
+  },
+  "osm_overpass.json.gz": {
+   "bytes": 234023,
+   "sha256": "809c59cacc280af1cbe49a5a2cf08f6d4a2c611566d6a6d02a9d29d22d7f4e5d"
+  }
+ },
+ "attribution": [
+  "\u00a9 OpenStreetMap contributors (ODbL 1.0)",
+  "Cesium World Terrain"
+ ],
+ "picture_only": "Not for flight, collision or the radar floor."
+}

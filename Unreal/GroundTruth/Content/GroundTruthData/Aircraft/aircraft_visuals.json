@@ -4,12 +4,12 @@
  "aircraft": {
   "PETREL": {
    "source_model": "SM_Drone_FlightWing",
-   "note": "Fixed-wing survey drone, 2.39 m span, pusher prop. The authored FOB flight model, unchanged.",
+   "note": "Fixed-wing survey drone, 2.39 m span, pusher prop. The authored FOB flight model, with its two ailerons and two V-tail ruddervators cut out as moving surfaces (build_flight_wing.py --gt-surfaces); the uncut model is the fallback.",
    "visual_scale": 1.0,
    "length_m": 1.4721,
    "span_m": 2.3908,
    "body": {
-    "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightWing/StaticMeshes/SM_Drone_FlightWing.SM_Drone_FlightWing",
+    "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightWing_Cut/StaticMeshes/SM_Drone_FlightWing_Cut.SM_Drone_FlightWing_Cut",
     "location_cm": [
      0,
      0,
@@ -49,7 +49,100 @@
       0
      ]
     }
-   ]
+   ],
+   "body_without_surfaces": {
+    "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightWing/StaticMeshes/SM_Drone_FlightWing.SM_Drone_FlightWing",
+    "location_cm": [
+     0,
+     0,
+     0
+    ]
+   },
+   "surfaces": [
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightWing_AileronL/StaticMeshes/SM_Drone_FlightWing_AileronL.SM_Drone_FlightWing_AileronL",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -9.75,
+      -101.35,
+      10.56
+     ],
+     "hinge_b_cm": [
+      -14.57,
+      -54.64,
+      8.39
+     ],
+     "roll_deg": -18,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightWing_AileronR/StaticMeshes/SM_Drone_FlightWing_AileronR.SM_Drone_FlightWing_AileronR",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -14.57,
+      54.64,
+      8.39
+     ],
+     "hinge_b_cm": [
+      -9.75,
+      101.35,
+      10.56
+     ],
+     "roll_deg": 18,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightWing_RuddervatorL/StaticMeshes/SM_Drone_FlightWing_RuddervatorL.SM_Drone_FlightWing_RuddervatorL",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -71.19,
+      -25.69,
+      19.19
+     ],
+     "hinge_b_cm": [
+      -68.49,
+      -5.44,
+      5.01
+     ],
+     "pitch_deg": 14,
+     "yaw_deg": 12,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightWing_RuddervatorR/StaticMeshes/SM_Drone_FlightWing_RuddervatorR.SM_Drone_FlightWing_RuddervatorR",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -68.49,
+      5.44,
+      5.01
+     ],
+     "hinge_b_cm": [
+      -71.19,
+      25.69,
+      19.19
+     ],
+     "pitch_deg": 14,
+     "yaw_deg": -12,
+     "max_deg": 22
+    }
+   ],
+   "surface_seconds": 0.08
   },
   "LANTERN": {
    "source_model": "SM_Drone_FriendlyISR",
@@ -167,12 +260,12 @@
   },
   "HALCYON": {
    "source_model": "SM_Drone_FlightJet",
-   "note": "Single-turbofan jet, about 9.1 m long. No propellers. The authored FOB flight model, unchanged.",
+   "note": "Single-turbofan jet, about 9.1 m long. No propellers. The authored FOB flight model, with its four elevons and two rudders cut out as moving surfaces (build_flight_jet.py --gt-surfaces); the uncut model is the fallback.",
    "visual_scale": 1.0,
    "length_m": 9.1165,
    "span_m": 6.484,
    "body": {
-    "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightJet/StaticMeshes/SM_Drone_FlightJet.SM_Drone_FlightJet",
+    "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightJet_Cut/StaticMeshes/SM_Drone_FlightJet_Cut.SM_Drone_FlightJet_Cut",
     "location_cm": [
      0,
      0,
@@ -188,7 +281,142 @@
       0
      ]
     }
-   ]
+   ],
+   "body_without_surfaces": {
+    "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightJet/StaticMeshes/SM_Drone_FlightJet.SM_Drone_FlightJet",
+    "location_cm": [
+     0,
+     0,
+     0
+    ]
+   },
+   "surfaces": [
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightJet_ElevonIL/StaticMeshes/SM_Drone_FlightJet_ElevonIL.SM_Drone_FlightJet_ElevonIL",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -301.69,
+      -214.4,
+      -9.73
+     ],
+     "hinge_b_cm": [
+      -287.8,
+      -122.6,
+      -7.33
+     ],
+     "pitch_deg": 14,
+     "roll_deg": -16,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightJet_ElevonOL/StaticMeshes/SM_Drone_FlightJet_ElevonOL.SM_Drone_FlightJet_ElevonOL",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -313.81,
+      -294.4,
+      -11.83
+     ],
+     "hinge_b_cm": [
+      -301.88,
+      -215.6,
+      -9.77
+     ],
+     "pitch_deg": 14,
+     "roll_deg": -16,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightJet_ElevonIR/StaticMeshes/SM_Drone_FlightJet_ElevonIR.SM_Drone_FlightJet_ElevonIR",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -287.8,
+      122.6,
+      -7.33
+     ],
+     "hinge_b_cm": [
+      -301.69,
+      214.4,
+      -9.73
+     ],
+     "pitch_deg": 14,
+     "roll_deg": 16,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightJet_ElevonOR/StaticMeshes/SM_Drone_FlightJet_ElevonOR.SM_Drone_FlightJet_ElevonOR",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -301.88,
+      215.6,
+      -9.77
+     ],
+     "hinge_b_cm": [
+      -313.81,
+      294.4,
+      -11.83
+     ],
+     "pitch_deg": 14,
+     "roll_deg": 16,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightJet_RudderL/StaticMeshes/SM_Drone_FlightJet_RudderL.SM_Drone_FlightJet_RudderL",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -451.44,
+      -114.19,
+      111.73
+     ],
+     "hinge_b_cm": [
+      -388.31,
+      -70.75,
+      12.42
+     ],
+     "yaw_deg": 18,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Drone_FlightJet_RudderR/StaticMeshes/SM_Drone_FlightJet_RudderR.SM_Drone_FlightJet_RudderR",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -451.44,
+      114.19,
+      111.73
+     ],
+     "hinge_b_cm": [
+      -388.31,
+      70.75,
+      12.42
+     ],
+     "yaw_deg": 18,
+     "max_deg": 22
+    }
+   ],
+   "surface_seconds": 0.08
   },
   "MOTH": {
    "source_model": "SM_Drone_FlightQuad",

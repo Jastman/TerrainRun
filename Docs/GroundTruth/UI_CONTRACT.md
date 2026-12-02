@@ -55,7 +55,7 @@ Fields the UI ignores today: `Mission.MissionId`, `Start`, `Goal`, `AttractSecon
 
 | Field | Needed for | Who supplies it | Without it |
 |---|---|---|---|
-| `TodaysBest` (aircraft, initials, flight seconds, seen seconds) | Wall panel "Today's best, by aircraft" | WS10 leaderboard (real rows only) | the panel is not drawn |
+| `LeaderPages` (title, then rows of aircraft, initials, flight seconds, points) | Wall panel: one top-10 board per mission, rotating | leaderboard (real rows only) | the panel is not drawn |
 | `bHasDropCamera`, `DropCameraAltitudeM` | Drop camera altitude readout | gt-flow's Drop camera (`Cameras/GTCinematicShots.h`) | the readout is not drawn; the three stage cards still advance by time |
 | `DropVectorFeatures` | Drop "Vector features" counter with "technology preview" | WS13, when vector layers draw | not drawn (there are no vector layers yet) |
 | `bMetadataFromTiles` | Scan card label "from tile metadata" instead of "structure data" | set true only when the picked structure really comes from a facilities tileset | the card says "structure data" (true for the placeholder compound) |

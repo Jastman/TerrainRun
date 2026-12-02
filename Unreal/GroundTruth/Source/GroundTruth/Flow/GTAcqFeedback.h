@@ -5,8 +5,8 @@
 // (ECue::Acq*), the pictures in UI/GTUIScreensFlight.cpp (Acquire), so the three always answer the same events:
 //   Reveal     a sequence tile is shown (Showing phase), Index = the tile, rising pitch
 //   Go         the window opens
-//   InputOk    a correct input, Index = the tile just entered; each one rises a step
-//   InputWrong a wrong input: ends the sequence (strict, no retry), Index = the tile that was being attempted
+//   InputOk    a correct input, Index = the slot just judged; each one rises a step
+//   InputWrong a wrong input, Index = the slot just judged; the next slot becomes active (Jake, 2026-11-28: try all four, partial credit)
 //   Timeout    the window or a per-input limit ran out: ends the sequence
 //   Success    all four entered, in order: the ultimate success (also follows the fourth InputOk)
 //   Warning    the window has WarnSeconds left (once)
@@ -67,7 +67,7 @@ public:
 	void Reset()
 	{
 		PrevRevealed = 0;
-		PrevEntered = 0;
+		PrevAttempted = 0;
 		bGo = bWarned = bEnded = false;
 		LastCue = EGTAcqCue::None;
 		LastIndex = 0;
@@ -93,8 +93,8 @@ public:
 		PrevRevealed = std::max(PrevRevealed, Revealed);
 		const bool bLive = S.State == EGTAcqState::Entering || R.bFinished;
 		if (bLive && !bGo) { bGo = true; Emit(EGTAcqCue::Go, 0); }
-		for (int I = PrevEntered; I < R.Entered && I < GTAcqSequenceLength; ++I) { Emit(EGTAcqCue::InputOk, I); }
-		PrevEntered = std::max(PrevEntered, R.Entered);
+		for (int I = PrevAttempted; I < R.Attempted && I < GTAcqSequenceLength; ++I) { Emit(R.SlotOutcome[static_cast<size_t>(I)] > 0 ? EGTAcqCue::InputOk : EGTAcqCue::InputWrong, I); }
+		PrevAttempted = std::max(PrevAttempted, R.Attempted);
 		if (S.State == EGTAcqState::Entering && !bWarned && S.WindowRemaining > 0.0 && S.WindowRemaining <= GTAcqWarnSeconds)
 		{
 			bWarned = true;
@@ -104,8 +104,8 @@ public:
 		{
 			bEnded = true;
 			if (R.bFullSuccess) { Emit(EGTAcqCue::Success, 0); }
-			else if (R.Fail == EGTAcqFail::WrongInput) { Emit(EGTAcqCue::InputWrong, R.Entered); }
-			else { Emit(EGTAcqCue::Timeout, R.Entered); }
+			else if (R.Fail == EGTAcqFail::Timeout) { Emit(EGTAcqCue::Timeout, R.Attempted); }
+			// all four pressed with some wrong: the last slot's own InputOk/InputWrong was the final cue
 		}
 		return N;
 	}
@@ -116,7 +116,7 @@ public:
 
 private:
 	int PrevRevealed = 0;
-	int PrevEntered = 0;
+	int PrevAttempted = 0;
 	bool bGo = false;
 	bool bWarned = false;
 	bool bEnded = false;

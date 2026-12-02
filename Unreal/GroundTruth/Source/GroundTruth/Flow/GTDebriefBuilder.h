@@ -4,6 +4,7 @@
 // cyan where hidden and red where seen by the UI, from the bSeen flag of each point.
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 #include "Flight/GTCorridor.h"
@@ -57,7 +58,8 @@ inline void GTBuildDebrief(const FGTRunSummary& Summary, const FGTTrack& Track, 
 		Out.bAcquisitionSuccess = Out.bAcquisitionAttempted && Summary.bAcquisitionSuccess;
 		Out.AcquisitionPoints = Score.AcquisitionPoints;
 		Out.AcquisitionEntered = Out.bAcquisitionAttempted ? Summary.AcquisitionEntered : 0;
-		Out.AcquisitionLine = !Out.bAcquisitionAttempted ? "" : Out.bAcquisitionSuccess ? "TARGET DATA ACQUIRED" : "RELAY REACHED, DATA NOT ACQUIRED";
+		Out.AcquisitionLine = !Out.bAcquisitionAttempted ? "" : Out.bAcquisitionSuccess ? "TARGET DATA ACQUIRED"
+			: Out.AcquisitionEntered > 0 ? "PARTIAL TARGET DATA, " + std::to_string(Out.AcquisitionEntered) + " OF 4 CORRECT" : "RELAY REACHED, DATA NOT ACQUIRED";
 		Out.LinePoints = Score.LinePoints;
 		Out.CloseHiddenPoints = Score.CloseHiddenPoints;
 		Out.TimePoints = Score.TimeBonusPoints;

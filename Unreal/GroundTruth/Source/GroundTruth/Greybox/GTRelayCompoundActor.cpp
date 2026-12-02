@@ -11,7 +11,7 @@
 
 namespace
 {
-	TAutoConsoleVariable<float> GTCVarGhostAlpha(TEXT("gt.Ghost.Alpha"), 0.34f, TEXT("Ground Truth: opacity (0..1) of the translucent placeholder boxes drawn over a captured scene during the Scan and the Debrief. Tune by eye."), ECVF_Default);
+	TAutoConsoleVariable<float> GTCVarGhostAlpha(TEXT("gt.Ghost.Alpha"), 0.07f, TEXT("Ground Truth: opacity (0..1) of the translucent placeholder boxes drawn over a captured scene during the Scan and the Debrief. Tune by eye."), ECVF_Default);
 }
 
 AGTRelayCompoundActor::AGTRelayCompoundActor()
@@ -145,6 +145,35 @@ void AGTRelayCompoundActor::RebuildGhost()
 			AddQuad(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), Shade(0.7f));
 			AddQuad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), Shade(1.0f));
 			AddQuad(P(-1, 1, -1), P(1, 1, -1), P(1, -1, -1), P(-1, -1, -1), Shade(0.5f));
+			// Bright thin edges (outline look): the fill stays faint, the shape still reads.
+			const FLinearColor EdgeLinear(FMath::Min(Wear->R * 1.5f + 0.1f, 1.0f), FMath::Min(Wear->G * 1.5f + 0.1f, 1.0f), FMath::Min(Wear->B * 1.5f + 0.1f, 1.0f), FMath::Clamp(Wear->A * 5.0f, 0.35f, 0.8f));
+			const FColor EdgeColor = EdgeLinear.ToFColor(false);
+			const double Thick = FMath::Clamp(FMath::Min3(Box.HalfCm.X, Box.HalfCm.Y, Box.HalfCm.Z) * 0.05, 6.0, 25.0);
+			const double HalfAx[3] = {Box.HalfCm.X, Box.HalfCm.Y, Box.HalfCm.Z};
+			static const uint32 BeamFaces[36] = {0,1,3, 0,3,2, 4,6,7, 4,7,5, 0,4,5, 0,5,1, 2,3,7, 2,7,6, 0,2,6, 0,6,4, 1,5,7, 1,7,3};
+			for (int32 Axis = 0; Axis < 3; ++Axis)
+			{
+				for (int32 Combo = 0; Combo < 4; ++Combo)
+				{
+					double Lo[3], Hi[3];
+					for (int32 D = 0; D < 3; ++D)
+					{
+						if (D == Axis) { Lo[D] = -HalfAx[D]; Hi[D] = HalfAx[D]; continue; }
+						const int32 Bit = (D == (Axis + 1) % 3) ? (Combo & 1) : ((Combo >> 1) & 1);
+						const double EdgeAt = Bit ? HalfAx[D] : -HalfAx[D];
+						Lo[D] = EdgeAt - Thick; Hi[D] = EdgeAt + Thick;
+					}
+					const uint32 Base = static_cast<uint32>(Verts.Num());
+					for (int32 Corner = 0; Corner < 8; ++Corner)
+					{
+						FGTCueVertex V;
+						V.Position = FVector3f(Offset + Box.Rotation.RotateVector(FVector((Corner & 1) ? Hi[0] : Lo[0], (Corner & 2) ? Hi[1] : Lo[1], (Corner & 4) ? Hi[2] : Lo[2])));
+						V.Color = EdgeColor;
+						Verts.Add(V);
+					}
+					for (int32 F = 0; F < 36; ++F) { Tris.Add(Base + BeamFaces[F]); }
+				}
+			}
 		}
 		else
 		{
@@ -181,9 +210,10 @@ void AGTRelayCompoundActor::ApplyLens(EGTLens Lens, const std::vector<FGTStructu
 		if (bReadingComponents) { Color *= 0.12f; }
 		Material->SetVectorParameterValue(TEXT("Color"), Color);
 		// The ghost wears the same colour: the picked structure glows brighter, the mast recedes while its components are read.
-		float Opacity = GhostAlpha;
-		if (Index == PickedIndex && !bReadingComponents) { Opacity *= 1.6f + 0.8f * PulseA; }
-		if (bReadingComponents) { Opacity *= 0.5f; }
+		float Opacity = GhostAlpha * 0.6f;   // unpicked boxes: faint hints, the captured scene is the picture
+		if (Index == PickedIndex && !bReadingComponents) { Opacity = GhostAlpha * (1.0f + 0.5f * PulseA); }
+		if (ActiveComponent >= 0 && Index != PickedIndex) { Opacity *= 0.5f; }   // reading a component: everything else steps back
+		if (bReadingComponents) { Opacity = GhostAlpha * 0.3f; }
 		PartGhostColours[Index] = FLinearColor(Color.R, Color.G, Color.B, FMath::Min(Opacity, 0.95f));
 		if (Index == MastPartIndex)
 		{
@@ -209,18 +239,35 @@ void AGTRelayCompoundActor::ApplyLens(EGTLens Lens, const std::vector<FGTStructu
 				GlowMesh->SetWorldLocationAndRotation(ComponentLocations[ActiveComponent], FQuat::Identity);
 				const FVector Half = ComponentHalfCm[ActiveComponent] * 1.12 + FVector(20.0);
 				const FQuat Rot = ComponentRotations[ActiveComponent];
-				const uint8 Alpha = static_cast<uint8>(FMath::Clamp(170.0f + 70.0f * Pulse, 0.0f, 255.0f));
+				const uint8 Alpha = static_cast<uint8>(FMath::Clamp(200.0f + 55.0f * Pulse, 0.0f, 255.0f));
 				TArray<FGTCueVertex> Verts;
-				for (int32 Corner = 0; Corner < 8; ++Corner)
-				{
-					FGTCueVertex V;
-					V.Position = FVector3f(Rot.RotateVector(FVector((Corner & 1) ? Half.X : -Half.X, (Corner & 2) ? Half.Y : -Half.Y, (Corner & 4) ? Half.Z : -Half.Z)));
-					V.Color = FColor(255, 150, 12, Alpha);
-					Verts.Add(V);
-				}
-				static const uint32 Faces[36] = {0,1,3, 0,3,2, 4,6,7, 4,7,5, 0,4,5, 0,5,1, 2,3,7, 2,7,6, 0,2,6, 0,6,4, 1,5,7, 1,7,3};
 				TArray<uint32> Tris;
-				Tris.Append(Faces, 36);
+				static const uint32 Faces[36] = {0,1,3, 0,3,2, 4,6,7, 4,7,5, 0,4,5, 0,5,1, 2,3,7, 2,7,6, 0,2,6, 0,6,4, 1,5,7, 1,7,3};
+				// A wire frame (12 thin beams), not a solid slab: the part it marks stays visible through it.
+				const double T = FMath::Clamp(Half.GetMin() * 0.12, 20.0, 80.0);
+				for (int32 Axis = 0; Axis < 3; ++Axis)
+				{
+					for (int32 Combo = 0; Combo < 4; ++Combo)
+					{
+						FVector Lo, Hi;
+						for (int32 D = 0; D < 3; ++D)
+						{
+							if (D == Axis) { Lo[D] = -Half[D]; Hi[D] = Half[D]; continue; }
+							const int32 Bit = (D == (Axis + 1) % 3) ? (Combo & 1) : ((Combo >> 1) & 1);
+							const double EdgeAt = Bit ? Half[D] : -Half[D];
+							Lo[D] = EdgeAt - T; Hi[D] = EdgeAt + T;
+						}
+						const uint32 Base = static_cast<uint32>(Verts.Num());
+						for (int32 Corner = 0; Corner < 8; ++Corner)
+						{
+							FGTCueVertex V;
+							V.Position = FVector3f(Rot.RotateVector(FVector((Corner & 1) ? Hi.X : Lo.X, (Corner & 2) ? Hi.Y : Lo.Y, (Corner & 4) ? Hi.Z : Lo.Z)));
+							V.Color = FColor(255, 150, 12, Alpha);
+							Verts.Add(V);
+						}
+						for (int32 F = 0; F < 36; ++F) { Tris.Add(Base + Faces[F]); }
+					}
+				}
 				GlowMesh->SetMesh(MoveTemp(Verts), MoveTemp(Tris));
 			}
 			else { GlowMesh->ClearMesh(); }

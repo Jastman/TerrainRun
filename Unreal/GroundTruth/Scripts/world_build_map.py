@@ -8,6 +8,9 @@ Options (also accepted through the environment variable GT_WORLD_ARGS when the c
                      osm_landmarks: the same plus procedural hero landmarks, <plain map>_OSM_Landmarks (Scripts/look_osm.py). default: Cesium World Terrain + imagery; google: adds the Google Photorealistic 3D Tiles as the PICTURE
                      (written to the mission's map_google_variant). The Google layer is absent from default maps.
   --replace          overwrite an existing map (builds a temporary map, saves it over the old one, then deletes the temporary map)
+                     WINDOWS 2026-11-29: on the Windows PC the save over an existing map hit the editor ensure "ExistingObject == 0" (ObjectTools.cpp:1015), which deleted the old
+                     map and left the temporary _Build_<mission>_<time> map. Recovery that worked: re-run WITHOUT --replace (the map is gone, so it saves directly), then delete the leftover
+                     _Build_*.umap files. Keep a copy of the old map first.
   --replace-assets   delete and re-import this script's own floor mesh assets when they already exist
   --plan             print what would be built and exit; needs no editor and does not import unreal
   --no-hash          skip hashing the baked floor files while validating
@@ -93,6 +96,11 @@ def target_map(mission, variant):
         return mission["map_google_variant"]
     if variant in ("osm", "osm_landmarks"):
         plain = min((mission["map"], mission["map_google_variant"]), key=len)
+        # 2026-11-29: Manhattan's missions.json `map` IS the OSM map (GT_Lantern_Manhattan_OSM), so strip an existing OSM suffix first; otherwise the build wrote ..._OSM_OSM.
+        for suffix in ("_OSM_Landmarks", "_OSM"):
+            if plain.endswith(suffix):
+                plain = plain[:-len(suffix)]
+                break
         return plain + ("_OSM" if variant == "osm" else "_OSM_Landmarks")
     return mission["map"]
 

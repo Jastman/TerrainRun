@@ -92,6 +92,246 @@
    },
    "tris": 147656
   },
+  "SM_Drone_FlightJet_Cut": {
+   "bmax": [
+    4.15,
+    3.242,
+    1.4526
+   ],
+   "bmin": [
+    -4.9665,
+    -3.242,
+    -0.63
+   ],
+   "dims": [
+    9.1165,
+    6.484,
+    2.0826
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Drone_PaintGrey",
+    "MI_Drone_ShellBlack",
+    "MI_Drone_Seam",
+    "MI_Drone_PaintGreyWorn",
+    "MI_Drone_HiVisOrange",
+    "MI_Steel_Dark",
+    "MI_Drone_AnoBlack",
+    "MI_Drone_SootLight",
+    "MI_Drone_AnoGunmetal",
+    "MI_Drone_Exhaust",
+    "MI_Drone_Soot",
+    "MI_Drone_TapeBlack",
+    "MI_Steel_Bare",
+    "MI_Plastic_White",
+    "MI_Glass_Dark",
+    "MI_LED_Red",
+    "MI_LED_White",
+    "MI_LED_Green"
+   ],
+   "sockets": {
+    "beacon_bottom": [
+     -2.2,
+     0.0,
+     -0.45
+    ],
+    "beacon_top": [
+     -1.5001,
+     0.0,
+     0.4698
+    ],
+    "exhaust": [
+     -4.902,
+     0.0,
+     -0.045
+    ],
+    "intake": [
+     0.81,
+     0.0,
+     0.2765
+    ],
+    "nav_port": [
+     -2.62,
+     3.242,
+     -0.1255
+    ],
+    "nav_stbd": [
+     -2.62,
+     -3.242,
+     -0.1255
+    ],
+    "nose": [
+     4.15,
+     0.0,
+     -0.07
+    ],
+    "strobe_port": [
+     -3.2898,
+     3.235,
+     -0.1255
+    ],
+    "strobe_stbd": [
+     -3.2898,
+     -3.235,
+     -0.1255
+    ],
+    "tail_light": [
+     -4.4986,
+     0.0,
+     0.2493
+    ]
+   },
+   "tris": 138848
+  },
+  "SM_Drone_FlightJet_ElevonIL": {
+   "bmax": [
+    -2.8854,
+    2.144,
+    -0.0339
+   ],
+   "bmin": [
+    -3.5893,
+    1.226,
+    -0.1225
+   ],
+   "dims": [
+    0.7039,
+    0.918,
+    0.0885
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Drone_PaintGrey",
+    "MI_Drone_Seam"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -2.878,
+     1.226,
+     -0.0733
+    ],
+    "hinge_b": [
+     -3.0169,
+     2.144,
+     -0.0973
+    ]
+   },
+   "tris": 1216
+  },
+  "SM_Drone_FlightJet_ElevonIR": {
+   "bmax": [
+    -2.8854,
+    -1.226,
+    -0.0339
+   ],
+   "bmin": [
+    -3.5893,
+    -2.144,
+    -0.1225
+   ],
+   "dims": [
+    0.7039,
+    0.918,
+    0.0885
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Drone_PaintGrey",
+    "MI_Drone_Seam"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -2.878,
+     -1.226,
+     -0.0733
+    ],
+    "hinge_b": [
+     -3.0169,
+     -2.144,
+     -0.0973
+    ]
+   },
+   "tris": 1216
+  },
+  "SM_Drone_FlightJet_ElevonOL": {
+   "bmax": [
+    -3.0239,
+    2.944,
+    -0.0727
+   ],
+   "bmin": [
+    -3.6103,
+    2.156,
+    -0.133
+   ],
+   "dims": [
+    0.5864,
+    0.788,
+    0.0603
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Drone_PaintGrey",
+    "MI_Drone_Seam",
+    "MI_Drone_HiVisOrange",
+    "MI_Drone_AnoBlack"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -3.0188,
+     2.156,
+     -0.0977
+    ],
+    "hinge_b": [
+     -3.1381,
+     2.944,
+     -0.1183
+    ]
+   },
+   "tris": 1256
+  },
+  "SM_Drone_FlightJet_ElevonOR": {
+   "bmax": [
+    -3.0239,
+    -2.156,
+    -0.0727
+   ],
+   "bmin": [
+    -3.6103,
+    -2.944,
+    -0.133
+   ],
+   "dims": [
+    0.5864,
+    0.788,
+    0.0603
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Drone_PaintGrey",
+    "MI_Drone_Seam",
+    "MI_Drone_HiVisOrange",
+    "MI_Drone_AnoBlack"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -3.0188,
+     -2.156,
+     -0.0977
+    ],
+    "hinge_b": [
+     -3.1381,
+     -2.944,
+     -0.1183
+    ]
+   },
+   "tris": 1256
+  },
   "SM_Drone_FlightJet_Gear": {
    "bmax": [
     1.605,
@@ -135,6 +375,78 @@
     ]
    },
    "tris": 15264
+  },
+  "SM_Drone_FlightJet_RudderL": {
+   "bmax": [
+    -3.8867,
+    1.1525,
+    1.122
+   ],
+   "bmin": [
+    -4.7249,
+    0.6857,
+    0.1107
+   ],
+   "dims": [
+    0.8382,
+    0.4669,
+    1.0114
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Drone_PaintGrey",
+    "MI_Drone_Seam"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -3.8831,
+     0.7075,
+     0.1242
+    ],
+    "hinge_b": [
+     -4.5144,
+     1.1419,
+     1.1173
+    ]
+   },
+   "tris": 832
+  },
+  "SM_Drone_FlightJet_RudderR": {
+   "bmax": [
+    -3.8867,
+    -0.6857,
+    1.122
+   ],
+   "bmin": [
+    -4.7249,
+    -1.1525,
+    0.1107
+   ],
+   "dims": [
+    0.8382,
+    0.4669,
+    1.0114
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Drone_PaintGrey",
+    "MI_Drone_Seam"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -3.8831,
+     -0.7075,
+     0.1242
+    ],
+    "hinge_b": [
+     -4.5144,
+     -1.1419,
+     1.1173
+    ]
+   },
+   "tris": 832
   },
   "SM_Drone_FlightQuad": {
    "bmax": [
@@ -311,6 +623,246 @@
     ]
    },
    "tris": 79166
+  },
+  "SM_Drone_FlightWing_AileronL": {
+   "bmax": [
+    -0.099,
+    1.0138,
+    0.1114
+   ],
+   "bmin": [
+    -0.2201,
+    0.546,
+    0.074
+   ],
+   "dims": [
+    0.1211,
+    0.4678,
+    0.0374
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Plastic_White",
+    "MI_Drone_Seam",
+    "MI_Drone_ShellCharcoal"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -0.1457,
+     0.5464,
+     0.0839
+    ],
+    "hinge_b": [
+     -0.0975,
+     1.0135,
+     0.1056
+    ]
+   },
+   "tris": 396
+  },
+  "SM_Drone_FlightWing_AileronR": {
+   "bmax": [
+    -0.099,
+    -0.546,
+    0.1114
+   ],
+   "bmin": [
+    -0.2201,
+    -1.0138,
+    0.074
+   ],
+   "dims": [
+    0.1211,
+    0.4678,
+    0.0374
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Plastic_White",
+    "MI_Drone_Seam",
+    "MI_Drone_ShellCharcoal"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -0.0975,
+     -1.0135,
+     0.1056
+    ],
+    "hinge_b": [
+     -0.1457,
+     -0.5464,
+     0.0839
+    ]
+   },
+   "tris": 396
+  },
+  "SM_Drone_FlightWing_Cut": {
+   "bmax": [
+    0.6702,
+    1.1954,
+    0.2369
+   ],
+   "bmin": [
+    -0.8019,
+    -1.1954,
+    -0.125
+   ],
+   "dims": [
+    1.4721,
+    2.3909,
+    0.3619
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Plastic_White",
+    "MI_Drone_ShellBlack",
+    "MI_Drone_Soot",
+    "MI_Drone_ShellCharcoal",
+    "MI_Drone_Seam",
+    "MI_Drone_HiVisOrange",
+    "MI_Drone_AnoBlack",
+    "MI_Drone_Copper",
+    "MI_Drone_AnoOrange",
+    "MI_Steel_Bare",
+    "MI_Metal_White",
+    "MI_Steel_Dark",
+    "MI_Plastic_Grey",
+    "MI_Plastic_Red",
+    "MI_Lens",
+    "MI_Drone_AnoGunmetal",
+    "MI_LED_Red",
+    "MI_LED_Green",
+    "MI_LED_White",
+    "MI_Rubber"
+   ],
+   "sockets": {
+    "cam": [
+     0.075,
+     0.0,
+     -0.0872
+    ],
+    "cam_fwd": [
+     0.6694,
+     0.0,
+     -0.0144
+    ],
+    "cam_ms": [
+     0.235,
+     0.0,
+     -0.086
+    ],
+    "engine": [
+     -0.784,
+     0.0,
+     0.015
+    ],
+    "gps": [
+     -0.0539,
+     0.0,
+     0.098
+    ],
+    "nav_port": [
+     0.0506,
+     1.07,
+     0.1068
+    ],
+    "nav_stbd": [
+     0.0506,
+     -1.07,
+     0.1068
+    ],
+    "pitot": [
+     0.1368,
+     -0.4805,
+     0.0473
+    ],
+    "prop": [
+     -0.8147,
+     0.0,
+     0.015
+    ],
+    "tail_light": [
+     -0.7598,
+     0.0,
+     -0.085
+    ]
+   },
+   "tris": 77030
+  },
+  "SM_Drone_FlightWing_RuddervatorL": {
+   "bmax": [
+    -0.6865,
+    0.2591,
+    0.1951
+   ],
+   "bmin": [
+    -0.7535,
+    0.0511,
+    0.0454
+   ],
+   "dims": [
+    0.067,
+    0.208,
+    0.1497
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Plastic_White",
+    "MI_Drone_Seam"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -0.6849,
+     0.0544,
+     0.0501
+    ],
+    "hinge_b": [
+     -0.7119,
+     0.2569,
+     0.1919
+    ]
+   },
+   "tris": 224
+  },
+  "SM_Drone_FlightWing_RuddervatorR": {
+   "bmax": [
+    -0.6865,
+    -0.0511,
+    0.1951
+   ],
+   "bmin": [
+    -0.7535,
+    -0.2591,
+    0.0454
+   ],
+   "dims": [
+    0.067,
+    0.208,
+    0.1497
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Plastic_White",
+    "MI_Drone_Seam"
+   ],
+   "sockets": {
+    "hinge_a": [
+     -0.6849,
+     -0.0544,
+     0.0501
+    ],
+    "hinge_b": [
+     -0.7119,
+     -0.2569,
+     0.1919
+    ]
+   },
+   "tris": 224
   },
   "SM_Drone_FlightWing_Skids": {
    "bmax": [

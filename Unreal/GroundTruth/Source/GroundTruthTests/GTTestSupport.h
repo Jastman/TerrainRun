@@ -51,6 +51,7 @@ namespace GTTest
 		M.RunLimitSeconds = 0.0;
 		M.bTerrainAssist = bAssist;
 		if (bAssist && Id == EGTAircraftId::Petrel) { M.AssistMode = EGTAssistMode::Guard; }   // since 2026-11-10 PETREL's own default is no assist; these tests are about the guard
+		if (bAssist && Id == EGTAircraftId::Lantern) { M.AssistMode = EGTAssistMode::Hug; }    // since 2026-11-28 LANTERN's own default is Off too; these tests are about the hug (still available by setting)
 		return M;
 	}
 

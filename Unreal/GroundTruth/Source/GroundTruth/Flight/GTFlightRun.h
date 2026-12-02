@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <string>
 
+#include "Flight/GTBoost.h"
 #include "Flight/GTCorridor.h"
 #include "Flight/GTMission.h"
 #include "Flight/GTPilot.h"
@@ -130,9 +132,22 @@ public:
 	FGTVec3 GetVelocityMps() const { return Model.VelocityMps; }
 	double GetAltitudeM() const { return Model.PositionM.Z; }
 	double GetSpeedMps() const { return Model.VelocityMps.Size(); }
+	/** [Gemini GEM-32] Current pilot nose heading in radians clockwise from North. */
+	double GetHeadingRadians() const { return Pilot.GetHeadingRadians(); }
 	/** 0..1 across the aircraft's speed range (fixed wing: slow to boost, cruise about 0.5; multirotor: hover to top speed). The clean value for the
 	 *  engine sound's pitch and volume and any speed cue (2026-11-10; FGTAircraftSpec::SpeedFraction). */
 	double GetSpeedFraction() const { return Spec ? Spec->SpeedFraction(GetSpeedMps()) : 0.0; }
+	/** Boost energy, lockout and whether boost is applied this tick (HUD bar, camera feel, engine sound). */
+	FGTBoostState GetBoost() const
+	{
+		FGTBoostState B;
+		B.bEnabled = Boost.IsEnabled() && Spec && Spec->IsFixedWing();
+		B.Energy = Boost.Energy;
+		B.bLocked = Boost.bLocked;
+		B.bActive = Boost.IsActive();
+		B.Intensity = Boost.Intensity;
+		return B;
+	}
 	/** 0..1 of the aircraft's peak thrust (engine load), for the engine sound. */
 	double GetThrustFraction() const
 	{
@@ -150,6 +165,9 @@ public:
 	double GetDistanceFlownM() const { return DistanceFlownM; }
 	/** Fraction of the aircraft's turn rate currently used is not exposed; use the model's load factor instead. */
 	double GetLoadFactor() const { return Model.GetLoadFactor(); }
+	/** [Gemini GEM-FLIGHT] Flight telemetry getters for HUD, audio and haptics. */
+	double GetAngleOfAttackDegrees() const { return GT::RadToDeg(Model.GetLastAngleOfAttack()); }
+	double GetVerticalSpeedMps() const { return Model.VelocityMps.Z; }
 
 private:
 	void Finish(EGTRunOutcome InOutcome);
@@ -167,6 +185,7 @@ private:
 	const IGTFloorQuery* Floor = nullptr;
 	FGTFlightModel Model;
 	FGTPilot Pilot;
+	FGTBoostMeter Boost;
 	FGTTerrainAssist Assist;
 	FGTAssistOutput AssistOut;
 	EGTAssistMode AssistMode = EGTAssistMode::Off;
@@ -181,6 +200,7 @@ private:
 	double Accumulator = 0.0;
 	int Contacts = 0;
 	double DistanceFlownM = 0.0;
+	double LastVerticalCommandMps = std::numeric_limits<double>::quiet_NaN();   // after bank scaling; slew-limited by Spec.MaxVerticalAccelMps2
 	bool bContactThisTick = false;
 	const FGTCorridor* Corridor = nullptr;
 	FGTWallCueTracker Cues;

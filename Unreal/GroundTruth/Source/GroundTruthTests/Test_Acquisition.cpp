@@ -108,11 +108,13 @@ GT_TEST(acq_a_sequence_with_shoulders_and_triggers_can_be_entered)
 	GT_CHECK(A.GetState() == EGTAcqState::Success);
 	GT_CHECK(A.GetResult().bFullSuccess);
 
-	// RB where LT was due is a wrong press.
+	// RB where LT was due marks slot 0 wrong and moves on to slot 1; it does not end the run.
 	FGTAcquisition B = GTAMakeLive(C);
 	B.Press(EGTAcqInput::RB);
-	GT_CHECK(B.GetState() == EGTAcqState::Failed);
+	GT_CHECK(B.GetState() == EGTAcqState::Entering);
 	GT_CHECK_EQ(B.GetResult().WrongInput, 5);
+	GT_CHECK_EQ(static_cast<int>(B.GetResult().SlotOutcome[0]), -1);
+	GT_CHECK_EQ(B.Snapshot().Active, 1);
 }
 
 GT_TEST(acq_an_input_outside_the_pool_is_ignored_not_a_mistake)
@@ -175,17 +177,73 @@ GT_TEST(acq_phases_enter_show_then_live_in_real_time)
 	GT_CHECK_NEAR(S.WindowRemaining, 6.0 - 0.1, 1.0e-9); // the 0.1 s carried over into the live phase
 }
 
-GT_TEST(acq_presses_before_the_live_prompt_are_ignored)
+GT_TEST(acq_presses_while_armed_are_ignored_but_a_press_during_the_preview_counts_as_slot_one)
 {
 	FGTAcquisition A;
 	A.Configure(GTAFixed());
 	A.Arm(1, EGTAcqDevice::Pad);
-	GTAPress(A, 2);
-	A.Tick(0.6);
-	GTAPress(A, 3); // wrong for step 0, but we are only showing: ignored
+	GTAPress(A, 2); // still Armed (the panel is opening): ignored
+	GT_CHECK(A.GetState() == EGTAcqState::Armed);
+	GT_CHECK_EQ(A.GetResult().Attempted, 0);
+	A.Tick(0.6); // Showing
 	GT_CHECK(A.GetState() == EGTAcqState::Showing);
-	GT_CHECK_EQ(A.GetResult().Entered, 0);
+	GTAPress(A, 2); // the player already knows the first input: it goes live and is judged as slot 0
+	GT_CHECK(A.GetState() == EGTAcqState::Entering);
+	GT_CHECK_EQ(A.GetResult().Attempted, 1);
+	GT_CHECK_EQ(A.GetResult().Entered, 1);
+	GT_CHECK_EQ(static_cast<int>(A.GetResult().SlotOutcome[0]), 1);
+	GT_CHECK_EQ(A.Snapshot().Active, 1);
 	GT_CHECK(!A.GetResult().bFinished);
+}
+
+GT_TEST(acq_each_press_is_judged_against_the_active_slot_only)
+{
+	// Jake's report: the first press was right, the second was judged against slot 0 again. Each press must move on.
+	FGTAcquisition A = GTAMakeLive(GTAFixed()); // 2,0,3,1
+	GTAPress(A, 2);
+	GT_CHECK_EQ(A.Snapshot().Active, 1);
+	GTAPress(A, 0); // slot 1 wants 0: right (slot 0's input would be 2)
+	GT_CHECK_EQ(A.GetResult().Entered, 2);
+	GT_CHECK_EQ(A.Snapshot().Active, 2);
+	GTAPress(A, 2); // slot 2 wants 3: pressing slot 0's input again is wrong for slot 2
+	GT_CHECK_EQ(A.GetResult().Entered, 2);
+	GT_CHECK_EQ(static_cast<int>(A.GetResult().SlotOutcome[2]), -1);
+	GT_CHECK_EQ(A.Snapshot().Active, 3);
+	GT_CHECK(A.GetState() == EGTAcqState::Entering);
+}
+
+GT_TEST(acq_wrong_then_continue_scores_two_of_four)
+{
+	FGTAcquisition A = GTAMakeLive(GTAFixed()); // 2,0,3,1
+	A.Tick(0.3); GTAPress(A, 2); // right
+	A.Tick(0.3); GTAPress(A, 1); // wrong (wants 0)
+	GT_CHECK(A.GetState() == EGTAcqState::Entering);
+	A.Tick(0.3); GTAPress(A, 3); // right
+	GT_CHECK(A.GetState() == EGTAcqState::Entering);
+	A.Tick(0.3); GTAPress(A, 0); // wrong (wants 1)
+	GT_CHECK(A.GetState() == EGTAcqState::Failed);
+	const FGTAcqResult R = A.GetResult();
+	GT_CHECK(R.bFinished);
+	GT_CHECK(!R.bFullSuccess);
+	GT_CHECK(R.Fail == EGTAcqFail::WrongInput);
+	GT_CHECK_EQ(R.Attempted, 4);
+	GT_CHECK_EQ(R.Entered, 2);
+	GT_CHECK_EQ(R.WrongInput, 1); // the first wrong input
+	GT_CHECK_EQ(static_cast<int>(R.SlotOutcome[0]), 1);
+	GT_CHECK_EQ(static_cast<int>(R.SlotOutcome[1]), -1);
+	GT_CHECK_EQ(static_cast<int>(R.SlotOutcome[2]), 1);
+	GT_CHECK_EQ(static_cast<int>(R.SlotOutcome[3]), -1);
+	GT_CHECK_EQ(R.Points, 2 * 250);
+}
+
+GT_TEST(acq_all_wrong_scores_zero_and_four_presses_end_it)
+{
+	FGTAcquisition A = GTAMakeLive(GTAFixed()); // 2,0,3,1
+	for (const int In : {0, 2, 1, 3}) { GTAPress(A, In); }
+	GT_CHECK(A.GetState() == EGTAcqState::Failed);
+	GT_CHECK_EQ(A.GetResult().Attempted, 4);
+	GT_CHECK_EQ(A.GetResult().Entered, 0);
+	GT_CHECK_EQ(A.GetResult().Points, 0);
 }
 
 GT_TEST(acq_correct_sequence_is_full_success_with_timing_bonus)
@@ -217,24 +275,27 @@ GT_TEST(acq_slow_presses_get_no_timing_bonus_but_the_full_bonus)
 	GT_CHECK_EQ(A.GetResult().Points, 4000 + 2 * 250);
 }
 
-GT_TEST(acq_one_wrong_press_ends_it_with_partial_points_and_no_retry)
+GT_TEST(acq_one_wrong_press_does_not_end_it_and_there_is_no_retry_after_four)
 {
 	FGTAcquisition A = GTAMakeLive(GTAFixed());
 	A.Tick(0.3); GTAPress(A, 2);
 	A.Tick(0.3); GTAPress(A, 0);
-	A.Tick(0.3); GTAPress(A, 1); // step 2 wants 3
+	A.Tick(0.3); GTAPress(A, 1); // slot 2 wants 3: wrong, but slot 3 is still to come
+	GT_CHECK(A.GetState() == EGTAcqState::Entering);
+	A.Tick(0.3); GTAPress(A, 1); // slot 3 wants 1: right
 	GT_CHECK(A.GetState() == EGTAcqState::Failed);
 	const FGTAcqResult R = A.GetResult();
 	GT_CHECK(!R.bFullSuccess);
 	GT_CHECK(R.Fail == EGTAcqFail::WrongInput);
 	GT_CHECK_EQ(R.WrongInput, 1);
-	GT_CHECK_EQ(R.Entered, 2);
-	GT_CHECK_EQ(R.Points, 2 * 250);
-	// No retry: the right press afterwards changes nothing.
+	GT_CHECK_EQ(R.Entered, 3);
+	GT_CHECK_EQ(R.Points, 3 * 250);
+	// No retry: presses after the fourth change nothing.
 	GTAPress(A, 3);
 	GTAPress(A, 1);
 	GT_CHECK(A.GetState() == EGTAcqState::Failed);
-	GT_CHECK_EQ(A.GetResult().Entered, 2);
+	GT_CHECK_EQ(A.GetResult().Attempted, 4);
+	GT_CHECK_EQ(A.GetResult().Entered, 3);
 	GT_CHECK_EQ(A.GetResult().Points, R.Points);
 }
 
@@ -311,11 +372,11 @@ GT_TEST(acq_one_huge_tick_runs_through_every_phase_to_done)
 GT_TEST(acq_success_and_failure_hold_then_finish)
 {
 	FGTAcquisition A = GTAMakeLive(GTAFixed());
-	GTAPress(A, 0); // wrong at once
+	for (const int In : {0, 2, 1, 3}) { GTAPress(A, In); } // four wrong presses
 	GT_CHECK(A.GetState() == EGTAcqState::Failed);
 	GT_CHECK(A.IsFinished());
 	GT_CHECK(!A.IsDone());
-	A.Tick(0.9);
+	A.Tick(1.5); // the result holds 1.6 s so the last slot's colour is readable
 	GT_CHECK(A.GetState() == EGTAcqState::Failed);
 	A.Tick(0.2);
 	GT_CHECK(A.IsDone());

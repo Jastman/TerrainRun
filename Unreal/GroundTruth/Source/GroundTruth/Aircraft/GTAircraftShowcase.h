@@ -6,6 +6,8 @@
 // "GTAVIS RESULT OK" or "GTAVIS RESULT FAIL".
 //
 // Flags: -GTAvisIds=PETREL,LANTERN,HALCYON,MOTH (default all four)   -GTAvisSettle=<seconds per picture, default 2.0>   -GTAvisKeepOpen
+// Cut-out portraits (Unreal\GroundTruth\Tools\aircraft_portraits): -GTAvisView=<3q|side|top|front> (one picture each)   -GTAvisZoom=<n> (camera distance x n)
+//   -GTAvisNoFloor   -GTAvisBackdrop=RRGGBB (flat colour plane behind the aircraft, for keying)   -GTAvisBackdropLum=<emissive scale>   -GTAvisExposure=<EV100, manual exposure>
 // Everything shown is fictional and illustrative.
 
 #pragma once
@@ -80,6 +82,9 @@ private:
 	TObjectPtr<AStaticMeshActor> Floor;
 	UPROPERTY(Transient)
 	TObjectPtr<AStaticMeshActor> Backdrop;
+	/** -GTAvisBackdrop=RRGGBB: a flat unlit plane facing the camera, placed behind the aircraft each shot (the studio sphere is not visible in the packaged game: see BuildScene). */
+	UPROPERTY(Transient)
+	TObjectPtr<AStaticMeshActor> BackdropPlane;
 
 	EPhase Phase = EPhase::Boot;
 	double PhaseTime = 0.0;
@@ -87,7 +92,10 @@ private:
 	int32 CaptureFrames = 0;
 	int32 BootFrames = 0;
 	double SettleSeconds = 2.0;
+	double ZoomFactor = 1.0;   // -GTAvisZoom=<n>: multiplies every camera distance (1.25 leaves a margin round the aircraft for a cut-out portrait)
 	bool bKeepOpen = false;
+	FString OnlyView;             // -GTAvisView=<3q|side|top|front|...>: take only that picture of each aircraft (quick portrait runs)
+	double BackdropPlaneCm = 8000.0;   // distance of the backdrop plane behind the aircraft
 	FString RunStamp;
 	FString FailReason;
 	TArray<FString> Lines;        // one JSON object per shot, written to results.json

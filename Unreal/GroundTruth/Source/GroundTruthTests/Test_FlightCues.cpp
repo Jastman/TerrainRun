@@ -314,3 +314,72 @@ GT_TEST(cue_sight_line_stops_at_the_ridge_when_hidden)
 	S = SightLineEnd(Edge, false, 0.0, 0.0, 108.0, 0.0, 600.0, 110.0);
 	GT_CHECK(!S.bDraw);
 }
+
+// ---- finale lead-in (2026-12-02, Jake: players were surprised by the 4-input scan after the last gate) -------------------------------------------------
+
+GT_TEST(cue_finale_lead_in_tints_only_the_last_two_gates_toward_green)
+{
+	GT_CHECK_NEAR(FinaleGreenBlend(0, 6), 0.0, 1e-9);
+	GT_CHECK_NEAR(FinaleGreenBlend(3, 6), 0.0, 1e-9);
+	GT_CHECK_NEAR(FinaleGreenBlend(4, 6), 0.25, 1e-6);      // second to last
+	GT_CHECK_NEAR(FinaleGreenBlend(5, 6), 0.55, 1e-6);      // the last
+	GT_CHECK_NEAR(FinaleGreenBlend(6, 6), 0.0, 1e-9);       // out of range
+	GT_CHECK_NEAR(FinaleGreenBlend(-1, 6), 0.0, 1e-9);
+	GT_CHECK_NEAR(FinaleGreenBlend(0, 1), 0.0, 1e-9);       // a single gate is not a lead-in
+	// Blending moves each channel toward the finale green and never past it; 0 leaves the colour alone.
+	const FRgb Amber = NextRingColour(0);
+	const FRgb Same = BlendTowardFinaleGreen(Amber, 0.0f);
+	GT_CHECK(Same.R == Amber.R && Same.G == Amber.G && Same.B == Amber.B);
+	const FRgb Half = BlendTowardFinaleGreen(Amber, 0.55f);
+	GT_CHECK(Half.R < Amber.R && Half.R > FinaleGreen().R);
+	GT_CHECK(Half.G > Amber.G || Half.G == Amber.G || Half.G < Amber.G);   // green is already high; just no overshoot
+	GT_CHECK(Half.B > Amber.B && Half.B < FinaleGreen().B);
+	const FRgb Full = BlendTowardFinaleGreen(Amber, 5.0f);   // clamped to 1
+	GT_CHECK_NEAR(Full.R, FinaleGreen().R, 1e-6);
+	GT_CHECK_NEAR(Full.B, FinaleGreen().B, 1e-6);
+	// Every streak tier stays distinguishable on the last gate (the tier still sets the base colour).
+	for (int T = 0; T < 3; ++T)
+	{
+		const FRgb A = BlendTowardFinaleGreen(NextRingColour(T), 0.55f), B = BlendTowardFinaleGreen(NextRingColour(T + 1), 0.55f);
+		GT_CHECK(A.R != B.R || A.G != B.G || A.B != B.B);
+	}
+}
+
+GT_TEST(cue_final_gate_pips_light_one_by_one_as_the_gate_nears)
+{
+	const double R = 20.0;
+	GT_CHECK_EQ(FinalGatePipsLit(1000.0, R), 0);
+	GT_CHECK_EQ(FinalGatePipsLit(6.6 * R, R), 0);
+	GT_CHECK_EQ(FinalGatePipsLit(6.5 * R, R), 1);
+	GT_CHECK_EQ(FinalGatePipsLit(5.0 * R, R), 2);
+	GT_CHECK_EQ(FinalGatePipsLit(3.5 * R, R), 3);
+	GT_CHECK_EQ(FinalGatePipsLit(2.0 * R, R), 4);
+	GT_CHECK_EQ(FinalGatePipsLit(0.0, R), 4);
+	// Never fewer when closer, always 0..4.
+	int Last = 0;
+	for (double D = 200.0; D >= 0.0; D -= 0.5)
+	{
+		const int N = FinalGatePipsLit(D, R);
+		GT_CHECK(N >= 0 && N <= kFinalGatePips && N >= Last);
+		Last = N;
+	}
+	GT_CHECK_EQ(FinalGatePipsLit(10.0, 0.0), 0);     // no radius: nothing invented
+	GT_CHECK_EQ(FinalGatePipsLit(-1.0, R), 0);
+}
+
+GT_TEST(cue_acquire_standby_starts_when_only_the_last_gate_is_left)
+{
+	// With gates: the next open gate is the last one, or none is open.
+	GT_CHECK(!AcquireStandby(true, 6, 0, 900.0, true, false));
+	GT_CHECK(!AcquireStandby(true, 6, 4, 600.0, true, false));
+	GT_CHECK(AcquireStandby(true, 6, 5, 500.0, true, false));
+	GT_CHECK(AcquireStandby(true, 6, -1, 300.0, true, false));     // every gate passed or missed
+	// Never with the clock stopped or after a crash, and not while the relay is still far away.
+	GT_CHECK(!AcquireStandby(true, 6, 5, 500.0, false, false));
+	GT_CHECK(!AcquireStandby(true, 6, 5, 500.0, true, true));
+	GT_CHECK(!AcquireStandby(true, 6, 5, 4000.0, true, false));
+	// Without gates: only close to the relay (400 m), and never at distance 0 (unknown).
+	GT_CHECK(!AcquireStandby(false, 0, -1, 900.0, true, false));
+	GT_CHECK(AcquireStandby(false, 0, -1, 350.0, true, false));
+	GT_CHECK(!AcquireStandby(false, 0, -1, 0.0, true, false));
+}

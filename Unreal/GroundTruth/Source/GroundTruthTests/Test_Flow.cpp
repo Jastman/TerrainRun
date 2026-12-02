@@ -12,6 +12,8 @@ namespace
 	FGTFlowController GTFMake(const std::vector<EGTAircraftId>& Finished)
 	{
 		FGTFlowController C;
+		C.Config.bChooseAutoAdvance = true;  // the tests exercise the autoplay timers; the booth default waits for the visitor (see choose_waits_for_visitor)
+		C.Config.bRecapAutoAdvance = true;   // the tests exercise the autoplay loop; the booth default waits for staff (see recap_waits_for_staff)
 		C.SetFinishedAircraft(Finished);
 		C.SetScanStructureCount(4);
 		C.SetPickedStructure(3);
@@ -69,7 +71,8 @@ GT_TEST(flow_choose_autopicks_petrel_at_6s_and_confirms_a_touched_choice_at_7s)
 		GT_CHECK(Changes.empty());
 		Changes = GTFRun(C, 0.2, Host);
 		GT_CHECK_EQ(Changes.size(), 1);
-		GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Drop && Changes[0].bLoadMission);
+		// [Gemini GEM-R2] Choose -> Brief precedes Drop (no mission load until Brief confirms/times out).
+		GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Brief && !Changes[0].bLoadMission);
 		GT_CHECK(C.GetSelectedAircraft() == EGTAircraftId::Petrel);
 	}
 	{
@@ -84,7 +87,7 @@ GT_TEST(flow_choose_autopicks_petrel_at_6s_and_confirms_a_touched_choice_at_7s)
 		GT_CHECK(S.AutoPickSecondsRemaining < 0.0);                    // someone chose: no auto-pick countdown
 		GT_CHECK(GTFRun(C, 6.5, Host).empty());                        // 6 s passes, the touched choice waits for 7 s
 		const auto Changes = GTFRun(C, 0.6, Host);
-		GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Drop && C.GetSelectedAircraft() == EGTAircraftId::Halcyon);
+		GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Brief && C.GetSelectedAircraft() == EGTAircraftId::Halcyon);
 	}
 	{
 		FGTFlowController C = GTFMake(GTFAll);
@@ -95,8 +98,27 @@ GT_TEST(flow_choose_autopicks_petrel_at_6s_and_confirms_a_touched_choice_at_7s)
 		GTFTick(C, Left, Host);                                        // LANTERN -> HALCYON (wraps)
 		GT_CHECK(C.GetSelectedAircraft() == EGTAircraftId::Halcyon);
 		GTFTick(C, GTFPress(), Host, 0.5);                             // A confirms at once (after a short guard)
-		GT_CHECK(C.GetState() == EGTFlowState::Drop);
+		GT_CHECK(C.GetState() == EGTFlowState::Brief);
 	}
+}
+
+GT_TEST(choose_waits_for_visitor)
+{
+	// The booth default: the Choose screen never advances by itself and shows no countdown; only A / a click starts. Autoplay is the exception.
+	FGTFlowController C = GTFMake(GTFAll);
+	C.Config.bChooseAutoAdvance = false;
+	const FGTFlowHostStatus Host;
+	GTFTick(C, GTFPress(), Host, 1.0);
+	GT_CHECK(C.GetState() == EGTFlowState::Choose);
+	GTFRun(C, 300.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Choose);
+	FGTFlowSnapshot S;
+	C.FillSnapshot(S);
+	GT_CHECK(S.AutoPickSecondsRemaining < 0.0);
+	GT_CHECK(S.ChooseStartSecondsRemaining < 0.0);
+	GT_CHECK(S.StateLimitSeconds == 0.0);
+	const FGTFlowEvents E = GTFTick(C, GTFPress(), Host);
+	GT_CHECK(E.bStateChanged && E.To == EGTFlowState::Brief);
 }
 
 GT_TEST(flow_choose_is_skipped_with_one_finished_aircraft)
@@ -104,11 +126,11 @@ GT_TEST(flow_choose_is_skipped_with_one_finished_aircraft)
 	FGTFlowController C = GTFMake({EGTAircraftId::Petrel});
 	FGTFlowHostStatus Host;
 	const FGTFlowEvents E = GTFTick(C, GTFPress(), Host, 1.0);
-	GT_CHECK(E.bStateChanged && E.To == EGTFlowState::Drop && E.bLoadMission && E.bNewSession);
+	GT_CHECK(E.bStateChanged && E.To == EGTFlowState::Brief && !E.bLoadMission && E.bNewSession);
 	// With LANTERN the only finished aircraft, it is the one that flies.
 	FGTFlowController L = GTFMake({EGTAircraftId::Lantern});
 	GTFTick(L, GTFPress(), Host, 1.0);
-	GT_CHECK(L.GetState() == EGTFlowState::Drop && L.GetSelectedAircraft() == EGTAircraftId::Lantern);
+	GT_CHECK(L.GetState() == EGTFlowState::Brief && L.GetSelectedAircraft() == EGTAircraftId::Lantern);
 	// No finished aircraft: an error back at the Wall, never a dead end.
 	FGTFlowController None = GTFMake({});
 	const FGTFlowEvents N = GTFTick(None, GTFPress(), Host, 1.0);
@@ -122,12 +144,9 @@ GT_TEST(flow_full_loop_with_the_storyboard_timings_and_a_stopped_clock_during_th
 	C.Config.Acquisition.FixedSequence = {2, 0, 3, 1};
 	FGTFlowHostStatus Host;
 	Host.bMissionReady = true;
-	GTFTick(C, GTFPress(), Host, 1.0);                               // Wall -> Drop
-	GT_CHECK(C.GetState() == EGTFlowState::Drop);
-	GT_CHECK(GTFRun(C, 7.9, Host).empty());
-	auto Changes = GTFRun(C, 0.2, Host);
-	GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Brief);   // Drop is 8 s
-	// Brief: no floor or lens buttons (r7); 12 s then it launches by itself.
+	GTFTick(C, GTFPress(), Host, 1.0);                               // Wall -> Brief (GEM-R2)
+	GT_CHECK(C.GetState() == EGTFlowState::Brief);
+	// Brief: no floor or lens buttons (r7); 25 s then it begins loading (Drop).
 	GTFRun(C, 1.0, Host);
 	FGTFlowInput Y; Y.bToggleFloor = true;
 	FGTFlowInput X; X.bCycleLens = true;
@@ -139,8 +158,11 @@ GT_TEST(flow_full_loop_with_the_storyboard_timings_and_a_stopped_clock_during_th
 	GTFTick(C, X, Host); GTFTick(C, X, Host);
 	C.FillSnapshot(S);
 	GT_CHECK(S.Mission.bRadarFloorVisible && S.Mission.Lens == EGTLens::Exposure);
-	Changes = GTFRun(C, 11.1, Host);
-	GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Launch && !Changes[0].bStartRun);   // the Brief leads into the takeoff beat and the 3-2-1, not the flight
+	auto Changes = GTFRun(C, 24.1, Host);
+	GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Drop && Changes[0].bLoadMission);
+	GT_CHECK(GTFRun(C, 7.7, Host).empty());
+	Changes = GTFRun(C, 0.4, Host);
+	GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Launch && !Changes[0].bStartRun);   // Drop (8 s) leads into Launch
 	Changes = GTFRun(C, 5.3, Host);
 	GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Fly && Changes[0].bStartRun);
 	// Fly lasts until the run ends. Reaching the goal goes to the TARGET ACQUISITION SEQUENCE, and a full success then to the Scan.
@@ -160,8 +182,8 @@ GT_TEST(flow_full_loop_with_the_storyboard_timings_and_a_stopped_clock_during_th
 		P.AcqPressMask = 1u << Input;
 		GTFTick(C, P, Host);
 	}
-	GT_CHECK(C.AcquisitionFullSuccess() && C.GetState() == EGTFlowState::Acquire);   // the result is held for 1 s
-	GT_CHECK(GTFRun(C, 0.95, Host).empty());
+	GT_CHECK(C.AcquisitionFullSuccess() && C.GetState() == EGTFlowState::Acquire);   // the result is held for 1.6 s
+	GT_CHECK(GTFRun(C, 1.55, Host).empty());
 	Changes = GTFRun(C, 0.1, Host);
 	GT_CHECK(Changes.size() == 1 && Changes[0].To == EGTFlowState::Scan && Changes[0].bBeginScan);
 	C.FillSnapshot(S);
@@ -237,14 +259,16 @@ GT_TEST(flow_every_state_times_out_so_an_unattended_booth_returns_to_the_wall)
 	// A mission that fails to load returns to the Wall with an error rather than waiting for ever.
 	FGTFlowController F = GTFMake({EGTAircraftId::Petrel});
 	Host = FGTFlowHostStatus();
-	GTFTick(F, GTFPress(), Host, 1.0);
+	GTFTick(F, GTFPress(), Host, 1.0);                                 // Wall -> Brief
+	GTFTick(F, GTFPress(), Host, 0.8);                                 // Brief -> Drop (starts load)
 	Host.bMissionFailed = true;
 	const FGTFlowEvents Err = GTFTick(F, FGTFlowInput(), Host);
 	GT_CHECK(Err.bError && Err.bEndSession && F.GetState() == EGTFlowState::Wall && F.DidMissionFail());
 	// ... and one that never reports ready gives up after the cap.
 	FGTFlowController G = GTFMake({EGTAircraftId::Petrel});
 	Host = FGTFlowHostStatus();
-	GTFTick(G, GTFPress(), Host, 1.0);
+	GTFTick(G, GTFPress(), Host, 1.0);                                 // Wall -> Brief
+	GTFTick(G, GTFPress(), Host, 0.8);                                 // Brief -> Drop (starts load)
 	FGTFlowEvents Last;
 	for (int I = 0; I < 400; ++I) { const FGTFlowEvents E = G.Tick(0.1, FGTFlowInput(), Host); if (E.bStateChanged) { Last = E; } }
 	GT_CHECK(Last.bError && G.GetState() == EGTFlowState::Wall);
@@ -259,7 +283,7 @@ GT_TEST(flow_recap_returns_early_for_the_next_visitor_and_the_debrief_replay_loo
 	Host.Outcome = EGTRunOutcome::Locked;
 	Host.FlightSeconds = 10.0;
 	GTFTick(C, GTFPress(), Host, 1.0);
-	for (int I = 0; I < 60 * 30 && C.GetState() != EGTFlowState::Debrief; ++I) { C.Tick(1.0 / 60.0, FGTFlowInput(), Host); }   // Drop, Brief, Fly (ends at once)
+	for (int I = 0; I < 60 * 45 && C.GetState() != EGTFlowState::Debrief; ++I) { C.Tick(1.0 / 60.0, FGTFlowInput(), Host); }   // Brief (25 s), Drop (8 s), Launch (5.2 s), Fly (ends at once)
 	GT_CHECK(C.GetState() == EGTFlowState::Debrief);
 	// Replay: plays at 1x, doubles on the rate button, pauses, and wraps at the flight length.
 	FGTFlowSnapshot S;
@@ -283,9 +307,10 @@ GT_TEST(flow_recap_returns_early_for_the_next_visitor_and_the_debrief_replay_loo
 	// Debrief to Recap by timeout (20 s), then any button returns to the Wall at once after the 1 s guard.
 	GTFRun(C, 20.0 - C.GetStateSeconds() + 0.1, Host);
 	GT_CHECK(C.GetState() == EGTFlowState::Recap);
-	GTFTick(C, GTFPress(), Host, 0.2);
-	GT_CHECK(C.GetState() == EGTFlowState::Recap);                   // inside the guard
-	GTFRun(C, 1.0, Host);
+	// The booth default: the Recap never times out, staff press Next flight (only the master autoplay sets bRecapAutoAdvance).
+	C.Config.bRecapAutoAdvance = false;
+	GTFRun(C, 300.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Recap);
 	const FGTFlowEvents E = GTFTick(C, GTFPress(), Host);
 	GT_CHECK(E.bStateChanged && E.To == EGTFlowState::Wall && E.bEndSession);
 	// State serial increments on every change.
@@ -397,7 +422,7 @@ void GTHeadlessSession(const char* MissionId, const char* Label, const FGTAircra
 	}
 	Flow.FillSnapshot(Snap);
 	GT_CHECK(Snap.State == EGTFlowState::Wall);
-	GT_CHECK(Visited.size() >= 5 && Visited.front() == EGTFlowState::Drop && Visited.back() == EGTFlowState::Wall);
+	GT_CHECK(Visited.size() >= 5 && Visited.front() == EGTFlowState::Brief && Visited.back() == EGTFlowState::Wall);
 	GT_CHECK(Snap.Debrief.bValid && Snap.Debrief.Track.size() > 10);
 	OutOutcome = Snap.Debrief.Outcome;
 	const bool bScan = std::find(Visited.begin(), Visited.end(), EGTFlowState::Scan) != Visited.end();
@@ -636,4 +661,142 @@ GT_TEST(autopilot_walks_the_whole_loop_and_the_shot_planner_names_one_picture_pe
 	GT_CHECK(Due.empty() && P.GetDropped() == 0);
 	const auto Later = P.Update(2.0, EGTFlowState::Choose, 2, 2.0, 0.0, EGTLens::Exposure);
 	GT_CHECK(Later.size() == 1 && Later[0].Name == "choose" && P.GetDropped() == 1);   // the Wall picture was due while Choose was showing: dropped
+}
+
+GT_TEST(flow_debrief_input_extends_timeout_crashed_x_reaches_recap_and_back_nav_works)
+{
+	// [Gemini GEM-UI-2] Back navigation (Choose -> Wall, Brief -> Choose), Debrief idle timer reset on input,
+	// crashed Debrief X -> Recap (QR access) vs A -> Fly again, and kiosk Recap auto-return.
+	FGTFlowController C = GTFMake(GTFAll);
+	C.Config.bRecapAutoAdvance = false;
+	C.Config.bKiosk = true;
+	C.Config.RecapIdleSeconds = 75.0;
+	FGTFlowHostStatus Host;
+	Host.bMissionReady = true;
+	FGTFlowInput Back; Back.bBack = true;
+
+	// Choose -> Wall on Back.
+	GTFTick(C, GTFPress(), Host, 1.0);
+	GT_CHECK(C.GetState() == EGTFlowState::Choose);
+	GTFTick(C, Back, Host, 0.5);
+	GT_CHECK(C.GetState() == EGTFlowState::Wall);
+
+	// [Gemini GEM-R2] Wall -> Choose -> Brief (zero loading!) -> Choose on Back, preserving selected aircraft.
+	GTFTick(C, GTFPress(), Host, 1.0);
+	const FGTFlowEvents ToBrief = GTFTick(C, GTFPress(), Host, 0.5);
+	GT_CHECK(C.GetState() == EGTFlowState::Brief && !ToBrief.bLoadMission);
+	GTFTick(C, Back, Host, 0.8);
+	GT_CHECK(C.GetState() == EGTFlowState::Choose);
+
+	// Advance to crashed Debrief: Choose -> Brief -> Drop (bLoadMission) -> Launch -> Fly.
+	GTFTick(C, GTFPress(), Host, 0.5);                                   // Choose -> Brief
+	const FGTFlowEvents ToDrop = GTFTick(C, GTFPress(), Host, 0.8);      // Brief -> Drop
+	GT_CHECK(C.GetState() == EGTFlowState::Drop && ToDrop.bLoadMission);
+	GTFRun(C, 8.2, Host);                                                // Drop -> Launch
+	GTFRun(C, 5.5, Host);                                                // Launch -> Fly
+	GT_CHECK(C.GetState() == EGTFlowState::Fly);
+	Host.bRunFinished = true; Host.Outcome = EGTRunOutcome::Crashed; Host.FlightSeconds = 15.0;
+	GTFRun(C, 2.0, Host);                                                // 1.8 s crash beat -> Debrief
+	GT_CHECK(C.GetState() == EGTFlowState::Debrief);
+
+	// 15 s idle, then move initials -> resets the 20 s idle timer so another 15 s still stays in Debrief.
+	GTFRun(C, 15.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Debrief);
+	FGTFlowInput Up; Up.MoveY = 1;
+	GTFTick(C, Up, Host);
+	GTFRun(C, 15.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Debrief);
+	GT_CHECK(C.GetDebriefRemainingSeconds() > 4.0);
+
+	// Press X (bCycleLens) on crashed Debrief -> Recap (QR access!).
+	FGTFlowInput XBtn; XBtn.bCycleLens = true;
+	const FGTFlowEvents ToRecap = GTFTick(C, XBtn, Host);
+	GT_CHECK(ToRecap.bStateChanged && ToRecap.To == EGTFlowState::Recap && !ToRecap.bFlyAgain);
+
+	// Kiosk Recap auto-returns to Wall after RecapIdleSeconds (75 s).
+	GTFRun(C, 74.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Recap);
+	GTFRun(C, 2.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Wall);
+}
+
+GT_TEST(idle_autoplay_runs_5_minutes_on_the_wall_only_and_any_press_in_the_demo_goes_to_mission_select)
+{
+	// Jake, 2026-12-02: autoplay after 5 minutes unattended on the Wall; no other screen starts it; any button during the demo returns to the mission select.
+	FGTFlowHostStatus Host;
+	Host.bWorldReady = true;
+	FGTFlowController W = GTFMake(GTFAll);
+	W.Config.IdleAttractSeconds = 300.0;
+	GTFRun(W, 299.0, Host);
+	GT_CHECK(W.GetState() == EGTFlowState::Wall);
+	FGTFlowInput Touch; Touch.MoveX = 1;
+	GTFTick(W, Touch, Host);                                        // a touch restarts the clock
+	GTFRun(W, 299.0, Host);
+	GT_CHECK(W.GetState() == EGTFlowState::Wall);                  // 299 s since the touch, not 598 s from the start
+	GTFRun(W, 2.0, Host);
+	GT_CHECK(W.GetState() == EGTFlowState::Drop && W.IsAttractDemo());
+	const FGTFlowEvents Out = GTFTick(W, GTFPress(), Host);        // any button in the demo
+	GT_CHECK(Out.bStateChanged && Out.To == EGTFlowState::Choose && Out.bSkipBoardRecord && !W.IsAttractDemo());
+	// A visitor who sits on the mission select (or anywhere but the Wall) never triggers it.
+	FGTFlowController C = GTFMake(GTFAll);
+	C.Config.bChooseAutoAdvance = false;
+	C.Config.IdleAttractSeconds = 300.0;
+	GTFRun(C, 2.0, Host);
+	GT_CHECK(GTFTick(C, GTFPress(), Host).To == EGTFlowState::Choose);
+	GTFRun(C, 900.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Choose && !C.IsAttractDemo());
+	// Off (0): never starts.
+	FGTFlowController Off = GTFMake(GTFAll);
+	GTFRun(Off, 900.0, Host);
+	GT_CHECK(Off.GetState() == EGTFlowState::Wall && !Off.IsAttractDemo());
+}
+
+GT_TEST(post_mission_walk_away_returns_the_recap_to_the_wall_after_120s_untouched_and_counts_down_the_last_30s)
+{
+	// Jake, 2026-12-02: the Debrief and the Recap ("What you just saw") left untouched for 2 minutes go back to the Wall; a minimal countdown shows in the last 30 s.
+	FGTFlowController C = GTFMake(GTFAll);
+	C.Config.bRecapAutoAdvance = false;
+	C.Config.bKiosk = true;                       // the kiosk's older 75 s Recap timer gives way to the 120 s rule
+	C.Config.PostMissionReturnSeconds = 120.0;
+	C.Config.IdleAttractSeconds = 100.0;          // shorter than the walk-away: Debrief and Recap are the walk-away's, so no attract flight starts first
+	FGTFlowHostStatus Host;
+	Host.bMissionReady = true;
+	GTFTick(C, GTFPress(), Host, 1.0);            // Wall -> Choose
+	GTFTick(C, GTFPress(), Host, 0.5);            // Choose -> Brief
+	GTFTick(C, GTFPress(), Host, 0.8);            // Brief -> Drop
+	GTFRun(C, 8.2, Host);                         // Drop -> Launch
+	GTFRun(C, 5.5, Host);                         // Launch -> Fly
+	GT_CHECK(C.GetState() == EGTFlowState::Fly);
+	Host.bRunFinished = true; Host.Outcome = EGTRunOutcome::Crashed; Host.FlightSeconds = 15.0;
+	GTFRun(C, 2.0, Host);                         // the 1.8 s crash beat, then the Debrief: the clock starts here
+	GT_CHECK(C.GetState() == EGTFlowState::Debrief);
+	FGTFlowSnapshot Snap;
+	C.FillSnapshot(Snap);
+	GT_CHECK(Snap.PostMissionReturnSecondsRemaining < 0.0);                // 120 s left: nothing on screen yet
+	GTFRun(C, 25.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Recap);                          // the Debrief's own 20 s timeout; the clock carries on
+	GTFRun(C, 70.0, Host);                                                  // about 95 s untouched: past the kiosk's 75 s and not yet at the idle autoplay's 100 s
+	GT_CHECK(C.GetState() == EGTFlowState::Recap);
+	C.FillSnapshot(Snap);
+	GT_CHECK(Snap.PostMissionReturnSecondsRemaining > 20.0 && Snap.PostMissionReturnSecondsRemaining < 30.0);   // inside the last 30 s: the countdown shows
+	GT_CHECK_NEAR(Snap.PostMissionWarnSeconds, 30.0, 1.0e-9);
+	FGTFlowInput Touch; Touch.MoveX = 1;
+	GTFTick(C, Touch, Host);                                                // a touch restarts the whole clock and hides the countdown again
+	C.FillSnapshot(Snap);
+	GT_CHECK(Snap.PostMissionReturnSecondsRemaining < 0.0);
+	GTFRun(C, 119.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Recap);                          // 119 s since the touch: still the visitor's screen
+	C.FillSnapshot(Snap);
+	GT_CHECK(Snap.PostMissionReturnSecondsRemaining > 0.0 && Snap.PostMissionReturnSecondsRemaining < 1.5);
+	const std::vector<FGTFlowEvents> Back = GTFRun(C, 2.0, Host);
+	GT_CHECK(Back.size() == 1 && Back[0].To == EGTFlowState::Wall && Back[0].bEndSession);   // back to the Wall, the session closed as A on the Recap does
+	GT_CHECK(C.GetState() == EGTFlowState::Wall && !C.IsAttractDemo());
+	GTFRun(C, 90.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Wall);                           // the Wall waits a fresh idle period before any attract flight
+	GTFRun(C, 15.0, Host);
+	GT_CHECK(C.GetState() == EGTFlowState::Drop && C.IsAttractDemo());      // then the normal idle autoplay takes over
+	// Off by default (the other tests and the autopilot soak): the Recap waits for staff as ever, and the snapshot shows no countdown.
+	FGTFlowController Off = GTFMake(GTFAll);
+	Off.Config.bRecapAutoAdvance = false;
+	GT_CHECK(Off.GetPostMissionRemainingSeconds() < 0.0);
 }

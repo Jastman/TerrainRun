@@ -76,10 +76,10 @@ void FGTFlightModel::Initialize(const FGTVec3& Location, const FGTVec3& Velocity
 	LastStall = 0.0;
 }
 
-bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPowered)
+bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPowered, double RudderYaw, double PullStick)
 {
 	using namespace GTFlightModelPrivate;
-	if (Command.ContainsNaN() || Up.ContainsNaN() || !Up.IsNormalized() || HeadingHint.ContainsNaN()) { return false; }
+	if (Command.ContainsNaN() || Up.ContainsNaN() || !Up.IsNormalized() || HeadingHint.ContainsNaN() || !GT::IsFinite(RudderYaw) || !GT::IsFinite(PullStick)) { return false; }
 	PreviousPositionM = PositionM;
 	PreviousAttitude = Attitude;
 
@@ -92,6 +92,7 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 	FGTQuat DesiredAttitude;
 	double DesiredThrust;
 	double ControlAuthority = 1.0;
+	double RudderDeltaYaw = 0.0;
 
 	if (bWing)
 	{
@@ -103,6 +104,7 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 		const double WingPressureArea = 0.5 * Density * ForwardSpeed * ForwardSpeed * Params.WingAreaM2;
 		const double StallSpeed = GetStallSpeedMps();
 		const double RecoverySpeed = StallSpeed * 1.3;
+		const double TargetSpeed = std::max(Horizontal(Command, Up).Size(), RecoverySpeed);
 		ControlAuthority = GT::Clamp(GT::Square(ForwardSpeed / RecoverySpeed), 0.0, 1.0);
 		const double AlongNose = std::max(0.01, AirDirection.Dot(Forward));
 		const double AngleOfAttack = std::atan2(-AirDirection.Dot(BodyUp), AlongNose);
@@ -110,11 +112,23 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 		const double LiftCoefficient = GT::Clamp(LiftAtZeroAlpha + LiftSlope * AngleOfAttack, -0.8, 1.2);
 		const double Stall = GT::Clamp((std::fabs(AngleOfAttack) - StallAlpha) / 0.3, 0.0, 1.0);
 		const double Flying = GT::Clamp((ForwardSpeed - StallSpeed) / (RecoverySpeed - StallSpeed), 0.0, 1.0) * (1.0 - Stall);
+		// A pulled stick while banked (PullExtraLoadFactor): the share of the pull that bends the path sideways is sin(bank); 0 for every aircraft that leaves the field at 0.
+		const double PullShare = (Params.PullExtraLoadFactor > 0.0 && PullStick > 0.0)
+			? GT::Clamp(PullStick, 0.0, 1.0) * std::fabs(BodySide.Dot(Up)) * Flying : 0.0;
 		double Lift = WingPressureArea * LiftCoefficient * (1.0 - 0.8 * Stall);
-		if (Params.MaxLoadFactor > 0.0) { Lift = std::min(Lift, Params.MaxLoadFactor * Mass * GT::Gravity); }
+		if (Params.MaxLoadFactor > 0.0)
+		{
+			Lift = std::min(Lift, (Params.MaxLoadFactor + PullShare * std::max(0.0, Params.PullMaxLoadFactor - Params.MaxLoadFactor)) * Mass * GT::Gravity);
+		}
 		const double ParasiticCoefficient = Params.DragAreaM2 / std::max(0.01, Params.WingAreaM2);
-		const double Drag = DynamicPressureArea * (ParasiticCoefficient + 0.065 * LiftCoefficient * LiftCoefficient
+		const double BaseDrag = DynamicPressureArea * (ParasiticCoefficient + 0.065 * LiftCoefficient * LiftCoefficient
 			+ Stall + 0.5 * Sideslip * Sideslip);
+		// [Gemini GEM-FLIGHT] Real speedbrake drag on LT/brake (smoothly feathered over 1.5..3.0 m/s excess speed; excluded from trim thrust so engines never fight the brake).
+		const double AirbrakeBlend = Params.AirbrakeDragScale > 0.0
+			? GT::Clamp((ForwardSpeed - TargetSpeed - 1.5) / 1.5, 0.0, 1.0)
+			: 0.0;
+		const double AirbrakeDrag = AirbrakeBlend * Params.AirbrakeDragScale * DynamicPressureArea * ParasiticCoefficient;
+		const double Drag = BaseDrag + AirbrakeDrag;
 		const FGTVec3 LiftDirection = (BodyUp - AirDirection * BodyUp.Dot(AirDirection)).GetSafeNormal(1.e-8, Up);
 		const FGTVec3 SideDirection = (BodySide - AirDirection * BodySide.Dot(AirDirection)).GetSafeNormal();
 		Force += LiftDirection * Lift - AirDirection * Drag - SideDirection * (DynamicPressureArea * 0.6 * Sideslip);
@@ -142,20 +156,50 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 		// Unload and lower the nose when slow, rather than trying to hold altitude in a deep stall.
 		const double RecoveryPath = GT::Clamp(std::atan2(VelocityMps.Dot(Up),
 			std::max(1.0, Horizontal(VelocityMps, Up).Size())), -0.65, -0.1);
-		const double FlightPath = GT::Lerp(RecoveryPath,
-			std::asin(GT::Clamp(Climb / std::max(15.0, ForwardSpeed), -Params.MaxFlightPathRadians, Params.MaxFlightPathRadians)), Flying);
+		double CommandedPath = std::asin(GT::Clamp(Climb / std::max(15.0, ForwardSpeed), -Params.MaxFlightPathRadians, Params.MaxFlightPathRadians));
+		if (Params.MaxPathLeadRadians > 0.0 && Speed > 1.0)
+		{
+			// The nose may lead the actual flight path by only the angle of attack the wing can use; the path then follows by lift (see MaxPathLeadRadians).
+			const double CurrentPath = std::asin(GT::Clamp(VelocityMps.Dot(Up) / Speed, -1.0, 1.0));
+			// The longer lead down applies only as the wing banks (share sin^2 of the bank): wings level, a nose far below the path is a large negative angle of attack (a stall); in a hard
+			// bank the lift vector is sideways and the vertical lead loads the wing little.
+			const double BankSin = BodySide.Dot(Up);
+			const double LeadDown = Params.MaxPathLeadDownRadians > 0.0
+				? Params.MaxPathLeadRadians + (Params.MaxPathLeadDownRadians - Params.MaxPathLeadRadians) * BankSin * BankSin
+				: Params.MaxPathLeadRadians;
+			CommandedPath = GT::Clamp(CommandedPath, CurrentPath - LeadDown, CurrentPath + Params.MaxPathLeadRadians);
+		}
+		const double FlightPath = GT::Lerp(RecoveryPath, CommandedPath, Flying);
 		const FGTVec3 PathDirection = Track * std::cos(FlightPath) + Up * std::sin(FlightPath);
 		const FGTVec3 BankedUp = Up * std::cos(Bank) + TurnSide * std::sin(Bank);
 		const FGTVec3 WingUp = (BankedUp - PathDirection * BankedUp.Dot(PathDirection)).GetSafeNormal(1.e-8, Up);
 		// Trim angle of attack for the lift a banked, climbing turn needs (load factor 1/cos(bank)).
-		const double RequiredLift = Mass * GT::Gravity * std::cos(FlightPath) / std::cos(Bank);
+		const double RequiredLift = Mass * GT::Gravity * (std::cos(FlightPath) / std::cos(Bank) + PullShare * Params.PullExtraLoadFactor);
 		const double TrimAlpha = GT::Clamp((RequiredLift / std::max(20.0 * Params.WingAreaM2 / 0.65,
 			WingPressureArea) - LiftAtZeroAlpha) / LiftSlope, -0.1, 0.22) * Flying;
-		const FGTVec3 Nose = PathDirection * std::cos(TrimAlpha) + WingUp * std::sin(TrimAlpha);
+		// [Gemini GEM-FLIGHT] Bounded aerodynamic rudder yaw: +-MaxRudderYawRateRps scaled by airspeed effectiveness and bank projection (no zero-speed/instant yaw).
+		const double RudderCmd = GT::Clamp(RudderYaw, -1.0, 1.0);
+		double RudderNoseYaw = 0.0;
+		if (bPowered && Params.MaxRudderYawRateRps > 0.0 && std::fabs(RudderCmd) > 1.e-6 && Flying > 0.0)
+		{
+			const double RefSpeed = Params.CruiseSpeedMps > 0.0 ? Params.CruiseSpeedMps : std::max(1.0, RecoverySpeed);
+			const double AirspeedEff = GT::Clamp(ForwardSpeed / RefSpeed, 0.3, 1.0) * Flying;
+			const double RudderBankScale = std::max(0.15, std::cos(Bank));
+			RudderDeltaYaw = RudderCmd * Params.MaxRudderYawRateRps * AirspeedEff * RudderBankScale * StepSeconds;
+			RudderNoseYaw = RudderCmd * 0.05 * AirspeedEff * RudderBankScale;
+		}
+		FGTVec3 Nose = PathDirection * std::cos(TrimAlpha) + WingUp * std::sin(TrimAlpha);
+		if (std::fabs(RudderNoseYaw) > 1.e-6)
+		{
+			Nose = FGTQuat(Up, -RudderNoseYaw).RotateVector(Nose);
+		}
 		DesiredAttitude = FGTQuat::MakeFromXZ(Nose, WingUp);
-		const double TargetSpeed = std::max(Horizontal(Command, Up).Size(), RecoverySpeed);
-		DesiredThrust = GT::Clamp(Drag + Mass * GT::Gravity * std::sin(FlightPath) + (TargetSpeed - ForwardSpeed) * Mass * 0.8,
-			0.0, Mass * GT::Gravity * Params.MaxThrustToWeight);
+		// [Gemini GEM-FLIGHT] Punchy boost thrust: raise velocity P-gain (0.8 -> 2.0) and scale peak thrust by BoostThrustScale when boosting above cruise.
+		const bool bBoostThrust = Params.CruiseSpeedMps > 0.0 && TargetSpeed > Params.CruiseSpeedMps + 2.0 && TargetSpeed > ForwardSpeed;
+		const double SpeedGain = bBoostThrust ? 2.0 : 0.8;
+		const double PeakThrust = Mass * GT::Gravity * Params.MaxThrustToWeight * (bBoostThrust ? std::max(1.0, Params.BoostThrustScale) : 1.0);
+		DesiredThrust = GT::Clamp(BaseDrag + Mass * GT::Gravity * std::sin(FlightPath) + (TargetSpeed - ForwardSpeed) * Mass * SpeedGain,
+			0.0, PeakThrust);
 		DesiredThrust = GT::Lerp(Mass * GT::Gravity * Params.MaxThrustToWeight, DesiredThrust, Flying);
 	}
 	else
@@ -179,6 +223,14 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 	ThrustNewtons += (DesiredThrust - ThrustNewtons) * (1.0 - std::exp(-StepSeconds / Params.ThrustLagSeconds));
 	Force += (bWing ? Forward : BodyUp) * ThrustNewtons;
 	VelocityMps += Force * (StepSeconds / Mass);
+	// [Gemini GEM-FLIGHT] Apply bounded aerodynamic rudder rotation to horizontal velocity heading (CW around Up for +RudderYaw).
+	if (std::fabs(RudderDeltaYaw) > 1.e-9)
+	{
+		const FGTQuat RudderRot(Up, -RudderDeltaYaw);
+		const double Vz = VelocityMps.Dot(Up);
+		const FGTVec3 HorizVel = Horizontal(VelocityMps, Up);
+		VelocityMps = RudderRot.RotateVector(HorizVel) + Up * Vz;
+	}
 	PositionM += VelocityMps * StepSeconds;
 
 	// Torque acts in body space; gyroscopic coupling preserves angular momentum.

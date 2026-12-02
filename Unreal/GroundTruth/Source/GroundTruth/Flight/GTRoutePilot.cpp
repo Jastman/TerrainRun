@@ -145,6 +145,20 @@ FGTPilotInput FGTRoutePilot::GetInput(const FGTFlightRun& Run)
 
 	double SpeedTarget = (Spec.IsFixedWing() ? Spec.CruiseSpeedMps : Spec.MaxSpeedMps) * Config.SpeedFraction;
 	if (Config.SpeedWanderFraction > 0.0) { SpeedTarget *= 1.0 + Config.SpeedWanderFraction * Wander(T, 1); }
+	if (Spec.IsFixedWing() && SpeedTarget > Spec.CruiseSpeedMps)
+	{
+		// Above cruise, a sharp turn coming up: back to cruise (see SharpTurnDegrees).
+		double E0, N0, NE0, NN0;
+		PointAt(ProgressM, E0, N0, NE0, NN0);
+		const double Window = Speed * Config.SharpTurnLookSeconds;
+		for (double Ahead = 100.0; Ahead <= Window; Ahead += 100.0)
+		{
+			double E1, N1, NE1, NN1;
+			PointAt(ProgressM + Ahead, E1, N1, NE1, NN1);
+			const double Turn = std::acos(GT::Clamp(NE0 * NE1 + NN0 * NN1, -1.0, 1.0));
+			if (Turn > Config.SharpTurnDegrees * GT::Pi / 180.0) { SpeedTarget = Spec.CruiseSpeedMps; break; }
+		}
+	}
 
 	if (Spec.IsFixedWing())
 	{
@@ -219,7 +233,10 @@ FGTPilotInput FGTRoutePilot::GetInput(const FGTFlightRun& Run)
 			Want = std::min(Want, CeilingCap);
 			const double Hold = Spec.IsFixedWing() ? Run.GetPilot().AltitudeTargetM : P.Z;
 			const double Error = Want - (Spec.IsFixedWing() ? Hold : P.Z);
-			In.Climb = GT::Clamp(Spec.IsFixedWing() ? Error / (Spec.MaxClimbMps * 0.5) : Error * 0.6, -1.0, 1.0);
+			// The stick's full vertical rate (Spec.StickVerticalLimitMps) may grow with the speed for the player; the autopilot asks for the same vertical rates as before.
+			const double FullVertical = Spec.IsFixedWing() ? Spec.StickVerticalLimitMps(Run.GetSpeedMps()) : Spec.MaxClimbMps;
+			const double ClimbCap = Spec.IsFixedWing() && FullVertical > 0.0 ? std::min(1.0, Spec.AssistClimbMps() / FullVertical) : 1.0;   // the autopilot keeps its old saturation
+			In.Climb = GT::Clamp(Spec.IsFixedWing() ? Error / (FullVertical * 0.5) : Error * 0.6, -ClimbCap, ClimbCap);
 		}
 	}
 	return In;

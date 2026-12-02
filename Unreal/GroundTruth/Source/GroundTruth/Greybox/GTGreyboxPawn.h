@@ -7,16 +7,19 @@
 #include "Flight/GTFlightRun.h"
 #include "Flow/GTGreyboxFlow.h"
 #include "Flow/GTInputLayer.h"
+#include "Flow/GTPlayerSettings.h"
 #include "Greybox/GTGeoMapper.h"
 #include "Look/GTGlobeMath.h"
 #include "Flight/GTWallAssist.h"
 #include "Greybox/GTGreyboxMission.h"
 #include "Greybox/GTGreyboxSettings.h"
+#include "Look/GTBoostLook.h"
 
 #include "GTGreyboxPawn.generated.h"
 
 class AGTGateRingsActor;
 class UGTAircraftVisualComponent;
+class UGTCueMeshComponent;
 class UCameraComponent;
 class UStaticMeshComponent;
 class USceneComponent;
@@ -40,6 +43,7 @@ public:
 	AGTGreyboxPawn();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** Loads the mission for this aircraft (or MissionId when not empty) and returns to Ready. False with GetStatusMessage() on failure. */
@@ -80,6 +84,14 @@ public:
 	/** Places the camera from a cinematic pose (flight-core ENU frame) instead of the chase camera; null returns to the chase camera. */
 	void SetCinematicPose(const FGTChaseCameraPose* Pose);
 	void SetAircraftVisible(bool bVisible);
+	/** [Gemini GEM-35] First-person / third-person camera view toggle (PadY / KeyV during Fly & Launch). */
+	void SetFirstPerson(bool bEnable);
+	void ToggleFirstPerson();
+	bool IsFirstPerson() const { return bFirstPerson; }
+	void SetFpvAllowsHide(bool bAllows);
+	const FGTChaseCameraPose& GetActiveFlightPose() const { return bFirstPerson ? FpvPose : ChasePose; }
+	/** Hides or shows the finale marker at the relay (the flow hides it once the Scan of a real-building target starts). Survives a gate-ring rebuild. */
+	void SetFinaleSuppressed(bool bSuppressed);
 	/** A scripted pilot (the autopilot) flies the run instead of the player; null returns to the player. Must outlive its use. */
 	void SetInputSource(IGTInputSource* Source) { ScriptedInput = Source; }
 	const FGTGeoMapper& GetMapper() const { return Mapper; }
@@ -90,6 +102,10 @@ public:
 	const FGTChaseCameraPose& GetChasePose() const { return ChasePose; }
 	/** The view camera (the globe scene drives its exposure) and its height above the ellipsoid in metres. */
 	UCameraComponent* GetCameraComponent() const { return Camera; }
+	/** Boost energy and whether boost is applied now (2026-11-28): for the HUD, the engine sound and anything else that reacts to boosting. */
+	FGTBoostState GetBoost() const { return Run.GetBoost(); }
+	/** 0..1, the smoothed boost look amount (eases in and out; FGTBoostLook). */
+	float GetBoostLookAmount() const { return BoostLook.Amount; }
 	/** Height above the sphere (the Earth's centre sits at (0, 0, -R) in the mission frame). The old tangent-plane value (pose Z) went negative once the Choose view
 	 *  spun to a far-side city, which read as "on the ground" to the globe scene and filled the screen with fog and sky. Across a 10 km map the two differ by under 10 m. */
 	double GetCameraAltitudeM() const
@@ -114,6 +130,7 @@ private:
 	/** Spawns the impact effect once when the run has just ended in a crash and hides the aircraft. */
 	void CheckCrash();
 	void UpdateVisuals(float DeltaSeconds);
+	void ApplyAircraftVisibility();
 
 	UPROPERTY(VisibleAnywhere, Category = "Greybox")
 	TObjectPtr<USceneComponent> Root;
@@ -125,10 +142,21 @@ private:
 	/** The authored aircraft model (gt-assets, Aircraft/GTAircraftVisual.h); when it is active the stand-in parts are hidden. */
 	UPROPERTY(VisibleAnywhere, Category = "Greybox")
 	TObjectPtr<UGTAircraftVisualComponent> AircraftVisual;
+	/** First-person props (2026-11-30): copies of the multirotor's two front rotors fixed to the camera, so in first person their inner tips show
+	 *  at the left and right screen edges whatever the (gimbal-levelled) camera does. They turn with the real rotors. None on a fixed wing. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> FpvProps;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UGTCueMeshComponent>> FpvBlur;
+	struct FFpvProp { int32 Rotor = 0; float Side = 1.0f; double RadiusCm = 20.0; FQuat Basis = FQuat::Identity; FVector CentreCm = FVector::ZeroVector; };   // CentreCm: the blade disc centre in the copy frame (scaled), the mesh pivot is not at the blades
+	TArray<FFpvProp> FpvPropInfo;
+	void BuildFpvProps();
+	void UpdateFpvProps();
 	/** Gate rings (only when the mission has gates and gt.Flight.Gates and gt.Flight.GateRings are on). */
 	UPROPERTY(Transient)
 	TObjectPtr<AGTGateRingsActor> GateRings;
 	void RebuildGateRings();
+	bool bFinaleSuppressed = false;
 	/** Hides the map's baked greybox marker actors in game (route dots, start sphere, ...) unless gt.Flight.Markers is 1. */
 	void HideBakedMarkers();
 
@@ -141,6 +169,7 @@ private:
 	FGTHeldInputSource HeldSource;
 	FGTGreyboxFlow Flow;
 	FGTChaseCamera ChaseCamera;
+	FGTBoostLook BoostLook;
 	FGTGeoMapper Mapper;
 	FGTGreyboxSettings Settings;
 	FGTPilotInput HeldInput;
@@ -153,9 +182,16 @@ private:
 	bool bFlightActive = false;
 	bool bCrashFxSpawned = false;
 	bool bHasCinematicPose = false;
+	bool bFirstPerson = false;
+	bool bFlowAircraftVisible = true;
+	bool bFpvAllowsHide = true;
+	/** Last frame's model rotation, for the body rates that move the control surfaces (2026-11-28). */
+	FQuat LastVisualRotation = FQuat::Identity;
+	bool bHaveLastVisualRotation = false;
 	FGTChaseCameraPose CinematicPose;
 	FGTChaseCameraPose LastCameraPose;
 	FGTChaseCameraPose ChasePose;
+	FGTChaseCameraPose FpvPose;
 	FString StatusMessage;
 	FString MapperDescription;
 };

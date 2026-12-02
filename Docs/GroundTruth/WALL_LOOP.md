@@ -1,6 +1,6 @@
 # Wall loop: cinematic attract storyboard (v1.1, 2026-11-18)
 
-Status: STORYBOARD ONLY. Nothing built. The render and edit pass waits for the gate in section 5.
+Status (2026-12-01, Windows PC): v1 BUILT on Jake's go ("find that plan and implement it"; "make sure all aircraft are included"), ahead of the rest of the section 5 gate. See section 8. Before: storyboard only.
 v1.1: beat 2 is now a code-rendered tactical display (section 3a); pipeline rules added (section 6a). Inspired by robovac-pov and awesome-fable-5.2/cat-garden (video rendered purely by code); we borrow the pipeline discipline, not their from-scratch path tracers.
 
 ## 1. Decisions (Jake, 2026-11-18)
@@ -25,7 +25,7 @@ v1.1: beat 2 is now a code-rendered tactical display (section 3a); pipeline rule
 | 2 | 0:05-0:12 | Mission ops: route draws across terrain, radar-floor overlay sweeps in (red = seen, cool = hidden), callsign and countdown tick | Code-rendered tactical display (section 3a), not an engine capture | Hard cut in from the globe's last frame. Same palette as the Wall UI. |
 | 3 | 0:12-0:24 | LANTERN, Zion Narrows: tight canyon at speed | Fly state, chase plus a low forward cut | 3 cuts of 3-5 s. Walls going by is the point. |
 | 4 | 0:24-0:36 | PETREL, Kauai Waimea coast: open sea and ridge lines, the aircraft ducks behind a headland and the exposure lens flips from red to hidden | Fly state, floor lens on | The "hidden" flip is the money shot of the mechanic. |
-| 5 | 0:36-0:46 | HALCYON, Wadi Rum: ridge hugging, SEEN lock meter climbs toward 5 s, aircraft drops under the ridge in time | Fly state at 1.3 x cruise per the handoff | Needs a run where the exposure is real and survived (use the `GTFLOW SEEN` log line to find the frames). |
+| 5 | 0:36-0:46 | HALCYON, Lauterbrunnen (was Wadi Rum): ridge hugging, SEEN lock meter climbs toward 5 s, aircraft drops under the ridge in time | Fly state at 1.3 x cruise per the handoff | Needs a run where the exposure is real and survived (use the `GTFLOW SEEN` log line to find the frames). |
 | 6 | 0:46-0:54 | Target scan: clock freezes, 200 degree arc at 122, 64, 30 m, structures tagged one by one, mast last | Scan state (`GTShots::Scan`) | Uses the finalized targets (gate in section 5). |
 | 7 | 0:54-1:00 | Payoff: result card with a leaderboard slice, low pass, loop point | Debrief / Recap, plus the AIRCRAFT_CHOICE low pass | Last 1 s eases to the cold-open black for a clean loop. Prompt "press any button" is the live UI. |
 
@@ -73,6 +73,15 @@ Expected deliverables: `wall_loop.mp4` (60 s), a 15 s social cut and a trailer c
 - A frame-QC script (black or frozen frames, blown-out highlights, clip seams) writes a short report; Fable reads the report, not frames.
 - SFX synthesised from the sidecar event logs (SEEN climb, scan tags, goal) with numpy; music stays `mus_menu`. Silent-first still holds.
 - No from-scratch path tracer. UE stays the renderer for beats 1 and 3-7.
+
+## 8. v1 as built (2026-12-01)
+- Game: `-GTWallCapture` (`Flow/GTWallCapture.{h,cpp}`, hooked in `GTFlowDirector`): fixed 1/30 s game step, one UI-free PNG per frame while the flow is in Choose, Drop, Launch, Fly, Scan, Debrief or Recap and the loading screen is down, `frames.csv` and `events.jsonl` sidecars (state, camera, SEEN, gates, boost, crash). In Fly it cuts to the first-person camera for the last 4 s of every 12 s (the "low forward cut"). Needs `-dumpmovie`.
+- Game: the Wall plays `Content/GroundTruthData/Movies/wall_loop.mp4` (`UI/GTWallMovie.{h,cpp}`, `GTUIHost`, `GTUIScreens.cpp` Wall()), looping, restarted on each visit, behind the live logos, headline, prompt and leaderboard; falls back to the hero still on no file, open error or no frame within 6 s. `-GTNoWallMovie`, `gt.UI.WallMovie 0`, `-GTWallMovie=<file>`. `GroundTruth.Build.cs` adds `MediaAssets`. Staged with GroundTruthData (not `Content/Movies` as section 4 said).
+- Tools: `Unreal/GroundTruth/Tools/wall_loop/` (README there): capture driver, contact sheets and QC, the beat 2 ops renderer (Python, numpy and Pillow), the EDL cutter (`edit/wall_edl.json`, ffmpeg, one grade: contrast, saturation, light bloom, vignette, grain).
+- Footage: three autopilot visits of the packaged game, 2560x1440 (a 4K window does not fit this laptop's 3200x2000 desktop, and `-RenderOffScreen` ignores the size). Fixed-step capture took 10 to 21 minutes per visit.
+- Cut (59 s): HALCYON globe-to-Alps cold open, Lauterbrunnen ops display, HALCYON x4, PETREL x3, LANTERN x4 (including the drop onto the East River), scans of the PETREL compound, One Manhattan Square and the HALCYON radar dish, fade to black for the loop. Also a 15 s social cut and a 66 s trailer cut (an ops beat before each aircraft).
+- Changes from the storyboard: order HALCYON, PETREL, LANTERN (the globe lands on the Alps, then the matching ops map); LANTERN is Glass Canyon (New York), not Zion; MOTH has no mission and is not in it; no SEEN beat (the autopilot stays hidden on all three; `-GTAutopilotSeen` would give one); no result card (the Wall's live leaderboard already shows it); no SFX (silent, `mus_menu` plays live).
+- Known: LANTERN is the river route that the Glass Canyon re-route replaces: re-capture and swap the `lantern_*` clips. The first second of each Fly and all of Launch are untextured (tiles still streaming), so they are not used. Some HALCYON frames have black shadow streaks; the cut avoids the worst. The raw v1 captures were deleted after the cut (2026-12-01); `edit/cache/` still rebuilds the v1 cuts, but new in/out points need a fresh capture (10 to 21 min per aircraft).
 
 ## 7. Open items for Jake (later)
 - Music license/credit for the final loop once `mus_menu` is generated.

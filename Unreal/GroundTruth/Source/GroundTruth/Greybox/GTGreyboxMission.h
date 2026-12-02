@@ -318,6 +318,48 @@ inline std::vector<std::string> GTRouteClaims(const FGTRouteFacts& F, const FGTR
 	return Out;
 }
 
+/** Mission "lighting" block (missions.json): where and when the sun sits, applied to the level's CesiumSunSky at run time (GTFlyLookSubsystem::ApplyMission). */
+struct FGTMissionLighting
+{
+	bool bPresent = false;
+	double TimeZone = 0.0;
+	double SolarTime = 12.0;
+	int Day = 1;
+	int Month = 1;
+	int Year = 2026;
+	bool bUseDaylightSaving = false;
+	/** Optional volumetric cloud layer for this mission (lighting.clouds_bottom_km / clouds_height_km, km above the ellipsoid); bottom <= 0 means no clouds. */
+	double CloudBottomKm = -1.0;
+	double CloudHeightKm = 3.0;
+	/**
+	 * WINDOWS-FIX 2026-11-29. Optional lighting.fog_ref_height_m (absolute WGS84 ellipsoidal metres): the height at which the level's exponential height fog has its authored
+	 * density. The maps bake that fog (density 0.0008, falloff 0.05: twice as dense every 200 m of descent) for a level whose origin sits near the ground, but the packaged build
+	 * snaps the georeference to the mission anchor, so a mission that dives far below its anchor (Lauterbrunnen: 1,235 m) flew the last kilometres in a fog 30 to 60 times denser than
+	 * authored. A mission that sets this moves the fog's reference height to it (GTFlyLookSubsystem::SetFogReference); missions that do not keep the map as baked.
+	 */
+	bool bHasFogRef = false;
+	double FogRefHeightM = 0.0;
+};
+
+/** Parses the optional "lighting" object of a mission node. Needs time_zone and solar_time; day/month/year/use_daylight_saving_time default as in FGTMissionLighting; clouds_bottom_km / clouds_height_km / fog_ref_height_m are optional. */
+inline FGTMissionLighting GTParseMissionLighting(const FGTJsonValue& MissionNode)
+{
+	FGTMissionLighting L;
+	const FGTJsonValue* Node = MissionNode.Find("lighting");
+	double V = 0.0;
+	if (!Node || !Node->IsObject() || !Node->GetNumber("time_zone", L.TimeZone) || !Node->GetNumber("solar_time", L.SolarTime)) { return L; }
+	if (L.SolarTime < 0.0 || L.SolarTime >= 24.0 || L.TimeZone < -12.0 || L.TimeZone > 14.0) { return L; }
+	if (Node->GetNumber("day", V) && V >= 1.0 && V <= 31.0) { L.Day = static_cast<int>(V); }
+	if (Node->GetNumber("month", V) && V >= 1.0 && V <= 12.0) { L.Month = static_cast<int>(V); }
+	if (Node->GetNumber("year", V) && V >= 1900.0 && V <= 2200.0) { L.Year = static_cast<int>(V); }
+	Node->GetBool("use_daylight_saving_time", L.bUseDaylightSaving);
+	if (Node->GetNumber("clouds_bottom_km", V) && V > 0.0 && V <= 20.0) { L.CloudBottomKm = V; }
+	if (Node->GetNumber("clouds_height_km", V) && V >= 0.2 && V <= 10.0) { L.CloudHeightKm = V; }
+	if (Node->GetNumber("fog_ref_height_m", V) && std::isfinite(V) && V > -500.0 && V < 9000.0) { L.bHasFogRef = true; L.FogRefHeightM = V; }
+	L.bPresent = true;
+	return L;
+}
+
 struct FGTGreyboxMission
 {
 	std::string MissionId;
@@ -342,6 +384,12 @@ struct FGTGreyboxMission
 	FGTHeightGrid Floor;
 	/** The floor.shape block (bias and exposed-stretch caps) that was applied to Floor after loading, empty when the mission has none (GTFloorShape.h). */
 	FGTFloorShape FloorShape;
+	/** Mission "lighting" block; bPresent false when the mission has none. */
+	FGTMissionLighting Lighting;
+	/** [Gemini GEM-33] Optional per-mission aircraft flight tuning ("aircraft_tuning" JSON block) overriding GTGetAircraftSpec(Aircraft) for this mission only. */
+	bool bHasAircraftTuning = false;
+	FGTAircraftSpec AircraftTuning;
+	const FGTAircraftSpec* GetSpecOverride() const { return bHasAircraftTuning ? &AircraftTuning : nullptr; }
 	FGTMissionSpec Spec;
 
 	bool bHasRadar = false;
@@ -670,6 +718,13 @@ struct FGTMissionListing
 	bool bHasOrigin = false;
 	double OriginLatDeg = 0.0;
 	double OriginLonDeg = 0.0;
+	double OriginHeightM = 0.0;   // origin height above the ellipsoid (2026-11-30: the Choose/Brief terrain prestream aims its virtual cameras with it)
+	/** missions.json "start" (east/north from the origin, ground height, heading): where the run begins; the prestream looks at it before the mission loads. */
+	bool bHasStart = false;
+	double StartEastM = 0.0;
+	double StartNorthM = 0.0;
+	double StartGroundM = 0.0;
+	double StartHeadingDeg = 0.0;
 	/** Optional "pin_label" (e.g. "TR-02 FJORD SHADOW"); empty = use DisplayName. */
 	std::string PinLabel;
 	/** Only set when the listing was asked to include hidden missions. */
@@ -735,6 +790,12 @@ inline bool GTListGreyboxMissions(const std::string& MissionsJsonText, std::vect
 		{
 			double Height = 0.0;
 			L.bHasOrigin = GTMissionDetail::ReadOrigin(M.Find("origin"), L.OriginLatDeg, L.OriginLonDeg, Height);
+			L.OriginHeightM = Height;
+			if (const FGTJsonValue* Start = M.Find("start"))
+			{
+				L.bHasStart = Start->Find("enu_m") && Start->Find("enu_m")->AsPair(L.StartEastM, L.StartNorthM) && Start->GetNumber("heading_deg", L.StartHeadingDeg);
+				if (!Start->GetNumber("ground_abs_m", L.StartGroundM)) { L.StartGroundM = Height; }
+			}
 			M.GetString("pin_label", L.PinLabel);
 		}
 		Out.push_back(L);
@@ -883,6 +944,22 @@ inline bool GTLoadGreyboxMission(const std::string& MissionsJsonText, const FGTR
 	FGTMissionSpec& Spec = Out.Spec;
 	Spec.MissionId = Out.MissionId;
 	Spec.Aircraft = Aircraft;
+	Out.AircraftTuning = GTGetAircraftSpec(Aircraft);
+	if (const FGTJsonValue* Tune = M.Find("aircraft_tuning"); Tune && Tune->IsObject())
+	{
+		double Tv = 0.0;
+		if (Tune->GetNumber("max_speed_mps", Tv) && Tv > 0.0) { Out.AircraftTuning.MaxSpeedMps = Tv; }
+		if (Tune->GetNumber("max_climb_mps", Tv) && Tv > 0.0) { Out.AircraftTuning.MaxClimbMps = Tv; }
+		if (Tune->GetNumber("turn_rate_deg_s", Tv) && Tv > 0.0) { Out.AircraftTuning.TurnRateDegPerSec = Tv; }
+		if (Tune->GetNumber("max_lateral_accel_g", Tv) && Tv > 0.0) { Out.AircraftTuning.Params.MaxLateralAccel = GT::Gravity * Tv; }
+		if (Tune->GetNumber("velocity_response", Tv) && Tv > 0.0) { Out.AircraftTuning.Params.VelocityResponse = Tv; }
+		if (Tune->GetNumber("max_climb_accel", Tv) && Tv > 0.0) { Out.AircraftTuning.Params.MaxClimbAccel = Tv; }
+		if (Tune->GetNumber("max_descent_accel", Tv) && Tv > 0.0) { Out.AircraftTuning.Params.MaxDescentAccel = Tv; }
+		if (Tune->GetNumber("max_thrust_to_weight", Tv) && Tv > 1.0) { Out.AircraftTuning.Params.MaxThrustToWeight = Tv; }
+		if (Tune->GetNumber("attitude_stiffness", Tv) && Tv > 0.0) { Out.AircraftTuning.Params.AttitudeStiffness = Tv; }
+		if (Tune->GetNumber("attitude_damping", Tv) && Tv > 0.0) { Out.AircraftTuning.Params.AttitudeDamping = Tv; }
+		Out.bHasAircraftTuning = true;
+	}
 	const FGTJsonValue* Start = M.Find("start");
 	const FGTJsonValue* Goal = M.Find("goal");
 	double A = 0, B = 0, Heading = 0;
@@ -931,6 +1008,7 @@ inline bool GTLoadGreyboxMission(const std::string& MissionsJsonText, const FGTR
 
 	double Value = 0.0;
 	if (M.GetNumber("par_seconds", Value) && Value > 0.0) { Spec.ParSeconds = Value; }
+	Out.Lighting = GTParseMissionLighting(M);
 	// Optional lock tuning per mission (not in missions.json today): "lock": {"seconds": 3.0, "decay_per_second": 0.5}.
 	if (const FGTJsonValue* Lock = M.Find("lock"))
 	{

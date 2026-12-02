@@ -39,7 +39,8 @@ FGTRunScore GTScoreRun(const FGTRunSummary& Run)
 	using namespace GTScoringConstants;
 	FGTRunScore S;
 	const bool bAcq = Run.bAcquisitionAttempted;
-	S.MaxPoints = (bAcq ? RelayPartialPoints + AcquisitionMaxPoints : CompletionPoints) + 2 * TimeBonusAtPar + (GTRadarRules() ? HiddenBonusMax : 0) + GTMaxLinePoints(Run.GatesTotal) + GTCloseHiddenConstants::MaxPoints;
+	// [Gemini GEM-FLIGHT] Gate CloseHidden MaxPoints on GTRadarRules() so disabled radar rules do not inject 3,000 unreachable phantom points into S/A/B/C/D grade thresholds.
+	S.MaxPoints = (bAcq ? RelayPartialPoints + AcquisitionMaxPoints : CompletionPoints) + 2 * TimeBonusAtPar + (GTRadarRules() ? HiddenBonusMax : 0) + GTMaxLinePoints(Run.GatesTotal) + (GTRadarRules() ? GTCloseHiddenConstants::MaxPoints : 0);
 	if (Run.Outcome == EGTRunOutcome::Crashed)
 	{
 		// A crash scores what was earned before it (the gates and the close-and-hidden line) and nothing for the relay, the clock or the hidden bonus.

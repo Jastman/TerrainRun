@@ -45,6 +45,8 @@ SHADER_PARAMETER_SRV(Buffer<float4>, Orientations)
 SHADER_PARAMETER_SRV(Buffer<float4>, Colors)
 SHADER_PARAMETER_SRV(Buffer<uint>, SplatSHDegrees)
 SHADER_PARAMETER_SRV(Buffer<float3>, SHNonZeroCoeffs)
+// WINDOWS-FIX 2026-12-02: multiplies every splat's rgb (cesium.Splat.ColorScale, default 1 = unchanged).
+SHADER_PARAMETER(float, ColorScale)
 END_SHADER_PARAMETER_STRUCT()
 
 UCLASS()

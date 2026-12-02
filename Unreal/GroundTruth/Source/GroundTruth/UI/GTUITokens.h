@@ -40,6 +40,8 @@ namespace GTUI
 	inline constexpr FRgba TileBlue = Hex(kTileBlueHex);
 	/** Correct input in the TARGET ACQUISITION ring (Jake, 2026-11-13: green for right, red for wrong). Used nowhere else. */
 	inline constexpr FRgba Green = Hex(0x3DDC84);
+	/** The slot to press now in the TARGET ACQUISITION ring (Jake, 2026-11-28: "highlight one i should press in yellow"). Used nowhere else. */
+	inline constexpr FRgba Yellow = Hex(0xFFE14D);
 	inline constexpr FRgba White = Hex(0xFFFFFF);
 	/** Body text on dark glass (storyboard #e1eaf1) and the muted label grey (#a6b8c6). */
 	inline constexpr FRgba Text = Hex(0xE1EAF1);

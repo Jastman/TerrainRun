@@ -7,6 +7,7 @@
 
 #include "CoreMinimal.h"
 #include "UI/GTUIRoot.h"
+#include "UI/GTWallMovie.h"
 
 class UWorld;
 class UGameViewportClient;
@@ -44,17 +45,26 @@ public:
 
 private:
 	void RefreshView();
-	/** Show the system cursor on the screens where a visitor may click (not while flying or in the cinematics), hide it otherwise. */
-	void UpdateCursor();
+	/** Single authoritative cursor owner: show on interactive screens (with kiosk 5 s idle-hide), always hide during Loading/Drop/Launch/Fly/Acquire/Scan. */
+	void UpdateCursor(float DeltaSeconds);
 
 	TSharedPtr<SGTUIRoot> Root;
 	TWeakObjectPtr<UGameViewportClient> Viewport;
 	FGTUIView View;
 	FGTUILogos Logos;
+	FGTWallMovie WallMovie;   // live booth only (never the gallery)
 	FGTUIAnimState Anim;
 	FGTFlowSnapshot StaticSnapshot;
 	FGTUIExtras ExtrasStore;
 	const IGTFlowSnapshotSource* Live = nullptr;
 	TWeakObjectPtr<UWorld> WorldPtr;
 	int32 CursorState = -1;   // -1 unknown, 0 hidden, 1 shown
+	// [Gemini GEM-UI] Cursor idle-hide tracking, state-transition hover clear, and throttled Bing basemap requests.
+	bool bCursorInteractiveLast = false;
+	float LastCursorMouseX = -1.0f;
+	float LastCursorMouseY = -1.0f;
+	double CursorIdleSeconds = 0.0;
+	uint32 LastStateSerial = 0;
+	std::string LastBasemapMissionId;
+	float BasemapRetryTimer = 0.0f;
 };

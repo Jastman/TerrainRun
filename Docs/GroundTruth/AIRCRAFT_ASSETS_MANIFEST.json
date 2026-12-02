@@ -52,6 +52,121 @@
   },
   {
    "kind": "mesh",
+   "name": "SM_Drone_FlightWing_Cut",
+   "source": "Export/meshes/SM_Drone_FlightWing_Cut.glb",
+   "source_bytes": 2261888,
+   "source_sha256": "48f50e47df321c607dce5044c6c6b4b987f3f456b0bc6b4165a52291f1f7ff8d",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightWing_Cut.glb",
+   "copy_sha256": "48f50e47df321c607dce5044c6c6b4b987f3f456b0bc6b4165a52291f1f7ff8d",
+   "tris": 77030,
+   "bounds_m": [
+    [
+     -0.8019,
+     -1.1954,
+     -0.125
+    ],
+    [
+     0.6702,
+     1.1954,
+     0.2369
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_wing.py --gt-surfaces (ailerons and ruddervators split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightWing_AileronL",
+   "source": "Export/meshes/SM_Drone_FlightWing_AileronL.glb",
+   "source_bytes": 16676,
+   "source_sha256": "a1b5b94cae9f228e986fd6baa21243492350ffd2b8e5fd225ea07add638b7ccc",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightWing_AileronL.glb",
+   "copy_sha256": "a1b5b94cae9f228e986fd6baa21243492350ffd2b8e5fd225ea07add638b7ccc",
+   "tris": 396,
+   "bounds_m": [
+    [
+     -0.2201,
+     0.546,
+     0.074
+    ],
+    [
+     -0.099,
+     1.0138,
+     0.1114
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_wing.py --gt-surfaces (ailerons and ruddervators split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightWing_AileronR",
+   "source": "Export/meshes/SM_Drone_FlightWing_AileronR.glb",
+   "source_bytes": 16668,
+   "source_sha256": "bbfbae20d79484de2eb36aeae55b1dfb79d699b6607e318637da09a79fadfc17",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightWing_AileronR.glb",
+   "copy_sha256": "bbfbae20d79484de2eb36aeae55b1dfb79d699b6607e318637da09a79fadfc17",
+   "tris": 396,
+   "bounds_m": [
+    [
+     -0.2201,
+     -1.0138,
+     0.074
+    ],
+    [
+     -0.099,
+     -0.546,
+     0.1114
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_wing.py --gt-surfaces (ailerons and ruddervators split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightWing_RuddervatorL",
+   "source": "Export/meshes/SM_Drone_FlightWing_RuddervatorL.glb",
+   "source_bytes": 9092,
+   "source_sha256": "730d938bb5ca2e4ea05aeab178f2ecbf41940a8adabc8b9983ddea3879a2d564",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightWing_RuddervatorL.glb",
+   "copy_sha256": "730d938bb5ca2e4ea05aeab178f2ecbf41940a8adabc8b9983ddea3879a2d564",
+   "tris": 224,
+   "bounds_m": [
+    [
+     -0.7535,
+     0.0511,
+     0.0454
+    ],
+    [
+     -0.6865,
+     0.2591,
+     0.1951
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_wing.py --gt-surfaces (ailerons and ruddervators split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightWing_RuddervatorR",
+   "source": "Export/meshes/SM_Drone_FlightWing_RuddervatorR.glb",
+   "source_bytes": 9088,
+   "source_sha256": "f0deb1950714749618556e1158754edbed258b835943ec2dcfb8c84cab5552bb",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightWing_RuddervatorR.glb",
+   "copy_sha256": "f0deb1950714749618556e1158754edbed258b835943ec2dcfb8c84cab5552bb",
+   "tris": 224,
+   "bounds_m": [
+    [
+     -0.7535,
+     -0.2591,
+     0.0454
+    ],
+    [
+     -0.6865,
+     -0.0511,
+     0.1951
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_wing.py --gt-surfaces (ailerons and ruddervators split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
    "name": "SM_Prop_FlightPusher",
    "source": "Export/meshes/SM_Prop_FlightPusher.glb",
    "source_bytes": 208916,
@@ -187,6 +302,167 @@
     ]
    ],
    "authored_in": "Blender/FOB_Flight_jet_gear.blend (script Blender/scripts/build_flight_jet_gear.py)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightJet_Cut",
+   "source": "Export/meshes/SM_Drone_FlightJet_Cut.glb",
+   "source_bytes": 3949944,
+   "source_sha256": "5dd4b306d77ea3a8fc322a8d4a616c76c16798f8181c9bd28207569baab54416",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightJet_Cut.glb",
+   "copy_sha256": "5dd4b306d77ea3a8fc322a8d4a616c76c16798f8181c9bd28207569baab54416",
+   "tris": 138848,
+   "bounds_m": [
+    [
+     -4.9665,
+     -3.242,
+     -0.63
+    ],
+    [
+     4.15,
+     3.242,
+     1.4526
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_jet.py --gt-surfaces (control surfaces split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightJet_ElevonIL",
+   "source": "Export/meshes/SM_Drone_FlightJet_ElevonIL.glb",
+   "source_bytes": 33480,
+   "source_sha256": "0bfd2d1c795310b921cf09efa9264861021a0c2fc3002f9f30820c3f2c46dc89",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightJet_ElevonIL.glb",
+   "copy_sha256": "0bfd2d1c795310b921cf09efa9264861021a0c2fc3002f9f30820c3f2c46dc89",
+   "tris": 1216,
+   "bounds_m": [
+    [
+     -3.5893,
+     1.226,
+     -0.1225
+    ],
+    [
+     -2.8854,
+     2.144,
+     -0.0339
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_jet.py --gt-surfaces (control surfaces split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightJet_ElevonIR",
+   "source": "Export/meshes/SM_Drone_FlightJet_ElevonIR.glb",
+   "source_bytes": 33476,
+   "source_sha256": "792e7b0f3b062b13395e7d3fcabe73195245079479f281a9a7c01556e04f8bf6",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightJet_ElevonIR.glb",
+   "copy_sha256": "792e7b0f3b062b13395e7d3fcabe73195245079479f281a9a7c01556e04f8bf6",
+   "tris": 1216,
+   "bounds_m": [
+    [
+     -3.5893,
+     -2.144,
+     -0.1225
+    ],
+    [
+     -2.8854,
+     -1.226,
+     -0.0339
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_jet.py --gt-surfaces (control surfaces split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightJet_ElevonOL",
+   "source": "Export/meshes/SM_Drone_FlightJet_ElevonOL.glb",
+   "source_bytes": 39416,
+   "source_sha256": "6bc52e4c66e1b80961880a61af25735640aac1226e158377a01654896127747a",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightJet_ElevonOL.glb",
+   "copy_sha256": "6bc52e4c66e1b80961880a61af25735640aac1226e158377a01654896127747a",
+   "tris": 1256,
+   "bounds_m": [
+    [
+     -3.6103,
+     2.156,
+     -0.133
+    ],
+    [
+     -3.0239,
+     2.944,
+     -0.0727
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_jet.py --gt-surfaces (control surfaces split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightJet_ElevonOR",
+   "source": "Export/meshes/SM_Drone_FlightJet_ElevonOR.glb",
+   "source_bytes": 39408,
+   "source_sha256": "bce017783d6d1e39b6956cc4677187dd79a5804cbd2eb22b394713f398753974",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightJet_ElevonOR.glb",
+   "copy_sha256": "bce017783d6d1e39b6956cc4677187dd79a5804cbd2eb22b394713f398753974",
+   "tris": 1256,
+   "bounds_m": [
+    [
+     -3.6103,
+     -2.944,
+     -0.133
+    ],
+    [
+     -3.0239,
+     -2.156,
+     -0.0727
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_jet.py --gt-surfaces (control surfaces split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightJet_RudderL",
+   "source": "Export/meshes/SM_Drone_FlightJet_RudderL.glb",
+   "source_bytes": 24256,
+   "source_sha256": "f750c0de6ba77a9ed38d9db0c402139440639856a254863c0b2829d991e6bcf6",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightJet_RudderL.glb",
+   "copy_sha256": "f750c0de6ba77a9ed38d9db0c402139440639856a254863c0b2829d991e6bcf6",
+   "tris": 832,
+   "bounds_m": [
+    [
+     -4.7249,
+     0.6857,
+     0.1107
+    ],
+    [
+     -3.8867,
+     1.1525,
+     1.122
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_jet.py --gt-surfaces (control surfaces split for deflection, 2026-11-28)"
+  },
+  {
+   "kind": "mesh",
+   "name": "SM_Drone_FlightJet_RudderR",
+   "source": "Export/meshes/SM_Drone_FlightJet_RudderR.glb",
+   "source_bytes": 24252,
+   "source_sha256": "64af4eafcff50527d834a4f0cc0417a032ae57dafe240d0fcb4943557234ba81",
+   "copy": "Unreal/GroundTruth/ArtSource/Aircraft/glb/SM_Drone_FlightJet_RudderR.glb",
+   "copy_sha256": "64af4eafcff50527d834a4f0cc0417a032ae57dafe240d0fcb4943557234ba81",
+   "tris": 832,
+   "bounds_m": [
+    [
+     -4.7249,
+     -1.1525,
+     0.1107
+    ],
+    [
+     -3.8867,
+     -0.6857,
+     1.122
+    ]
+   ],
+   "authored_in": "script Blender/scripts/build_flight_jet.py --gt-surfaces (control surfaces split for deflection, 2026-11-28)"
   },
   {
    "kind": "mesh",

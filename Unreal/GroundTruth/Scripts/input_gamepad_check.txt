@@ -23,9 +23,10 @@ Fly 3.0 LT 1.0 5.0
 Fly 7.5 shot fly_lt_slow
 Fly 8.5 RT 1.0 5.0
 Fly 13.0 shot fly_rt_boost
-Fly 16.0 LeftY 1.0 2.0
+# 2026-11-29: the RIGHT stick flies (it was the left before), so the climb and descent are RightY.
+Fly 16.0 RightY 1.0 2.0
 Fly 17.6 shot fly_stick_up_climbing
-Fly 18.5 LeftY -1.0 2.0
+Fly 18.5 RightY -1.0 2.0
 Fly 20.1 shot fly_stick_down_descending
 Fly 21.0 KeyW 1 1.5
 Fly 22.3 shot fly_key_w_climb

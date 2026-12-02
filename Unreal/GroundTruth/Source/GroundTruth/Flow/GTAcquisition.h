@@ -5,8 +5,10 @@
 // At the relay the visitor must enter a UNIQUE 4-input sequence: 4 DISTINCT inputs drawn in random order from a pool of up to eight abstract
 // inputs: the pad face buttons A B X Y, the shoulder buttons LB RB and the triggers LT RT (Jake, 2026-11-12). With the full pool of 8 that is
 // 1,680 possible sequences; PoolSize 4 gives the old 24. Drawn from a seed and never equal to the previous run's. The abstract sequence is
-// device-independent; the labels are what differs (pad: A B X Y LB RB LT RT; keyboard: I J K L U O N M by default, both data). Strict: one
-// wrong press ends it, there is no retry. The window is REAL time: the caller passes the real (undilated) delta, so slow motion can never
+// device-independent; the labels are what differs (pad: A B X Y LB RB LT RT; keyboard: I J K L U O N M by default, both data). Four slots in order
+// (Jake, 2026-11-28): each press is judged against the ACTIVE slot only, right or wrong it fills that slot and the next one becomes active; after
+// the fourth press the sequence ends with N of 4 correct (partial credit). A press during the preview, once the first tile is showing, ends the
+// preview and is judged against slot 1 (it was silently dropped before, so the visitor's next press was judged as slot 1). The window is REAL time: the caller passes the real (undilated) delta, so slow motion can never
 // stretch it. Triggers are analog: the input layer turns them into a press with FGTAcqTriggerEdge (hysteresis, one press per pull).
 //
 // Call order each frame: Tick(RealDt) first, then Press(...) for every mapped press seen this frame. A press is judged at the end-of-frame time,
@@ -126,7 +128,7 @@ struct FGTAcqConfig
 	double ShowSeconds = 1.5;      // the whole sequence shown large before the live prompt
 	double WindowSeconds = 6.0;    // REAL time for all four inputs, from the live prompt; 0 = no window
 	double PerInputTimeoutSeconds = 0.0; // from each input's own prompt; 0 = none
-	double ResultSeconds = 1.0;    // GUESS: how long Success or Failed holds (the sting) before Done
+	double ResultSeconds = 1.6;    // how long the result holds before Done (1.6 s so the four green/red slots and "N of 4" read)
 
 	double TimingWindowSeconds = 1.2;  // an input pressed within this of its prompt earns the timing bonus
 	int AcquisitionBonus = 4000;
@@ -192,9 +194,11 @@ struct FGTAcqResult
 {
 	bool bFinished = false;     // Success or Failed has happened
 	bool bFullSuccess = false;  // all four inputs, in order
-	EGTAcqFail Fail = EGTAcqFail::None;
-	int Entered = 0;            // correct inputs before the end
-	int WrongInput = -1;        // the abstract input pressed wrongly (WrongInput failures), else -1
+	EGTAcqFail Fail = EGTAcqFail::None; // WrongInput: all four pressed, at least one wrong; Timeout: the window ran out first
+	int Entered = 0;            // CORRECT inputs (0..4): the partial credit
+	int Attempted = 0;          // slots judged so far (0..4), right or wrong; the active slot is this index
+	std::array<int8_t, 4> SlotOutcome = {0, 0, 0, 0}; // per slot: 1 right, -1 wrong, 0 not pressed
+	int WrongInput = -1;        // the first abstract input pressed wrongly, else -1
 	int Points = 0;             // acquisition points only (the relay award is GTScoring's)
 	double LiveSeconds = 0.0;   // real seconds in the live phase
 	std::array<double, 4> ResponseSeconds = {-1.0, -1.0, -1.0, -1.0}; // per correct input: prompt to press; -1 if never entered
@@ -211,7 +215,9 @@ struct FGTAcqSnapshot
 	EGTAcqState State = EGTAcqState::Idle;
 	FGTAcqSequence Sequence = {0, 1, 2, 3}; // valid from Armed on
 	int Entered = 0;                         // correct inputs so far
-	int Active = -1;                         // index of the input to press now (Entering only), else -1
+	int Attempted = 0;                       // slots judged so far, right or wrong
+	std::array<int8_t, 4> SlotOutcome = {0, 0, 0, 0}; // per slot: 1 right, -1 wrong, 0 not pressed
+	int Active = -1;                         // index of the slot to press now (Entering only), else -1
 	double ShowFraction = 0.0;               // 0..1 through the preview (Showing); 1 after
 	double WindowRemaining = 0.0;            // real seconds left in the window (Entering); the full window before; 0 after
 	double PerInputRemaining = -1.0;         // real seconds left for the active input; -1 when there is no per-input limit
@@ -293,21 +299,33 @@ public:
 		}
 	}
 
-	/** A mapped press. Counts only in Entering; ignored while armed or showing (nobody can learn it by mashing early) and after the end. */
+	/** A mapped press, judged against the active slot only; right or wrong, the next slot becomes active. Ignored while armed (no tile is showing)
+	 *  and after the end. During the preview, once the first tile is showing, a press ends the preview (all four tiles show) and counts for slot 1. */
 	void Press(EGTAcqInput Input)
 	{
-		if (State != EGTAcqState::Entering) { return; }
 		if (static_cast<int>(Input) >= Config.PoolSize) { return; } // not an input this run uses: not a mistake, just not a sequence key
-		const int Idx = Result.Entered;
-		if (static_cast<uint8_t>(Input) != Sequence[static_cast<size_t>(Idx)])
+		if (State == EGTAcqState::Showing && StateTime > 0.0) { Enter(EGTAcqState::Entering, 0.0); PromptStart = 0.0; }
+		if (State != EGTAcqState::Entering) { return; }
+		const int Idx = Result.Attempted;
+		if (Idx >= GTAcqSequenceLength) { return; }
+		const bool bRight = static_cast<uint8_t>(Input) == Sequence[static_cast<size_t>(Idx)];
+		Result.SlotOutcome[static_cast<size_t>(Idx)] = bRight ? 1 : -1;
+		if (bRight)
 		{
-			Finish(false, EGTAcqFail::WrongInput, static_cast<int>(Input), StateTime, 0.0);
-			return;
+			Result.ResponseSeconds[static_cast<size_t>(Idx)] = StateTime - PromptStart;
+			++Result.Entered;
 		}
-		Result.ResponseSeconds[static_cast<size_t>(Idx)] = StateTime - PromptStart;
+		else if (Result.WrongInput < 0)
+		{
+			Result.WrongInput = static_cast<int>(Input);
+		}
 		PromptStart = StateTime;
-		++Result.Entered;
-		if (Result.Entered >= GTAcqSequenceLength) { Finish(true, EGTAcqFail::None, -1, StateTime, 0.0); }
+		++Result.Attempted;
+		if (Result.Attempted >= GTAcqSequenceLength)
+		{
+			const bool bAll = Result.Entered >= GTAcqSequenceLength;
+			Finish(bAll, bAll ? EGTAcqFail::None : EGTAcqFail::WrongInput, Result.WrongInput, StateTime, 0.0);
+		}
 	}
 
 	EGTAcqState GetState() const { return State; }
@@ -322,13 +340,15 @@ public:
 		S.State = State;
 		S.Sequence = Sequence;
 		S.Entered = Result.Entered;
+		S.Attempted = Result.Attempted;
+		S.SlotOutcome = Result.SlotOutcome;
 		S.bFinished = Result.bFinished;
 		S.bFullSuccess = Result.bFullSuccess;
 		if (State == EGTAcqState::Showing) { S.ShowFraction = Config.ShowSeconds > 0.0 ? std::min(1.0, StateTime / Config.ShowSeconds) : 1.0; }
 		else if (State == EGTAcqState::Entering || IsFinished()) { S.ShowFraction = 1.0; }
 		if (State == EGTAcqState::Entering)
 		{
-			S.Active = Result.Entered;
+			S.Active = Result.Attempted;
 			S.WindowRemaining = Config.WindowSeconds > 0.0 ? std::max(0.0, Config.WindowSeconds - StateTime) : 0.0;
 			if (Config.PerInputTimeoutSeconds > 0.0) { S.PerInputRemaining = std::max(0.0, Config.PerInputTimeoutSeconds - (StateTime - PromptStart)); }
 		}
@@ -351,7 +371,7 @@ private:
 		Result.bFinished = true;
 		Result.bFullSuccess = bSuccess;
 		Result.Fail = Reason;
-		Result.WrongInput = Wrong;
+		Result.WrongInput = Result.WrongInput >= 0 ? Result.WrongInput : Wrong;
 		Result.LiveSeconds = LiveEnd;
 		int Points = 0;
 		if (bSuccess)

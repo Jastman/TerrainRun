@@ -5,6 +5,7 @@
 #include "FOBAssetAccessorFactory.h"
 #include "FOBObservedAssetAccessor.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
 #include "HttpModule.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/CommandLine.h"
@@ -83,6 +84,20 @@ std::string getCacheDatabaseName() {
       FPaths::Combine(*FPaths::ProjectSavedDir(), TEXT("Cesium"));
   if (!IFileManager::Get().DirectoryExists(*BaseDirectory)) {
     IFileManager::Get().MakeDirectory(*BaseDirectory, true);
+  }
+#elif PLATFORM_WINDOWS
+  // [Gemini GEM-OPS] Keep SQLite cache in %LOCALAPPDATA%\TerrainRun so OneDrive-synced repos avoid SQLite lock storms.
+  FString LocalAppData =
+      FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA"));
+  LocalAppData.TrimStartAndEndInline();
+  FString BaseDirectory;
+  if (!LocalAppData.IsEmpty()) {
+    BaseDirectory = FPaths::Combine(*LocalAppData, TEXT("TerrainRun"));
+    if (!IFileManager::Get().DirectoryExists(*BaseDirectory)) {
+      IFileManager::Get().MakeDirectory(*BaseDirectory, true);
+    }
+  } else {
+    BaseDirectory = FPaths::ProjectUserDir();
   }
 #else
   FString BaseDirectory = FPaths::ProjectUserDir();

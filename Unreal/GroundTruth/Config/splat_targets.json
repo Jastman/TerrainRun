@@ -1,122 +1,620 @@
 {
  "schema": 1,
- "note": "Mission splat targets (cropped offline with Tools/splat_crop, uploaded as one single-tile asset per LOD). The scan's ion token is NOT here: it is read at run time from GT_SPLAT_ION_TOKEN or ~/.config/groundtruth/cesium_ion_splat_token. Distances, heading and vertical offset are first guesses to tune by eye. structures: the boxes that stand over each scan (ghosted while it shows) and the Scan's pick, in the scan's own frame: east_m/north_m from the anchor, base_m above the anchor ground, heading_deg = compass heading of the box's y (size_y_m) axis, shape box|mast|round, exactly one mast = the pick. Frame trap: measure in the anchor frame (the splat's own metres from the crop origin), NOT the tileset ENU frame; they differ by the crop tool's origin_enu_m (substation 0,-5,453.5), so a layout read off tile ENU lands that far off (the substation was 5 m south until Nov 19). structures_from reuses another entry's structures (the same scan under another mission); the placement is always the entry's own.",
+ "note": "Mission splat targets (cropped offline with Tools/splat_crop, uploaded as one single-tile asset per LOD). The scan's ion token is NOT here: it is read at run time from GT_SPLAT_ION_TOKEN or ~/.config/groundtruth/cesium_ion_splat_token. Distances, heading and vertical offset are first guesses to tune by eye. structures: the boxes that stand over each scan (ghosted while it shows) and the Scan's pick, in the scan's own frame: east_m/north_m from the anchor, base_m above the anchor ground, heading_deg = compass heading of the box's y (size_y_m) axis, shape box|mast|round, exactly one mast = the pick. Frame trap: measure in the anchor frame (the splat's own metres from the crop origin), NOT the tileset ENU frame; they differ by the crop tool's origin_enu_m (substation 0,-5,453.5), so a layout read off tile ENU lands that far off (the substation was 5 m south until Nov 19). structures_from reuses another entry's structures (the same scan under another mission); the placement is always the entry's own. Anchor mode trap (2026-11-29): check the ion asset's extras.ion.georeferenced and its root transform first. A georeferenced tileset (the substation, the telescope) needs source_origin_lon_lat_height (the point its root transform puts the crop origin at); anchor tileset_point is only for a tileset with NO root transform (Cochem), because on a georeferenced one (0,0,0) becomes the Earth's centre and the splat is placed nowhere. terrain_hole_radius_m: size it from the scan's own coverage and its fit to the terrain (Tools/splat_crop/node_tools), not a round number.",
  "targets": {
   "vr_petrel_kauai_waimea": {
    "label": "French electrical substation (cropped disc, 4 LODs)",
-   "lod_asset_ids": [6153019, 6153020, 6153023, 6153024],
-   "switch_distances_m": [700, 300, 120],
+   "lod_asset_ids": [
+    6153019,
+    6153020,
+    6153023,
+    6153024
+   ],
+   "switch_distances_m": [
+    700,
+    300,
+    120
+   ],
    "hysteresis_m": 40,
    "prewarm_margin_m": 150,
    "activate_distance_m": 1200,
-   "source_origin_lon_lat_height": [4.66875, 45.265095, 453.5],
+   "source_origin_lon_lat_height": [
+    4.66875,
+    45.265095,
+    453.5
+   ],
    "source_heading_deg": 0,
-   "target_heading_deg": 0,
-   "vertical_offset_m": 0,
-   "terrain_hole_radius_m": 50,
+   "target_heading_deg": 272,
+   "vertical_offset_m": -1.2,
+   "terrain_hole_radius_m": 34,
    "maximum_screen_space_error": 16,
    "structures": {
     "name": "Substation",
     "parts": [
-     {"name": "Control building", "category": "shelter", "shape": "box", "east_m": -15.5, "north_m": 2.9, "base_m": 2.3, "size_x_m": 13.7, "size_y_m": 9.1, "height_m": 4.4, "heading_deg": 68, "note": "Control room"},
-     {"name": "Relay house", "category": "comms", "shape": "box", "east_m": -8.7, "north_m": -14.0, "base_m": 1.5, "size_x_m": 14.2, "size_y_m": 8.6, "height_m": 5.2, "heading_deg": 70, "note": "Protection relays and links"},
-     {"name": "Staff house", "category": "shelter", "shape": "box", "east_m": -29.4, "north_m": -28.6, "base_m": 5.1, "size_x_m": 19.7, "size_y_m": 13.5, "height_m": 7.4, "heading_deg": 66, "note": "Operators' quarters"},
-     {"name": "Store building", "category": "storage", "shape": "box", "east_m": 4.0, "north_m": -32.5, "base_m": 2.0, "size_x_m": 7.5, "size_y_m": 29.0, "height_m": 6.3, "heading_deg": 54, "note": "Spares and stores"},
-     {"name": "Stone tower", "category": "shelter", "shape": "box", "east_m": 27.9, "north_m": 7.5, "base_m": -3.5, "size_x_m": 6.2, "size_y_m": 7.5, "height_m": 16.3, "heading_deg": 69, "note": "Old stone tower"},
-     {"name": "Switchgear bays", "category": "power", "shape": "box", "east_m": 8.9, "north_m": 15.6, "base_m": 0.0, "size_x_m": 21.8, "size_y_m": 6.4, "height_m": 6.0, "heading_deg": 49, "note": "Outdoor switchgear"},
-     {"name": "Transformer bay", "category": "power", "shape": "box", "east_m": 8.6, "north_m": -10.4, "base_m": 0.2, "size_x_m": 7.6, "size_y_m": 11.0, "height_m": 3.2, "heading_deg": 69, "note": "Power transformer"},
-     {"name": "Lattice pylon", "category": "power", "shape": "mast", "east_m": -20.3, "north_m": 16.8, "base_m": 3.4, "size_x_m": 3.0, "size_y_m": 3.0, "height_m": 20.5, "heading_deg": 31, "note": "Three-phase line pylon"}
+     {
+      "name": "Control building",
+      "category": "shelter",
+      "shape": "box",
+      "east_m": -15.5,
+      "north_m": 2.9,
+      "base_m": 2.3,
+      "size_x_m": 13.7,
+      "size_y_m": 9.1,
+      "height_m": 4.4,
+      "heading_deg": 68,
+      "note": "Control room"
+     },
+     {
+      "name": "Relay house",
+      "category": "comms",
+      "shape": "box",
+      "east_m": -8.7,
+      "north_m": -14.0,
+      "base_m": 1.5,
+      "size_x_m": 14.2,
+      "size_y_m": 8.6,
+      "height_m": 5.2,
+      "heading_deg": 70,
+      "note": "Protection relays and links"
+     },
+     {
+      "name": "Staff house",
+      "category": "shelter",
+      "shape": "box",
+      "east_m": -29.4,
+      "north_m": -28.6,
+      "base_m": 5.1,
+      "size_x_m": 19.7,
+      "size_y_m": 13.5,
+      "height_m": 7.4,
+      "heading_deg": 66,
+      "note": "Operators' quarters"
+     },
+     {
+      "name": "Store building",
+      "category": "storage",
+      "shape": "box",
+      "east_m": 4.0,
+      "north_m": -32.5,
+      "base_m": 2.0,
+      "size_x_m": 7.5,
+      "size_y_m": 29.0,
+      "height_m": 6.3,
+      "heading_deg": 54,
+      "note": "Spares and stores"
+     },
+     {
+      "name": "Stone tower",
+      "category": "shelter",
+      "shape": "box",
+      "east_m": 27.9,
+      "north_m": 7.5,
+      "base_m": -3.5,
+      "size_x_m": 6.2,
+      "size_y_m": 7.5,
+      "height_m": 16.3,
+      "heading_deg": 69,
+      "note": "Old stone tower"
+     },
+     {
+      "name": "Switchgear bays",
+      "category": "power",
+      "shape": "box",
+      "east_m": 8.9,
+      "north_m": 15.6,
+      "base_m": 0.0,
+      "size_x_m": 21.8,
+      "size_y_m": 6.4,
+      "height_m": 6.0,
+      "heading_deg": 49,
+      "note": "Outdoor switchgear"
+     },
+     {
+      "name": "Transformer bay",
+      "category": "power",
+      "shape": "box",
+      "east_m": 8.6,
+      "north_m": -10.4,
+      "base_m": 0.2,
+      "size_x_m": 7.6,
+      "size_y_m": 11.0,
+      "height_m": 3.2,
+      "heading_deg": 69,
+      "note": "Power transformer"
+     },
+     {
+      "name": "Lattice pylon",
+      "category": "power",
+      "shape": "mast",
+      "east_m": -20.3,
+      "north_m": 16.8,
+      "base_m": 3.4,
+      "size_x_m": 3.0,
+      "size_y_m": 3.0,
+      "height_m": 20.5,
+      "heading_deg": 31,
+      "note": "Three-phase line pylon"
+     }
     ],
     "components": [
-     {"name": "Upper crossarm", "role": "Carries the top phase", "spec": "1 of 3 phases", "shape": "box", "side_m": 0.0, "along_m": 0.0, "z_m": 22.6, "size_x_m": 1.4, "size_y_m": 5.0, "size_z_m": 0.8},
-     {"name": "Middle crossarm", "role": "Carries the middle phase", "spec": "1 of 3 phases", "shape": "box", "side_m": 0.0, "along_m": 0.0, "z_m": 18.8, "size_x_m": 1.4, "size_y_m": 6.3, "size_z_m": 0.8},
-     {"name": "Lower crossarm", "role": "Carries the lower phase", "spec": "1 of 3 phases", "shape": "box", "side_m": 0.0, "along_m": 0.0, "z_m": 15.2, "size_x_m": 1.6, "size_y_m": 6.0, "size_z_m": 0.8}
+     {
+      "name": "Upper crossarm",
+      "role": "Carries the top phase",
+      "spec": "1 of 3 phases",
+      "shape": "box",
+      "side_m": 0.0,
+      "along_m": 0.0,
+      "z_m": 22.6,
+      "size_x_m": 1.4,
+      "size_y_m": 5.0,
+      "size_z_m": 0.8
+     },
+     {
+      "name": "Middle crossarm",
+      "role": "Carries the middle phase",
+      "spec": "1 of 3 phases",
+      "shape": "box",
+      "side_m": 0.0,
+      "along_m": 0.0,
+      "z_m": 18.8,
+      "size_x_m": 1.4,
+      "size_y_m": 6.3,
+      "size_z_m": 0.8
+     },
+     {
+      "name": "Lower crossarm",
+      "role": "Carries the lower phase",
+      "spec": "1 of 3 phases",
+      "shape": "box",
+      "side_m": 0.0,
+      "along_m": 0.0,
+      "z_m": 15.2,
+      "size_x_m": 1.6,
+      "size_y_m": 6.0,
+      "size_z_m": 0.8
+     }
     ]
    }
   },
   "real_lantern_zion": {
    "label": "Cochem Imperial Castle (Dok11, CC BY 4.0; cropped disc, local frame, 4 LODs)",
-   "lod_asset_ids": [6153034, 6153038, 6153042, 6153046],
+   "lod_asset_ids": [
+    6153034,
+    6153038,
+    6153042,
+    6153046
+   ],
    "anchor": "tileset_point",
-   "tileset_point": [0, 0, 0],
-   "local_up_axis": [0, 0, 1],
+   "tileset_point": [
+    0,
+    0,
+    0
+   ],
+   "local_up_axis": [
+    0,
+    0,
+    1
+   ],
    "uniform_scale": 1.0,
-   "switch_distances_m": [500, 220, 90],
+   "switch_distances_m": [
+    500,
+    220,
+    90
+   ],
    "hysteresis_m": 30,
    "prewarm_margin_m": 120,
    "activate_distance_m": 1000,
    "source_heading_deg": 0,
    "target_heading_deg": 115,
    "vertical_offset_m": 0,
-   "terrain_hole_radius_m": 70,
+   "terrain_hole_radius_m": 0,
+   "finest_within_m": 300,
    "maximum_screen_space_error": 16,
    "structures": {
     "name": "Cochem castle",
     "scan_radius_scale": 1.8,
     "scan_height_add_m": 40,
     "parts": [
-     {"name": "Keep tower", "category": "comms", "shape": "mast", "east_m": 3.3, "north_m": -4.0, "base_m": 16.0, "size_x_m": 10.0, "size_y_m": 10.5, "height_m": 34.0, "heading_deg": 48, "note": "Highest tower, widest view"},
-     {"name": "Great hall", "category": "shelter", "shape": "box", "east_m": 14.3, "north_m": -11.5, "base_m": 16.0, "size_x_m": 9.9, "size_y_m": 19.9, "height_m": 21.0, "heading_deg": 61, "note": "Great hall"},
-     {"name": "West wing", "category": "shelter", "shape": "box", "east_m": -6.5, "north_m": -1.1, "base_m": 16.0, "size_x_m": 12.7, "size_y_m": 7.7, "height_m": 16.0, "heading_deg": 53, "note": "Living quarters"},
-     {"name": "East wing", "category": "storage", "shape": "box", "east_m": 37.7, "north_m": -13.4, "base_m": 13.4, "size_x_m": 24.4, "size_y_m": 13.1, "height_m": 19.4, "heading_deg": 70, "note": "Stores and cellars"},
-     {"name": "Gate hall", "category": "shelter", "shape": "box", "east_m": 27.7, "north_m": -33.2, "base_m": 10.6, "size_x_m": 14.2, "size_y_m": 10.4, "height_m": 17.6, "heading_deg": 2, "note": "Gatehouse"},
-     {"name": "North wing", "category": "power", "shape": "box", "east_m": 7.2, "north_m": 20.7, "base_m": 15.0, "size_x_m": 9.5, "size_y_m": 20.8, "height_m": 10.0, "heading_deg": 24, "note": "Service wing, generators and fuel"}
+     {
+      "name": "Keep tower",
+      "category": "comms",
+      "shape": "mast",
+      "east_m": 3.3,
+      "north_m": -4.0,
+      "base_m": 16.0,
+      "size_x_m": 10.0,
+      "size_y_m": 10.5,
+      "height_m": 34.0,
+      "heading_deg": 48,
+      "note": "Highest tower, widest view"
+     },
+     {
+      "name": "Great hall",
+      "category": "shelter",
+      "shape": "box",
+      "east_m": 14.3,
+      "north_m": -11.5,
+      "base_m": 16.0,
+      "size_x_m": 9.9,
+      "size_y_m": 19.9,
+      "height_m": 21.0,
+      "heading_deg": 61,
+      "note": "Great hall"
+     },
+     {
+      "name": "West wing",
+      "category": "shelter",
+      "shape": "box",
+      "east_m": -6.5,
+      "north_m": -1.1,
+      "base_m": 16.0,
+      "size_x_m": 12.7,
+      "size_y_m": 7.7,
+      "height_m": 16.0,
+      "heading_deg": 53,
+      "note": "Living quarters"
+     },
+     {
+      "name": "East wing",
+      "category": "storage",
+      "shape": "box",
+      "east_m": 37.7,
+      "north_m": -13.4,
+      "base_m": 13.4,
+      "size_x_m": 24.4,
+      "size_y_m": 13.1,
+      "height_m": 19.4,
+      "heading_deg": 70,
+      "note": "Stores and cellars"
+     },
+     {
+      "name": "Gate hall",
+      "category": "shelter",
+      "shape": "box",
+      "east_m": 27.7,
+      "north_m": -33.2,
+      "base_m": 10.6,
+      "size_x_m": 14.2,
+      "size_y_m": 10.4,
+      "height_m": 17.6,
+      "heading_deg": 2,
+      "note": "Gatehouse"
+     },
+     {
+      "name": "North wing",
+      "category": "power",
+      "shape": "box",
+      "east_m": 7.2,
+      "north_m": 20.7,
+      "base_m": 15.0,
+      "size_x_m": 9.5,
+      "size_y_m": 20.8,
+      "height_m": 10.0,
+      "heading_deg": 24,
+      "note": "Service wing, generators and fuel"
+     }
     ],
     "components": [
-     {"name": "Spire tip", "role": "Top of the keep", "spec": "5 m finial", "shape": "box", "side_m": 0.0, "along_m": 0.0, "z_m": 61.5, "size_x_m": 0.8, "size_y_m": 0.8, "size_z_m": 5.0},
-     {"name": "Roof spire", "role": "Crowns the keep", "spec": "9 m spire", "shape": "box", "side_m": 0.0, "along_m": 0.0, "z_m": 55.7, "size_x_m": 6.0, "size_y_m": 6.0, "size_z_m": 9.4},
-     {"name": "East turret", "role": "Corner watch post", "spec": "6 m turret", "shape": "box", "side_m": 5.0, "along_m": 5.25, "z_m": 54.0, "size_x_m": 2.6, "size_y_m": 2.6, "size_z_m": 6.0},
-     {"name": "West turret", "role": "Corner watch post", "spec": "6 m turret", "shape": "box", "side_m": -5.0, "along_m": -5.25, "z_m": 54.0, "size_x_m": 2.6, "size_y_m": 2.6, "size_z_m": 6.0}
+     {
+      "name": "Spire tip",
+      "role": "Top of the keep",
+      "spec": "5 m finial",
+      "shape": "box",
+      "side_m": 0.0,
+      "along_m": 0.0,
+      "z_m": 60.5,
+      "size_x_m": 0.8,
+      "size_y_m": 0.8,
+      "size_z_m": 5.0
+     },
+     {
+      "name": "Roof spire",
+      "role": "Crowns the keep",
+      "spec": "9 m spire",
+      "shape": "box",
+      "side_m": 0.0,
+      "along_m": 0.0,
+      "z_m": 55.7,
+      "size_x_m": 6.0,
+      "size_y_m": 6.0,
+      "size_z_m": 9.4
+     },
+     {
+      "name": "East turret",
+      "role": "Corner watch post",
+      "spec": "6 m turret",
+      "shape": "box",
+      "side_m": 3.8,
+      "along_m": 4.0,
+      "z_m": 54.6,
+      "size_x_m": 2.6,
+      "size_y_m": 2.6,
+      "size_z_m": 6.0
+     },
+     {
+      "name": "West turret",
+      "role": "Corner watch post",
+      "spec": "6 m turret",
+      "shape": "box",
+      "side_m": -3.8,
+      "along_m": -4.0,
+      "z_m": 54.6,
+      "size_x_m": 2.6,
+      "size_y_m": 2.6,
+      "size_z_m": 6.0
+     }
     ]
    }
   },
   "real_petrel_snake": {
-   "label": "Radio Telescope 54, Byurakan (sails/ilia1395, CC BY 4.0; cropped disc, local frame, 4 LODs)",
-   "lod_asset_ids": [6153528, 6153534, 6153538, 6153542],
-   "anchor": "tileset_point",
-   "tileset_point": [0, 0, 0],
-   "local_up_axis": [0, 0, 1],
-   "uniform_scale": 1.0,
-   "switch_distances_m": [600, 260, 100],
+   "label": "Radio Telescope 54, Byurakan (sails/ilia1395, CC BY 4.0; cropped disc, ion-georeferenced at the crop origin, 4 LODs)",
+   "lod_asset_ids": [
+    6153528,
+    6153534,
+    6153538,
+    6153542
+   ],
+   "source_origin_lon_lat_height": [
+    44.240848789,
+    40.350902166,
+    1721.207
+   ],
+   "switch_distances_m": [
+    600,
+    260,
+    100
+   ],
    "hysteresis_m": 30,
    "prewarm_margin_m": 120,
    "activate_distance_m": 1100,
    "source_heading_deg": 0,
    "target_heading_deg": 0,
    "vertical_offset_m": 0,
-   "terrain_hole_radius_m": 45,
+   "terrain_hole_radius_m": 29,
    "maximum_screen_space_error": 16,
    "structures": {
     "name": "Byurakan telescope",
     "parts": [
-     {"name": "Reflector dish", "category": "comms", "shape": "round", "east_m": -0.6, "north_m": -1.2, "base_m": -28.5, "size_x_m": 57.0, "height_m": 28.5, "heading_deg": 0, "note": "Main reflector bowl"},
-     {"name": "Feed cabin", "category": "comms", "shape": "mast", "east_m": -0.9, "north_m": -2.4, "base_m": 6.0, "size_x_m": 4.7, "size_y_m": 4.4, "height_m": 8.7, "heading_deg": 52, "note": "Receivers at the focus"},
-     {"name": "Operations hall", "category": "shelter", "shape": "box", "east_m": 33.2, "north_m": 16.7, "base_m": 1.0, "size_x_m": 19.0, "size_y_m": 6.0, "height_m": 10.3, "heading_deg": 60, "note": "Control and operations"}
+     {
+      "name": "Reflector dish",
+      "category": "comms",
+      "shape": "round",
+      "east_m": -0.6,
+      "north_m": -1.2,
+      "base_m": -28.5,
+      "size_x_m": 57.0,
+      "height_m": 28.5,
+      "heading_deg": 0,
+      "note": "Main reflector bowl"
+     },
+     {
+      "name": "Feed cabin",
+      "category": "comms",
+      "shape": "mast",
+      "east_m": -0.9,
+      "north_m": -2.4,
+      "base_m": 6.0,
+      "size_x_m": 4.7,
+      "size_y_m": 4.4,
+      "height_m": 8.7,
+      "heading_deg": 52,
+      "note": "Receivers at the focus"
+     },
+     {
+      "name": "Operations hall",
+      "category": "shelter",
+      "shape": "box",
+      "east_m": 33.2,
+      "north_m": 16.7,
+      "base_m": 1.0,
+      "size_x_m": 19.0,
+      "size_y_m": 6.0,
+      "height_m": 10.3,
+      "heading_deg": 60,
+      "note": "Control and operations"
+     }
     ],
     "components": [
-     {"name": "Feed horn", "role": "Collects the signal at the focus", "spec": "Prime focus", "shape": "box", "side_m": 0.0, "along_m": 0.0, "z_m": 13.9, "size_x_m": 1.0, "size_y_m": 1.0, "size_z_m": 1.6},
-     {"name": "Equipment band", "role": "Receivers and electronics", "spec": "5 m ring", "shape": "box", "side_m": 0.0, "along_m": 0.0, "z_m": 11.3, "size_x_m": 5.0, "size_y_m": 5.0, "size_z_m": 1.0},
-     {"name": "Support hub", "role": "Carries the cabin on its struts", "spec": "3.6 m hub", "shape": "box", "side_m": 0.0, "along_m": 0.0, "z_m": 7.0, "size_x_m": 3.6, "size_y_m": 3.6, "size_z_m": 2.0}
+     {
+      "name": "Feed horn",
+      "role": "Collects the signal at the focus",
+      "spec": "Prime focus",
+      "shape": "box",
+      "side_m": 0.0,
+      "along_m": 0.0,
+      "z_m": 13.9,
+      "size_x_m": 1.0,
+      "size_y_m": 1.0,
+      "size_z_m": 1.6
+     },
+     {
+      "name": "Equipment band",
+      "role": "Receivers and electronics",
+      "spec": "5 m ring",
+      "shape": "box",
+      "side_m": 0.0,
+      "along_m": 0.0,
+      "z_m": 11.3,
+      "size_x_m": 5.0,
+      "size_y_m": 5.0,
+      "size_z_m": 1.0
+     },
+     {
+      "name": "Support hub",
+      "role": "Carries the cabin on its struts",
+      "spec": "3.6 m hub",
+      "shape": "box",
+      "side_m": 0.0,
+      "along_m": 0.0,
+      "z_m": 7.0,
+      "size_x_m": 3.6,
+      "size_y_m": 3.6,
+      "size_z_m": 2.0
+     }
     ]
    }
   },
-  "real_halcyon_wadirum": {
+  "real_halcyon_lauterbrunnen": {
    "label": "Radio Telescope 54, Byurakan (sails/ilia1395, CC BY 4.0; same four LOD assets as real_petrel_snake; jet-speed streaming margins)",
-   "lod_asset_ids": [6153528, 6153534, 6153538, 6153542],
-   "anchor": "tileset_point",
-   "tileset_point": [0, 0, 0],
-   "local_up_axis": [0, 0, 1],
-   "uniform_scale": 1.0,
-   "switch_distances_m": [600, 260, 100],
+   "lod_asset_ids": [
+    6153528,
+    6153534,
+    6153538,
+    6153542
+   ],
+   "source_origin_lon_lat_height": [
+    44.240848789,
+    40.350902166,
+    1721.207
+   ],
+   "switch_distances_m": [
+    600,
+    260,
+    100
+   ],
    "hysteresis_m": 30,
    "prewarm_margin_m": 350,
    "activate_distance_m": 1800,
    "source_heading_deg": 0,
-   "target_heading_deg": 0,
+   "target_heading_deg": 90,
    "vertical_offset_m": 0,
-   "terrain_hole_radius_m": 45,
+   "terrain_hole_radius_m": 29,
+   "splat_color_scale": 0.6,
    "maximum_screen_space_error": 16,
    "structures_from": "real_petrel_snake"
+  },
+  "real_lantern_manhattan": {
+    "label": "30 Rockefeller Plaza (TR-01 GLASS CANYON): real 260 m limestone Art Deco slab at Rockefeller Center, Midtown Manhattan, rendered by Cesium OSM Buildings (OSM way 487519790). Scene target, no splat.",
+    "scene_target": true,
+    "source_heading_deg": 0,
+    "target_heading_deg": 0,
+    "vertical_offset_m": 0,
+    "structures": {
+      "name": "30 Rockefeller Plaza",
+      "note": "OSM w/487519790 (260 m, 70 floors) with its stepped building:parts (45, 125 to 190, 220 to 260 m) and the 6th Avenue annex w/145341264; probe on 6th Avenue, west face.",
+      "scan_radius_scale": 3.5,
+      "scan_height_add_m": 90,
+      "acquire_eye_add_m": 12,
+      "acquire_back_m": 120,
+      "acquire_stencil_m": 8,
+      "acquire_margin_m": 8,
+      "recap_radius_m": 170,
+      "recap_height_m": 170,
+      "recap_look_m": 120,
+      "component_height_from_ground": true,
+      "parts": [
+        {
+          "name": "Avenue annex",
+          "category": "shelter",
+          "shape": "box",
+          "east_m": 97.5,
+          "north_m": -6.9,
+          "base_m": 0.84,
+          "size_x_m": 61.0,
+          "size_y_m": 80.0,
+          "height_m": 43.0,
+          "heading_deg": 131.0,
+          "probe_east_m": 16.5,
+          "probe_north_m": 7.1,
+          "note": "Low wing on 6th Avenue (1250 Avenue of the Americas side)"
+        },
+        {
+          "name": "Lower slab",
+          "category": "shelter",
+          "shape": "box",
+          "east_m": 143.5,
+          "north_m": -35.9,
+          "base_m": 1.24,
+          "size_x_m": 32.0,
+          "size_y_m": 100.0,
+          "height_m": 175.0,
+          "heading_deg": 120.0,
+          "probe_east_m": 16.5,
+          "probe_north_m": 7.1,
+          "note": "Limestone slab with the setbacks, floors 1 to about 50"
+        },
+        {
+          "name": "Upper slab",
+          "category": "comms",
+          "shape": "mast",
+          "east_m": 143.5,
+          "north_m": -35.9,
+          "base_m": 176.24,
+          "size_x_m": 32.0,
+          "size_y_m": 92.0,
+          "height_m": 70.0,
+          "heading_deg": 120.0,
+          "probe_east_m": 16.5,
+          "probe_north_m": 7.1,
+          "note": "Upper setbacks, floors about 50 to 65"
+        },
+        {
+          "name": "Crown",
+          "category": "power",
+          "shape": "box",
+          "east_m": 143.5,
+          "north_m": -35.9,
+          "base_m": 246.24,
+          "size_x_m": 23.0,
+          "size_y_m": 71.0,
+          "height_m": 15.0,
+          "heading_deg": 117.0,
+          "probe_east_m": 16.5,
+          "probe_north_m": 7.1,
+          "note": "Top of the Rock decks and roof, 260 m"
+        }
+      ],
+      "components": [
+        {
+          "name": "Top of the Rock",
+          "role": "Observation decks on the roof",
+          "spec": "Floors 67 to 70, 260 m (853 ft)",
+          "shape": "box",
+          "side_m": 0.0,
+          "along_m": 0.0,
+          "z_m": 256.24,
+          "size_x_m": 23.0,
+          "size_y_m": 71.0,
+          "size_z_m": 10.0
+        },
+        {
+          "name": "Rainbow Room floors",
+          "role": "Highest setback below the decks",
+          "spec": "Floors 64 to 66",
+          "shape": "box",
+          "side_m": 0.0,
+          "along_m": 0.0,
+          "z_m": 241.24,
+          "size_x_m": 32.5,
+          "size_y_m": 92.5,
+          "size_z_m": 12.0
+        },
+        {
+          "name": "Setback ladder",
+          "role": "The stepped Art Deco profile",
+          "spec": "Setbacks at about 125, 175, 190, 220 m",
+          "shape": "box",
+          "side_m": 0.0,
+          "along_m": 0.0,
+          "z_m": 176.24,
+          "size_x_m": 32.5,
+          "size_y_m": 98.5,
+          "size_z_m": 90.0
+        },
+        {
+          "name": "Limestone shaft",
+          "role": "Indiana limestone with aluminium spandrels",
+          "spec": "Floors 12 to 35",
+          "shape": "box",
+          "side_m": 0.0,
+          "along_m": 0.0,
+          "z_m": 86.24,
+          "size_x_m": 32.0,
+          "size_y_m": 100.0,
+          "size_z_m": 80.0
+        }
+      ]
+    }
   }
  }
 }

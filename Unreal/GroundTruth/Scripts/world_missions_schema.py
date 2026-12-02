@@ -98,7 +98,13 @@ MISSION_SCHEMA = _obj({
                      "imagery_source": {"enum": ["bing_aerial", "sentinel2"]}, "google_3d_tiles": _BOOL, "note": _STR}),
     "lighting": _obj({"time_zone": _NUM, "solar_time": {"type": "number", "minimum": 0, "maximum": 24},
                       "day": {"type": "integer", "minimum": 1, "maximum": 31}, "month": {"type": "integer", "minimum": 1, "maximum": 12},
-                      "year": {"type": "integer", "minimum": 2000, "maximum": 2100}, "use_daylight_saving_time": _BOOL}),
+                      "year": {"type": "integer", "minimum": 2000, "maximum": 2100}, "use_daylight_saving_time": _BOOL,
+                      # optional per-mission volumetric cloud layer (GTGreyboxMission.h; 2026-11-28, Lauterbrunnen)
+                      "clouds_bottom_km": {"type": "number", "minimum": 0, "maximum": 20},
+                      "clouds_height_km": {"type": "number", "minimum": 0.2, "maximum": 10},
+                      # optional height at which the map's baked exponential height fog has its authored density (GTGreyboxMission.h; WINDOWS-FIX 2026-11-29)
+                      "fog_ref_height_m": {"type": "number", "minimum": -500, "maximum": 9000}},
+                     required=["time_zone", "solar_time", "day", "month", "year", "use_daylight_saving_time"]),
     "route_facts": _obj({"source": _STR, "crest_m": {"type": "number", "minimum": 0}, "drop_m": {"type": "number", "minimum": 0},
                          "exposed_stretches": {"type": "integer", "minimum": 0}, "exposed_note": _STR, "bends": {"type": "integer", "minimum": 0},
                          "bends_source": _STR}, required=["source", "crest_m", "drop_m", "exposed_stretches"]),

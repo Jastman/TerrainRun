@@ -9,13 +9,14 @@
 
   -Force      build even when nothing is new     -Launch  start the editor (or the packaged game with -Package) afterwards
   -Zip        zip the packaged build to Saved\Packaged\TerrainRun-Win-<commit>.zip (to hand to someone without Unreal)
+  -Offline    build the folder as it is, with no git at all (a copy from a thumbstick, or GitHub unreachable). Implies -Force.
 
   Never discards local work: it refuses to pull when tracked files are modified, or when you are not on -Branch.
   Never prints or writes the Cesium ion token.
 #>
 [CmdletBinding()]
 param(
-  [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
+  [string]$RepoRoot = "",
   [string]$UERoot = "",
   [string]$Branch = "main",
   [switch]$Force,
@@ -23,12 +24,19 @@ param(
   [switch]$Package,
   [switch]$Zip,
   [switch]$Launch,
-  [int]$WatchMinutes = 0
+  [int]$WatchMinutes = 0,
+  [switch]$Offline
 )
 $ErrorActionPreference = "Stop"
+# [Gemini GEM-OPS] Resolve RepoRoot after param() so PowerShell 5.1 wrapped/-File invocations where $PSScriptRoot is empty inside param() still work.
+if (-not $RepoRoot) {
+  $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+  $RepoRoot = Split-Path -Parent $scriptDir
+}
 $MinFreeGiB = 25
 
 function Say($m) { Write-Host ("[{0}] {1}" -f (Get-Date -Format "HH:mm:ss"), $m) }
+function Short($c) { if (-not $c) { "never" } elseif ($c -like "offline-*" -or $c.Length -le 8) { $c } else { $c.Substring(0,8) } }
 function Fail($m) { Write-Host "REFUSING: $m" -ForegroundColor Red; throw $m }
 
 function Find-UE {
@@ -57,15 +65,22 @@ function Invoke-Once {
   New-Item -ItemType Directory -Force (Split-Path $stateFile) | Out-Null
   $state = if (Test-Path $stateFile) { Get-Content $stateFile -Raw | ConvertFrom-Json } else { $null }
 
+  $lastBuilt = if ($state) { $state.lastBuiltCommit } else { "" }
+  if ($Offline) {
+    # No git: the folder is the source of truth. Name the build after the Mac commit in MIRROR_INFO.txt, else the time.
+    $info = Join-Path $RepoRoot "MIRROR_INFO.txt"
+    $local = if ((Test-Path $info) -and ((Get-Content $info -Raw) -match 'at ([0-9a-f]{7,40})')) { "offline-$($Matches[1])" } else { "offline-" + (Get-Date -Format "yyyyMMddHHmm") }
+    $remote = $local; $cur = $Branch; $needPull = $false; $needBuild = $true
+  } else {
   & git -C $RepoRoot fetch origin $Branch --quiet
-  if ($LASTEXITCODE -ne 0) { Fail "git fetch failed (network or sign-in: run 'gh auth login')." }
+  if ($LASTEXITCODE -ne 0) { Fail "git fetch failed (network or sign-in: run 'gh auth login'). To build this folder as it is, add -Offline." }
   $local  = (& git -C $RepoRoot rev-parse HEAD).Trim()
   $remote = (& git -C $RepoRoot rev-parse "origin/$Branch").Trim()
   $cur    = (& git -C $RepoRoot rev-parse --abbrev-ref HEAD).Trim()
-  $lastBuilt = if ($state) { $state.lastBuiltCommit } else { "" }
   $needPull  = ($local -ne $remote)
   $needBuild = $Force -or $needPull -or ($lastBuilt -ne $remote) -or ($Package -and -not (Test-Path (Join-Path $RepoRoot "Saved\Packaged\GroundTruth-Win\Windows\GroundTruth.exe")) )
-  Say ("local {0}  remote {1}  last built {2}" -f $local.Substring(0,8), $remote.Substring(0,8), $(if ($lastBuilt) { $lastBuilt.Substring(0,8) } else { "never" }))
+  }
+  Say ("local {0}  remote {1}  last built {2}" -f (Short $local), (Short $remote), (Short $lastBuilt))
   if ($CheckOnly) { Say $(if ($needPull) { "UPDATE AVAILABLE" } elseif ($needBuild) { "up to date, but not built yet" } else { "up to date and built" }); return }
   if (-not $needBuild) { Say "Nothing new. (use -Force to rebuild)"; return }
 
@@ -87,7 +102,7 @@ function Invoke-Once {
   $logDir = Join-Path $RepoRoot "Saved\Logs\sync"; New-Item -ItemType Directory -Force $logDir | Out-Null
   $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
   $log = Join-Path $logDir "build-$stamp.log"
-  $head = (& git -C $RepoRoot rev-parse HEAD).Trim()
+  $head = if ($Offline) { $local } else { (& git -C $RepoRoot rev-parse HEAD).Trim() }
   $ok = $false
 
   Say "Building GroundTruthEditor Win64 Development (log: $log) ..."
@@ -97,16 +112,24 @@ function Invoke-Once {
     if ($Package) {
       Say "Cooking and packaging (slow) ..."
       $out = Join-Path $RepoRoot "Saved\Packaged"
+      # WINDOWS-FIX: stage outside the repo. When the repo sits in OneDrive, OneDrive turns the staged folders into read-only cloud placeholders and
+      # UAT then fails with "Failed to delete staging directory ... Access denied" on the next run. See WINDOWS_FIXES.md.
+      $stageDir = Join-Path $env:LOCALAPPDATA "TerrainRun\Staged"
       & "$UE\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$Proj" -noP4 -platform=Win64 -clientconfig=Development `
-        -build -cook -stage -pak -archive "-archivedirectory=$out" `
-        "-map=GT_Petrel_Waimea+GT_Lantern_Zion+GT_Halcyon_WadiRum" -unattended -utf8output -nocompileeditor -NoHotReload 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
+        -build -cook -stage -pak -archive "-archivedirectory=$out" "-stagingdirectory=$stageDir" `
+        "-map=GT_Petrel_Waimea+GT_Lantern_Zion+GT_Halcyon_WadiRum+GT_Lantern_Manhattan_OSM" -unattended -utf8output -nocompileeditor -NoHotReload 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
       if ($LASTEXITCODE -ne 0) { $ok = $false }
       else {
         # booth_launch_win.ps1 expects Saved\Packaged\GroundTruth-Win\Windows\GroundTruth.exe
-        $staged = Join-Path $RepoRoot "Saved\StagedBuilds\Windows"
+        # WINDOWS-FIX: -archivedirectory puts the finished package in <out>\Windows; the old path (repo-root Saved\StagedBuilds) never exists
+        # (UE stages under <project>\Saved\StagedBuilds). See WINDOWS_FIXES.md.
+        $staged = Join-Path $out "Windows"
         $final  = Join-Path $out "GroundTruth-Win\Windows"
         if (Test-Path "$staged\GroundTruth.exe") {
-          robocopy $staged $final /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+          # WINDOWS-FIX 2026-11-29: /XD Saved. A plain /MIR deleted the packaged game's own data on every package: GroundTruth\Saved holds the leaderboard
+          # (Leaderboard\*.tsv), the flight records the Recap QR looks up, the logs and the screenshots. /XD also protects the destination's Saved from the purge.
+          # [Gemini GEM-OPS] Also exclude cesium-request-cache.sqlite* so /MIR never wipes cached tile DBs in the packaged folder.
+          robocopy $staged $final /MIR /XD Saved /XF cesium-request-cache.sqlite* /NFL /NDL /NJH /NJS /NP | Out-Null
           if ($LASTEXITCODE -ge 8) { $ok = $false } else { $global:LASTEXITCODE = 0 }
         } else { Write-Warning "No GroundTruth.exe in $staged; check the log."; $ok = $false }
       }
@@ -120,12 +143,24 @@ function Invoke-Once {
     Get-Content $log -Tail 40
     throw "build failed"
   }
-  Say ("BUILD OK at commit {0}" -f $head.Substring(0,8))
+  Say ("BUILD OK at commit {0}" -f (Short $head))
 
   if ($Package -and $Zip) {
-    $zip = Join-Path $RepoRoot ("Saved\Packaged\TerrainRun-Win-{0}.zip" -f $head.Substring(0,8))
-    Say "Zipping to $zip ..."
-    Compress-Archive -Path (Join-Path $RepoRoot "Saved\Packaged\GroundTruth-Win\Windows\*") -DestinationPath $zip -Force
+    $zip = Join-Path $RepoRoot ("Saved\Packaged\TerrainRun-Win-{0}.zip" -f (Short $head))
+    Say "Zipping to $zip (excluding *.pdb) ..."
+    # [Gemini GEM-OPS] Exclude *.pdb at any depth (saves ~569 MB) via ZipArchive while preserving relative folder layout.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (Test-Path $zip) { Remove-Item $zip -Force }
+    $srcRoot = (Resolve-Path (Join-Path $RepoRoot "Saved\Packaged\GroundTruth-Win\Windows")).Path.TrimEnd('\')
+    $archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+      Get-ChildItem -Path $srcRoot -Recurse -File | Where-Object { $_.Extension -ne ".pdb" } | ForEach-Object {
+        $rel = $_.FullName.Substring($srcRoot.Length + 1).Replace('\', '/')
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+      }
+    } finally {
+      $archive.Dispose()
+    }
     Say "Zip ready. (It does not contain the Cesium ion token; the recipient needs their own, see README.)"
   }
   if ($Launch) {

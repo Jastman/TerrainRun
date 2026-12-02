@@ -32,12 +32,15 @@ void FGTFlightRun::Start(const FGTMissionSpec& InMission, const IGTGroundQuery* 
 	Accumulator = 0.0;
 	Contacts = 0;
 	DistanceFlownM = 0.0;
+	LastVerticalCommandMps = std::numeric_limits<double>::quiet_NaN();
 	bContactThisTick = false;
 	bWallContactThisTick = false;
 	bCrashThisTick = false;
 	ImpactWarning = FGTImpactWarning();
 	Crash = FGTCrashInfo();
 	WarningTicks = 0;
+	Boost.Reset(Mission.BoostSecondsOverride > 0.0 ? Mission.BoostSecondsOverride : Spec->BoostSeconds,
+		Mission.BoostRefillSecondsOverride > 0.0 ? Mission.BoostRefillSecondsOverride : Spec->BoostRefillSeconds);
 	CorridorStats = FGTCorridorStats();
 	Cues.Reset();
 	if (Corridor && Corridor->IsValid()) { Cues.Config = Corridor->Assist; Cues.MinSpeedForCuesMps = Spec->IsFixedWing() ? Spec->MinSpeedMps : 6.0; }
@@ -56,7 +59,7 @@ void FGTFlightRun::Start(const FGTMissionSpec& InMission, const IGTGroundQuery* 
 
 	Model = FGTFlightModel();
 	Model.HeadingHint = Spec->IsFixedWing() ? FGTVec3() : Dir;
-	Model.Initialize(FGTVec3(Mission.StartEastM, Mission.StartNorthM, StartAlt), Dir * StartSpeed, FGTVec3::Up(), Spec->Kind, Spec->Params);
+	Model.Initialize(FGTVec3(Mission.StartEastM, Mission.StartNorthM, StartAlt), Dir * StartSpeed, FGTVec3::Up(), Spec->Kind, Spec->EffectiveParams());
 	Pilot.Reset(*Spec, Heading, StartAlt, StartSpeed);
 	AssistMode = GTResolveAssistMode(Mission, *Spec);
 	Assist.Reset(*Spec, StartAgl, AssistMode);
@@ -143,20 +146,26 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 	// as the ground guard: within the climb limit, never touching throttle or heading). A wall gets no pull-up.
 	if (Mission.bLightPullUp && Mission.bCrashOnImpact && ImpactWarning.bActive && !ImpactWarning.bWall && ImpactWarning.TimeToImpactSeconds < 0.4 * Spec->ImpactWarnSeconds + 0.3)
 	{
-		const double Pull = 0.7 * Spec->MaxClimbMps;
+		const double Pull = 0.7 * Spec->AssistClimbMps();
 		if (!GT::IsFinite(GuardVertical) || GuardVertical < Pull) { GuardVertical = Pull; }
 	}
 
 	// 2. Pilot input to flight command, then one fixed physics step.
 	FGTVec3 HeadingHint;
 	const FGTFlightFrame Frame = MakeFrame();
-	const FGTVec3 Command = Pilot.Update(StepSeconds, Input, Frame, AssistVertical, HeadingHint, GuardVertical);
+	// Boost energy (2026-11-28): only the player's absolute throttle on a fixed wing is gated; scripted pilots and the autopilot nudge and are never limited.
+	FGTPilotInput Gated = Input;
+	if (Spec->IsFixedWing() && Input.bAbsoluteThrottle) { Gated.Forward = Boost.Step(StepSeconds, Input.Forward); }
+	else { Boost.Intensity = 0.0; }
+	const FGTVec3 Command = Pilot.Update(StepSeconds, Gated, Frame, AssistVertical, HeadingHint, GuardVertical);
 	FGTVec3 ScaledCommand = Command;
 	if (Spec->bScaleVerticalByBank)
 	{
 		// Roll angle about the nose: the body side axis tips out of the horizon by the bank.
 		const double Bank = std::asin(GT::Clamp(Model.Attitude.GetSideVector().Z, -1.0, 1.0));
-		ScaledCommand.Z *= std::max(0.25, std::cos(Bank));
+		// Only the climb is cut by bank (2026-11-28, Jake: "dont let me pitch the halcyon down enough" in the Lauterbrunnen turns): a banked
+		// jet drops its nose easily, so the dive keeps the full stick.
+		if (ScaledCommand.Z > 0.0) { ScaledCommand.Z *= std::max(0.25, std::cos(Bank)); }
 		// Energy management: no climb is asked for while the aircraft is slow; the allowance returns by half way to cruise.
 		if (ScaledCommand.Z > 0.0)
 		{
@@ -164,8 +173,34 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 			ScaledCommand.Z *= GT::Clamp(Margin, 0.0, 1.0);
 		}
 	}
+	if (Spec->MaxVerticalAccelMps2 > 0.0 && Spec->IsFixedWing())
+	{
+		// 2026-11-28: the bank scaling above cut the vertical command as fast as the jet rolls (80 m/s to 20 m/s in a quarter second),
+		// a full load-factor push on every hard roll while climbing. The final command changes no faster than the climb stick may.
+		if (GT::IsFinite(LastVerticalCommandMps))
+		{
+			double AccelUp = Spec->MaxVerticalAccelMps2, AccelDown = Spec->MaxVerticalAccelMps2;
+			if (Spec->bLiftLimitedVerticalAccel)
+			{
+				// 2026-11-29: the wing bends the flight path only as fast as its lift allows. Its load factor is about (speed / stall speed)^2; a pull-up may use 70 percent of that
+				// minus what the bank already needs (1 / cos bank). A dive-to-climb reversal at 20 m/s used to swing the nose up 90 degrees in 1.3 s with the path lagging: an angle
+				// of attack of 44 degrees, a stall; and a pull-out in a banked turn slipped sideways. A push-over is gravity plus a little negative lift, so it is bounded far less.
+				const double StallSpeed = std::max(1.0, Model.GetStallSpeedMps());
+				const double Ratio = Model.VelocityMps.Size() / StallSpeed;
+				const double BankRadians = std::asin(GT::Clamp(Model.Attitude.GetSideVector().Z, -1.0, 1.0));
+				const double BankLoad = 1.0 / std::max(0.5, std::cos(BankRadians));
+				AccelUp = GT::Clamp((0.7 * Ratio * Ratio - BankLoad) * GT::Gravity, 3.0, AccelUp);
+				AccelDown = GT::Clamp((1.0 + 0.35 * Ratio * Ratio) * GT::Gravity, 12.0, AccelDown);
+			}
+			const double MaxStep = (ScaledCommand.Z > LastVerticalCommandMps ? AccelUp : AccelDown) * StepSeconds;
+			ScaledCommand.Z = LastVerticalCommandMps + GT::Clamp(ScaledCommand.Z - LastVerticalCommandMps, -MaxStep, MaxStep);
+		}
+		LastVerticalCommandMps = ScaledCommand.Z;
+	}
 	Model.HeadingHint = HeadingHint;
-	const bool bOk = Model.Step(ScaledCommand, Up, true);
+	// [Gemini GEM-FLIGHT] Pass structured flight demand carrying bounded rudder yaw alongside velocity command.
+	const FGTFlightDemand Demand = Pilot.MakeDemand(ScaledCommand);
+	const bool bOk = Model.Step(Demand, Up, true);
 	++TickIndex;
 	if (!bOk) { Finish(EGTRunOutcome::Faulted); return; }
 	DistanceFlownM += (Model.PositionM - PreviousPosition).Size();
@@ -221,7 +256,7 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 		}
 		const bool bHidden = Radar.bFloorKnown && !Radar.bSeen;
 		const bool bLockBuilding = Radar.bSeen || Exposure.LockTimerSeconds > 0.0;
-		const double CeilingClose = GTCloseHiddenConstants::CloseSeconds * Spec->MaxClimbMps;
+		const double CeilingClose = GTCloseHiddenConstants::CloseSeconds * Spec->AssistClimbMps();
 		CloseHidden.Tick(StepSeconds, NearestWall, Radar.bFloorKnown, Radar.HiddenMarginM, CeilingClose, bHidden, bLockBuilding, bContactThisTick);
 	}
 	Recorder.OnTick(TickIndex, MakeSample(bContactThisTick));
@@ -268,8 +303,9 @@ void FGTFlightRun::UpdateImpactWarning()
 	if (!Ground || Speed < 1.0) { return; }
 	const double Hull = Spec->GetHullRadiusM();
 	const double Warn = std::max(0.1, Spec->ImpactWarnSeconds);
-	const double Horizon = std::min(3.0, 2.0 * Warn);
-	constexpr double Step = 0.1;
+	// [Gemini GEM-FLIGHT] Finer 0.05 s march step (prevents skipping narrow canyon ridges at jet speeds) and always covers Spec->ImpactWarnSeconds.
+	const double Horizon = std::max(Warn, std::min(3.0, 2.0 * Warn));
+	constexpr double Step = 0.05;
 	for (double T = Step; T <= Horizon + 1.e-9; T += Step)
 	{
 		const FGTVec3 P = Model.PositionM + Model.VelocityMps * T;
@@ -362,7 +398,7 @@ void FGTFlightRun::HandleContact(double GroundM)
 		}
 	}
 	const FGTVec3 Velocity = Heading * HorizontalSpeed + Up * Vertical;
-	Model.Initialize(Position, Velocity, Up, Spec->Kind, Spec->Params);
+	Model.Initialize(Position, Velocity, Up, Spec->Kind, Spec->EffectiveParams());
 	const FGTFlightFrame Frame = MakeFrame();
 	Pilot.Reset(*Spec, FGTPilot::HeadingOf(Frame, Heading, Pilot.HeadingRadians), Position.Z, Speed);
 	Pilot.AltitudeTargetM += Vertical * 2.0;
@@ -410,7 +446,7 @@ void FGTFlightRun::HandleWallContact(const FGTWallContact& Contact)
 		if (Horizontal > 1.e-6) { Velocity.X *= Target / Horizontal; Velocity.Y *= Target / Horizontal; }
 		else { Velocity.X = Contact.NormalE * Target; Velocity.Y = Contact.NormalN * Target; }
 		const double SavedTarget = Pilot.AltitudeTargetM;
-		Model.Initialize(Position, Velocity, FGTVec3::Up(), Spec->Kind, Spec->Params);
+		Model.Initialize(Position, Velocity, FGTVec3::Up(), Spec->Kind, Spec->EffectiveParams());
 		const FGTFlightFrame Frame = MakeFrame();
 		const FGTVec3 Heading = FGTVec3(Velocity.X, Velocity.Y, 0.0).GetSafeNormal(1.e-8, FGTVec3::North());
 		Pilot.Reset(*Spec, FGTPilot::HeadingOf(Frame, Heading, Pilot.HeadingRadians), Position.Z, Target);

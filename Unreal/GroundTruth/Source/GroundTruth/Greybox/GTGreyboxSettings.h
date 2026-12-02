@@ -18,7 +18,8 @@
  *   gt.Flight.Gates          1 (default) fly the mission's optional gates (score only; missing them never fails a run), 0 none; -GTNoGates
  *   gt.Flight.GateRings      1 (default) draw a ring at each gate, 0 hide the rings (the gates still score); -GTNoGateRings
  *   gt.Flight.Markers        0 (default) hide the map's baked greybox markers in play (route dots, start sphere, goal/relay cylinders, radar cone); 1 shows them (test aid); -GTMarkers
- *   gt.Greybox.WallAssist    1 (default) the soft corridor wall assist on (only where the mission has a corridor block), 0 off
+ *   gt.Greybox.WallAssist    0 (default; [Gemini GEM-FLIGHT] off so Waimea slalom & corridors never fight pilot steering), 1 = soft corridor wall assist on
+ *   gt.Input.InvertPitch     -1 (default: the player setting, which defaults to inverted: stick up pitches down), 0 = force stick up climbs, 1 = force pull back climbs (fixed-wing gamepad stick Y only)
  *   gt.Greybox.ReadyTimeout  seconds before an idle Ready screen launches by itself (0 = wait for a button)
  *   gt.Greybox.EndedTimeout  seconds before a finished run restarts by itself (0 = wait for a button)
  *   gt.Greybox.SnapGeoreferenceKm  move the level's georeference origin to the mission anchor when it is farther than this (default 20)
@@ -48,11 +49,15 @@ struct FGTGreyboxSettings
 	/** Crashes (gt.Flight.Crash, default on) and the light pull-up (gt.Flight.PullUp, default off): FGTMissionSpec::bCrashOnImpact and bLightPullUp. */
 	bool bCrash = true;
 	bool bPullUp = false;
+	/** Boost energy overrides (gt.Flight.BoostSeconds, gt.Flight.BoostRefillSeconds); 0 = the aircraft spec. */
+	float BoostSeconds = 0.0f;
+	float BoostRefillSeconds = 0.0f;
 	bool bGates = true;
 	bool bGateRings = true;
 	/** gt.Flight.Markers (default off): the map's baked greybox markers (route spheres, start sphere, goal/relay cylinders, radar cone). Test aid only. */
 	bool bMarkers = false;
-	bool bWallAssist = true;
+	// [Gemini GEM-FLIGHT] Default wall assist off so corridor lane-keeping never fights Waimea slalom steering.
+	bool bWallAssist = false;
 	float ReadyTimeoutSeconds = 0.0f;
 	float EndedTimeoutSeconds = 0.0f;
 	float SnapGeoreferenceKm = 20.0f;
@@ -78,3 +83,5 @@ struct FGTGreyboxSettings
 };
 
 FGTGreyboxSettings GTGreyboxReadSettings();
+/** Reads gt.Input.InvertPitch: -1 (default) the player setting (inverted unless changed), else forced. true: stick up pitches down, pull back climbs. */
+bool GTInputInvertPitch();

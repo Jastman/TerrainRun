@@ -304,6 +304,64 @@ GT_TEST(chase_camera_is_deterministic_and_has_a_setting_for_every_aircraft)
 	}
 }
 
+GT_TEST(lantern_chase_camera_tracks_nose_during_strafe_and_reverse)
+{
+	// [Gemini GEM-32] Multirotors (Lantern/Moth) track nose heading rather than velocity direction so strafing/reversing never spins the camera 90/180 deg.
+	const FGTVec3 North(0.0, 1.0, 0.0);
+	const FGTVec3 East(1.0, 0.0, 0.0);
+	const FGTVec3 South(0.0, -1.0, 0.0);
+	for (EGTAircraftId Id : {EGTAircraftId::Lantern, EGTAircraftId::Moth})
+	{
+		const FGTChaseCameraSettings S = GTChaseCameraSettingsFor(Id);
+		GT_CHECK(S.bTrackHeadingOnly);
+		FGTChaseCamera Cam;
+		Cam.Reset(S, FGTVec3(0.0, 0.0, 40.0), North);
+		FGTChaseCameraPose Pose;
+		for (int I = 0; I < 120; ++I) { Pose = Cam.Update(1.0 / 60.0, FGTVec3(I * 0.2, 0.0, 40.0), East * 20.0, North, FGTVec3::Up(), false, 0.0); }
+		GT_CHECK_MSG(Cam.GetDirection().Y > 0.999 && std::fabs(Cam.GetDirection().X) < 1e-4, "strafe spun camera dir (%.3f, %.3f)", Cam.GetDirection().X, Cam.GetDirection().Y);
+		for (int I = 0; I < 120; ++I) { Pose = Cam.Update(1.0 / 60.0, FGTVec3(0.0, -I * 0.2, 40.0), South * 20.0, North, FGTVec3::Up(), false, 0.0); }
+		GT_CHECK_MSG(Cam.GetDirection().Y > 0.999 && Pose.ForwardDir.Y > 0.85, "reverse spun camera dir (%.3f, %.3f)", Cam.GetDirection().X, Cam.GetDirection().Y);
+	}
+}
+
+GT_TEST(first_person_camera_tracks_wing_attitude_and_level_multirotor_gimbal)
+{
+	const FGTVec3 North(0.0, 1.0, 0.0);
+	const FGTVec3 East(1.0, 0.0, 0.0);
+	const FGTVec3 Up(0.0, 0.0, 1.0);
+	// 1. Fixed-wing: follows true pitch/roll attitude cleanly, supports free-look right/up and springs back to centre.
+	FGTChaseCamera Wing;
+	Wing.Reset(GTChaseCameraSettingsFor(EGTAircraftId::Halcyon), FGTVec3(0.0, 0.0, 200.0), North);
+	const FGTVec3 PitchedFwd = FGTVec3(0.0, std::cos(0.3), std::sin(0.3));
+	const FGTVec3 RolledUp = FGTVec3(0.4, -0.2, 0.9).GetSafeNormal();
+	const FGTChaseCameraPose Straight = Wing.UpdateFirstPerson(1.0 / 60.0, FGTVec3(0.0, 0.0, 200.0), PitchedFwd * 180.0, PitchedFwd, RolledUp, 0.0, true, false, 0.0, 0.0, 0.0);
+	GT_CHECK(Straight.ForwardDir.Dot(PitchedFwd) > 0.999 && Straight.UpDir.Dot(RolledUp) > 0.9);
+	GT_CHECK(Straight.PositionM.Y > 0.10 && Straight.PositionM.Z > 200.20);
+	FGTChaseCameraPose LookRight;
+	for (int I = 0; I < 90; ++I)
+	{
+		LookRight = Wing.UpdateFirstPerson(1.0 / 60.0, FGTVec3(0.0, 0.0, 200.0), North * 180.0, North, Up, 0.0, true, false, 0.0, 1.0, 0.0);
+	}
+	GT_CHECK_MSG(LookRight.ForwardDir.X > 0.95 && std::fabs(LookRight.ForwardDir.Y) < 0.25, "fixed-wing FPV look right failed (%.3f, %.3f)", LookRight.ForwardDir.X, LookRight.ForwardDir.Y);
+	FGTChaseCameraPose Returned;
+	for (int I = 0; I < 240; ++I)
+	{
+		Returned = Wing.UpdateFirstPerson(1.0 / 60.0, FGTVec3(0.0, 0.0, 200.0), North * 180.0, North, Up, 0.0, true, false, 0.0, 0.0, 0.0);
+	}
+	GT_CHECK(Returned.ForwardDir.Y > 0.999 && std::fabs(Returned.ForwardDir.X) < 1e-3);
+
+	// 2. Multirotor: level horizon gimbal ignores body tilt, tracks nose heading during strafe, and clamps above ground.
+	FGTChaseCamera Quad;
+	Quad.Reset(GTChaseCameraSettingsFor(EGTAircraftId::Lantern), FGTVec3(0.0, 0.0, 40.0), North);
+	const FGTVec3 TiltedFwd = FGTVec3(0.0, 0.9, -0.43).GetSafeNormal();
+	const FGTVec3 TiltedUp = FGTVec3(0.45, 0.35, 0.82).GetSafeNormal();
+	const FGTChaseCameraPose Gimbal = Quad.UpdateFirstPerson(1.0 / 60.0, FGTVec3(0.0, 0.0, 40.0), East * 25.0, TiltedFwd, TiltedUp, 0.0, false, false, 0.0, 0.0, 0.0);
+	GT_CHECK(Gimbal.UpDir.Z > 0.999 && std::fabs(Gimbal.UpDir.X) < 1e-5);
+	GT_CHECK(Gimbal.ForwardDir.Y > 0.999 && std::fabs(Gimbal.ForwardDir.X) < 1e-4);
+	const FGTChaseCameraPose Clamped = Quad.UpdateFirstPerson(1.0 / 60.0, FGTVec3(0.0, 0.0, 10.0), North * 10.0, North, Up, 0.0, false, true, 12.0, 0.0, 0.0);
+	GT_CHECK_NEAR(Clamped.PositionM.Z, 12.5, 1e-6);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Flow
 // ---------------------------------------------------------------------------------------------------------------------

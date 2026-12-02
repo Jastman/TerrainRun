@@ -6,7 +6,7 @@
 #   GT_AIRCRAFT_DRY=1 Scripts/aircraft_run.sh ...  print the command only
 # Examples of extra args: -GTAvisIds=PETREL,MOTH  -GTAvisSettle=1.0  -GTAvisKeepOpen
 #
-# One editor or game process at a time: refuses if an editor, UnrealBuildTool or a dotnet build is running, if free disk is under 22 GiB, or if
+# One editor or game process at a time: refuses if an editor, UnrealBuildTool or a dotnet build is running, or if
 # the Cesium request cache WAL is over 2 GB. Both modes quit by themselves (the Python script ends the editor, the director requests exit).
 # No ion token is needed or read. Every game launch passes -FOBDisableRequestCache.
 set -euo pipefail
@@ -33,7 +33,7 @@ if ps -axo args | grep -E "MacOS/UnrealEditor( |$)|MacOS/UnrealEditor-Cmd|Unreal
   echo "Refusing: an Unreal editor, UnrealBuildTool or dotnet build process is running."; exit 2
 fi
 FREE_GIB="$(df -g "$PROJ_DIR" | awk 'NR==2 {print $4}')"
-if [ "$FREE_GIB" -lt 22 ]; then echo "Refusing: only $FREE_GIB GiB free (need 22)."; exit 2; fi
+if [ "$FREE_GIB" -lt 10 ]; then echo "Warning: only $FREE_GIB GiB free; delete old Saved/Packaged, StagedBuilds and logs (Jake 2026-11-28: no disk minimum, just build)."; fi
 WAL="$PROJ_DIR/cesium-request-cache.sqlite-wal"
 if [ -f "$WAL" ] && [ "$(stat -f %z "$WAL")" -gt 2000000000 ]; then echo "Refusing: $WAL is over 2 GB."; exit 2; fi
 [ -f "$PROJ_DIR/Binaries/Mac/libUnrealEditor-GroundTruth.dylib" ] || { echo "Refusing: module binary missing; build GroundTruthEditor first."; exit 2; }

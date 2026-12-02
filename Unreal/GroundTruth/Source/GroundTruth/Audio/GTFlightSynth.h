@@ -33,6 +33,9 @@ namespace GTFlightAudio
 		/** Boost intensity, 0..1. */
 		float Boost = 0.f;
 		float Volume = 1.f;
+		// [Gemini GEM-AUDIO] High-G aerodynamic buffet roar (0..1) and low-AGL ground rush presence (0..1).
+		float GLoad = 0.f;
+		float GroundRush = 0.f;
 	};
 
 	class GROUNDTRUTH_API FSynth
@@ -111,5 +114,14 @@ namespace GTFlightAudio
 		float EngineHz = 0.f;
 		float NoiseCoef[4] = {};
 		float NoiseNorm[4] = {};
+		// [Gemini GEM-AUDIO] Bandpass (high LP minus low LP) for G-load aero roar + LP for low-AGL ground rush.
+		float AeroFilterHigh = 0.f;
+		float AeroFilterLow = 0.f;
+		float GroundFilter = 0.f;
+		float AeroHighCoef = 0.f;
+		float AeroHighNorm = 0.f;
+		float AeroLowCoef = 0.f;
+		float GroundCoef = 0.f;
+		float GroundNorm = 0.f;
 	};
 }

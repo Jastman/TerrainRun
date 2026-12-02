@@ -113,9 +113,12 @@ if [ -n "$MISSION" ]; then EXTRA_FLAGS+=("-GTMission=$MISSION"); fi
 if [ "${GT_FLOW_BOTH:-0}" = "1" ]; then EXTRA_FLAGS=('-GTFinished="LANTERN,PETREL,HALCYON"'); fi
 if [ "${GT_FLOW_AUTO:-0}" = "1" ]; then
   EXTRA_FLAGS+=(-GTFlowShots -GTFlowAutopilot -GTFlowQuit "-GTFlowVisits=${GT_FLOW_VISITS:-1}")
-  # HALCYON (Wadi Rum) has a forced ridge exposure of about 5 s at 160 m/s, equal to its lock time: its scripted pilot hugs at 40 m and flies 1.3 x cruise
+  # HALCYON (tuned on Wadi Rum; NOT re-checked on Lauterbrunnen, 2026-11-28, whose Wengen climb is steep) had a forced ridge exposure of about 5 s at 160 m/s, equal to its lock time: its scripted pilot hugs at 40 m and flies 1.3 x cruise
   # (about the 211 m/s design speed), which clears it with about 4.5 s seen (run 2026-11-17, board row HALCYON 14320). Override with GT_FLOW_HUG / GT_FLOW_SPEED.
   if [ "$AIRCRAFT" = "HALCYON" ]; then : "${GT_FLOW_HUG:=40}"; : "${GT_FLOW_SPEED:=1.3}"; fi
+  # LANTERN (multirotor): the route pilot's speed is MaxSpeed (14 m/s) x fraction, but the corridor and gates are designed for 10 m/s
+  # (valley_cruise_mps). At 1.0 it hit the wall at 18.6 s, 14.5 m/s (runs 2026-11-28 20:55 and 18:25); 0.7 = 9.8 m/s.
+  if [ "$AIRCRAFT" = "LANTERN" ]; then : "${GT_FLOW_SPEED:=0.7}"; fi
   if [ -n "${GT_FLOW_HUG:-}" ]; then LOCK_AGL="$GT_FLOW_HUG"; fi      # a higher value makes the scripted pilot visible to the radar (red track in the Debrief)
   if [ "$LOCK_AGL" != "-" ]; then EXTRA_FLAGS+=("-GTAutopilotHug=$LOCK_AGL" "-GTAutopilotSpeed=${GT_FLOW_SPEED:-1.0}"); fi
 fi

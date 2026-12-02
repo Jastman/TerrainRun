@@ -91,6 +91,7 @@ namespace
 		for (double X = 0.0; X <= Length + 200.0; X += 10.0) { M.Route.push_back({X, 0.0}); }
 		M.RunLimitSeconds = 300.0;
 		M.bTerrainAssist = true;      // the stock height hold (flat ground): a hands-off multirotor otherwise sinks while it strafes
+		M.AssistMode = EGTAssistMode::Hug;   // since 2026-11-28 every aircraft defaults to Off; these tests are about the hold, set explicitly
 		FGTFlightRun Run;
 		Run.SetCorridor(&C);
 		Run.Start(M, &Ground, nullptr, Seed, false);

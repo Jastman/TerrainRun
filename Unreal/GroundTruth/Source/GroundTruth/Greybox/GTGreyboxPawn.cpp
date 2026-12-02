@@ -5,12 +5,17 @@
 
 #include "Greybox/GTGateRingsActor.h"
 #include "Greybox/GTImpactFxActor.h"
+#include "Greybox/GTCueMeshComponent.h"
+#include "Look/GTFlyLookSubsystem.h"
+#include "Showcase/Splat/GTSplatTargetActor.h"
 #include "Greybox/GTRawInputUnreal.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/GameViewportClient.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -21,6 +26,16 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	// First-person multirotor props (2026-11-30, BuildFpvProps / UpdateFpvProps): where the inner prop tips land, as fractions of the half-frame.
+	TAutoConsoleVariable<float> CVarFpvPropEdgeX(TEXT("gt.Fpv.PropEdgeX"), 0.66f, TEXT("First-person multirotor props: inner tip at this fraction of the half-width from the centre (0.78 = near the edge)."));
+	TAutoConsoleVariable<float> CVarFpvPropEdgeY(TEXT("gt.Fpv.PropEdgeY"), -0.80f, TEXT("First-person multirotor props: inner tip at this fraction of the half-height (negative = below the centre)."));
+	TAutoConsoleVariable<float> CVarFpvPropTiltDeg(TEXT("gt.Fpv.PropTiltDeg"), 25.0f, TEXT("First-person multirotor props: the discs lean this many degrees toward the lens (front edge up)."));
+	TAutoConsoleVariable<float> CVarFpvPropBlur(TEXT("gt.Fpv.PropBlur"), 0.30f, TEXT("First-person multirotor props: opacity of the dark motion-blur disc under each spinning prop (0 = none)."));
+	TAutoConsoleVariable<float> CVarFpvPropDepthCm(TEXT("gt.Fpv.PropDepthCm"), 16.0f, TEXT("First-person multirotor props: extra distance in front of the lens, cm (the near clip plane is 10 cm)."));
+}
 
 namespace
 {
@@ -156,9 +171,25 @@ void AGTGreyboxPawn::TintStandIn()
 void AGTGreyboxPawn::BeginPlay()
 {
 	Super::BeginPlay();
+	// [Gemini GEM-FLIGHT] Ensure AircraftVisual ticks after the pawn so control surfaces and afterburner have zero 1-frame lag.
+	if (AircraftVisual)
+	{
+		AircraftVisual->AddTickPrerequisiteActor(this);
+	}
 	Settings = GTGreyboxReadSettings();
 	TintStandIn();
 	LoadMission(Settings.Aircraft, Settings.MissionId);
+}
+
+void AGTGreyboxPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// [Gemini GEM-FLIGHT] Clean up spawned gate rings actor when the pawn leaves the world.
+	if (GateRings)
+	{
+		GateRings->Destroy();
+		GateRings = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 bool AGTGreyboxPawn::LoadMission(const FString& AircraftName, const FString& MissionId)
@@ -208,9 +239,21 @@ bool AGTGreyboxPawn::LoadMission(const FString& AircraftName, const FString& Mis
 	FloorQuery = MakeUnique<FGTGridFloorQuery>(&Mission->Floor);
 	Mapper.Initialize(GetWorld(), *Mission, Settings.SnapGeoreferenceKm);
 	MapperDescription = Mapper.Describe();
+	if (UWorld* LookWorld = GetWorld())
+	{
+		if (UGTFlyLookSubsystem* Look = LookWorld->GetSubsystem<UGTFlyLookSubsystem>())
+		{
+			const FGTMissionLighting& Li = Mission->Lighting;
+			Look->ApplyMission(UTF8_TO_TCHAR(Mission->MissionId.c_str()), Li.bPresent, Li.TimeZone, Li.SolarTime, Li.Day, Li.Month, Li.Year, Li.bUseDaylightSaving, Li.CloudBottomKm, Li.CloudHeightKm);
+			// WINDOWS-FIX 2026-11-29: the fog's reference height (lighting.fog_ref_height_m) in Unreal world Z, found where the goal stands on the globe (see SetFogReference).
+			const bool bFogRef = Li.bPresent && Li.bHasFogRef;
+			Look->SetFogReference(bFogRef, bFogRef ? Mapper.CoreToWorld(FGTVec3(Mission->Spec.GoalEastM, Mission->Spec.GoalNorthM, Li.FogRefHeightM)).Z : 0.0);
+		}
+	}
 	ApplyStandIn(Mission->Spec.Aircraft);
 	AircraftVisual->SetAircraft(Mission->Spec.Aircraft);
 	if (AircraftVisual->IsAuthoredModelActive()) { for (UStaticMeshComponent* Part : Parts) { Part->SetVisibility(false); } }
+	BuildFpvProps();
 
 	FGTGreyboxFlowConfig FlowConfig;
 	FlowConfig.ReadyTimeoutSeconds = Settings.ReadyTimeoutSeconds;
@@ -260,6 +303,8 @@ void AGTGreyboxPawn::PrepareRun()
 	Spec.AssistMode = Settings.AssistMode;
 	Spec.bCrashOnImpact = Settings.bCrash;
 	Spec.bLightPullUp = Settings.bPullUp;
+	Spec.BoostSecondsOverride = Settings.BoostSeconds;
+	Spec.BoostRefillSecondsOverride = Settings.BoostRefillSeconds;
 	if (!Settings.bGates) { Spec.Gates.clear(); }
 	if (Settings.bStartHidden && Settings.bRadarRules && GroundQuery.IsValid() && FloorQuery.IsValid())
 	{
@@ -274,20 +319,22 @@ void AGTGreyboxPawn::PrepareRun()
 	Run.SetCorridor(Mission->bHasCorridor ? &Mission->Corridor : nullptr);
 	WallAssist.Config.bEnabled = Settings.bWallAssist;
 	GTRadarRules() = Settings.bRadarRules;
-	Run.Start(Spec, GroundQuery.Get(), Settings.bRadarRules ? FloorQuery.Get() : nullptr, RunCounter, false);   // gt.Flow.RadarRules=0: no floor, so never seen or locked
+	Run.Start(Spec, GroundQuery.Get(), Settings.bRadarRules ? FloorQuery.Get() : nullptr, RunCounter, false, Mission->GetSpecOverride());   // gt.Flow.RadarRules=0: no floor, so never seen or locked
 	UE_LOG(LogGroundTruth, Log, TEXT("Greybox: run %u on %s: height assist %s (gt.Flight.Assist), crashes %s (gt.Flight.Crash, hull %.1f m), %d gates, cruise %.0f m/s."), RunCounter, UTF8_TO_TCHAR(Spec.MissionId.c_str()),
 		UTF8_TO_TCHAR(GTAssistModeName(Run.GetAssistMode())), Settings.bCrash ? TEXT("on") : TEXT("off"), Run.GetSpec().GetHullRadiusM(), static_cast<int32>(Spec.Gates.size()), Run.GetSpec().CruiseSpeedMps);
 	bCrashFxSpawned = false;
+	ApplyAircraftVisibility();
 	if (GateRings) { GateRings->SetGatesDrawn(!Spec.Gates.empty()); }   // the finale dome stays
 	const double Heading = Spec.StartHeadingRadians;
 	ChaseCamera.Reset(GTChaseCameraSettingsFor(Spec.Aircraft), Run.GetPositionM(), FGTVec3(std::sin(Heading), std::cos(Heading), 0.0));
+	FpvPose = ChaseCamera.UpdateFirstPerson(0.0, Run.GetPositionM(), FGTVec3(), FGTVec3(std::sin(Heading), std::cos(Heading), 0.0), FGTVec3::Up(), Heading, Run.GetSpec().IsFixedWing(), false, 0.0, 0.0, 0.0);
 	HeldInput = FGTPilotInput();
 	FlightMapper.Reset();
 }
 
-void AGTGreyboxPawn::SampleInput(const APlayerController* Controller, float DeltaSeconds, bool bFixedWing)
+void AGTGreyboxPawn::SampleInput(const APlayerController* InController, float DeltaSeconds, bool bFixedWing)
 {
-	if (!Controller)
+	if (!InController)
 	{
 		HeldInput = FGTPilotInput();
 		FlightMapper.Reset();
@@ -295,7 +342,17 @@ void AGTGreyboxPawn::SampleInput(const APlayerController* Controller, float Delt
 	}
 	// One input layer for gamepad and keyboard (Flow/GTInputLayer.h): the same mapping the tests check.
 	FGTRawInput Raw;
-	GTFillRawInput(Controller, Raw);
+	GTFillRawInput(InController, Raw);
+	// [Gemini GEM-FLIGHT] Apply gt.Input.InvertPitch dynamically each frame (fixed-wing gamepad LS-Y only).
+	FlightMapper.bInvertPitch = GTInputInvertPitch();
+	{
+		// Player settings (the menu: Tab or Start): keyboard pitch, look stick, dead zone and response curve.
+		const FGTPlayerSettings& Player = GTPlayerSettings();
+		FlightMapper.bInvertKeyPitch = Player.bInvertKeyPitch;
+		FlightMapper.bInvertLookY = Player.bInvertLookY;
+		FlightMapper.DeadZone = Player.StickDeadZone;
+		FlightMapper.Expo = Player.StickResponse;
+	}
 	HeldInput = FlightMapper.Update(Raw, bFixedWing, DeltaSeconds);
 	// Once a second while flying with a stick or trigger off centre: the raw pad values and what the input layer made of them, so a playtest log
 	// shows at once whether the pad reaches the game (a pad that steers but does not climb would show LY stuck at 0 here). Log only, never on screen.
@@ -304,8 +361,8 @@ void AGTGreyboxPawn::SampleInput(const APlayerController* Controller, float Delt
 	if (bAnalog && InputLogSeconds >= 1.0f)
 	{
 		InputLogSeconds = 0.0f;
-		UE_LOG(LogGroundTruth, Log, TEXT("GTINPUT pad LX %+.2f LY %+.2f RX %+.2f RY %+.2f LT %.2f RT %.2f -> steer %+.2f climb %+.2f throttle %+.2f; speed %.1f m/s (fraction %.2f)"),
-			Raw.LeftX, Raw.LeftY, Raw.RightX, Raw.RightY, Raw.LeftTrigger, Raw.RightTrigger, HeldInput.Right, HeldInput.Climb, HeldInput.Forward, Run.GetSpeedMps(), Run.GetSpeedFraction());
+		UE_LOG(LogGroundTruth, Log, TEXT("GTINPUT pad LX %+.2f LY %+.2f RX %+.2f RY %+.2f LT %.2f RT %.2f -> steer %+.2f climb %+.2f yaw %+.2f throttle %+.2f; speed %.1f m/s (fraction %.2f)"),
+			Raw.LeftX, Raw.LeftY, Raw.RightX, Raw.RightY, Raw.LeftTrigger, Raw.RightTrigger, HeldInput.Right, HeldInput.Climb, HeldInput.Yaw, HeldInput.Forward, Run.GetSpeedMps(), Run.GetSpeedFraction());
 	}
 }
 
@@ -313,7 +370,7 @@ void AGTGreyboxPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Dt = FMath::Clamp(DeltaSeconds, 0.0f, GTGBMaxFrameSeconds);
-	const APlayerController* Controller = Cast<APlayerController>(GetController());
+	const APlayerController* PlayerCtrl = Cast<APlayerController>(GetController());
 
 	if (bExternalFlow)
 	{
@@ -326,7 +383,7 @@ void AGTGreyboxPawn::Tick(float DeltaSeconds)
 			}
 			else
 			{
-				SampleInput(Controller, Dt, GTGetAircraftSpec(Mission->Spec.Aircraft).IsFixedWing());
+				SampleInput(PlayerCtrl, Dt, GTGetAircraftSpec(Mission->Spec.Aircraft).IsFixedWing());
 				HeldSource.Input = HeldInput;
 				FGTWallAssistSource Assisted(HeldSource, WallAssist);       // a no-op without a corridor
 				Run.Advance(Dt, Assisted);
@@ -340,18 +397,22 @@ void AGTGreyboxPawn::Tick(float DeltaSeconds)
 	if (Mission.IsValid())
 	{
 		bool bConfirm = false;
-		if (Controller)
+		if (PlayerCtrl)
 		{
-			bConfirm = GTGBConfirmPressed(Controller);
+			bConfirm = GTGBConfirmPressed(PlayerCtrl);
+			if (PlayerCtrl->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top) || PlayerCtrl->WasInputKeyJustPressed(EKeys::V))
+			{
+				ToggleFirstPerson();
+			}
 			if (Flow.GetPhase() != EGTGreyboxPhase::Flying)
 			{
 				// Aircraft selection: 1, 2, 3 or the D-pad (LANTERN, PETREL, HALCYON in that order).
-				if (Controller->WasInputKeyJustPressed(EKeys::One)) { SelectAircraft(EGTAircraftId::Lantern); }
-				else if (Controller->WasInputKeyJustPressed(EKeys::Two)) { SelectAircraft(EGTAircraftId::Petrel); }
-				else if (Controller->WasInputKeyJustPressed(EKeys::Three)) { SelectAircraft(EGTAircraftId::Halcyon); }
-				else if (Controller->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left) || Controller->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))
+				if (PlayerCtrl->WasInputKeyJustPressed(EKeys::One)) { SelectAircraft(EGTAircraftId::Lantern); }
+				else if (PlayerCtrl->WasInputKeyJustPressed(EKeys::Two)) { SelectAircraft(EGTAircraftId::Petrel); }
+				else if (PlayerCtrl->WasInputKeyJustPressed(EKeys::Three)) { SelectAircraft(EGTAircraftId::Halcyon); }
+				else if (PlayerCtrl->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left) || PlayerCtrl->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))
 				{
-					const bool bRight = Controller->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right);
+					const bool bRight = PlayerCtrl->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right);
 					const int32 Current = static_cast<int32>(Mission->Spec.Aircraft);
 					static const EGTAircraftId Order[3] = {EGTAircraftId::Lantern, EGTAircraftId::Petrel, EGTAircraftId::Halcyon};
 					int32 Slot = 1;
@@ -365,7 +426,7 @@ void AGTGreyboxPawn::Tick(float DeltaSeconds)
 		{
 			if (Flow.GetPhase() == EGTGreyboxPhase::Flying)
 			{
-				SampleInput(Controller, Dt, GTGetAircraftSpec(Mission->Spec.Aircraft).IsFixedWing());
+				SampleInput(PlayerCtrl, Dt, GTGetAircraftSpec(Mission->Spec.Aircraft).IsFixedWing());
 				HeldSource.Input = HeldInput;
 				FGTWallAssistSource Assisted(HeldSource, WallAssist);
 				Run.Advance(Dt, Assisted);
@@ -400,8 +461,7 @@ void AGTGreyboxPawn::CheckCrash()
 			Fx->Burst(Rotation.GetForwardVector(), Hit.bWall);
 		}
 	}
-	AircraftVisual->SetModelVisible(false);
-	for (UStaticMeshComponent* Part : Parts) { if (Part) { Part->SetHiddenInGame(true, false); } }
+	ApplyAircraftVisibility();
 	UE_LOG(LogGroundTruth, Display, TEXT("GTCRASH %s at %.1f s: east %.1f north %.1f altitude %.1f m (%.1f m above ground), %.1f m/s, gates %d of %d"), Hit.bWall ? TEXT("wall") : TEXT("terrain"),
 		Hit.TimeSeconds, Hit.EastM, Hit.NorthM, Hit.AltitudeM, Hit.AglM, Hit.SpeedMps, Run.GetGateTracker().Passed, Run.GetGateTracker().GetTotal());
 }
@@ -442,15 +502,41 @@ void AGTGreyboxPawn::RebuildGateRings()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	GateRings = GetWorld()->SpawnActor<AGTGateRingsActor>(AGTGateRingsActor::StaticClass(), FTransform::Identity, Params);
 	if (!GateRings) { return; }
+	GateRings->SetFinaleSuppressed(bFinaleSuppressed);
 	if (bDrawGates) { GateRings->Build(Mission->Spec.Gates, Mapper); }
 	if (bDrawFinale)
 	{
 		double GoalGroundM = 0.0;
 		if (GroundQuery->GetGroundHeightM(Mission->Spec.GoalEastM, Mission->Spec.GoalNorthM, GoalGroundM))
 		{
-			GateRings->BuildFinale(FGTVec3(Mission->Spec.GoalEastM, Mission->Spec.GoalNorthM, GoalGroundM), Mission->Spec.GoalRadiusM, Mapper);
+			const FGTMissionSpec& Spec = Mission->Spec;
+			// A scan target that is a real building (splat_targets.json "scene_target", Glass Canyon) is flown up to at a high flight level: the way in is a portal in the air at
+			// that level, not a dome on the street (Jake 2026-12-02: it read as "go down to the ground"). Everything else keeps the green dome.
+			const bool bAerial = AGTSplatTargetActor::LoadIsSceneTarget(FString(UTF8_TO_TCHAR(Spec.MissionId.c_str())));
+			if (bAerial)
+			{
+				// Height: the last gate's (the line the player has just flown), else the start height above the goal's ground. Direction: the last leg of the route.
+				const double FlightZ = !Spec.Gates.empty() ? Spec.Gates.back().CentreM.Z : GoalGroundM + (Spec.StartAglM > 0.0 ? Spec.StartAglM : 100.0);
+				FGTVec3 Approach(0.0, 1.0, 0.0);
+				for (int32 I = static_cast<int32>(Spec.Route.size()) - 2; I >= 0; --I)
+				{
+					const FGTVec3 Leg(Spec.GoalEastM - Spec.Route[static_cast<size_t>(I)].EastM, Spec.GoalNorthM - Spec.Route[static_cast<size_t>(I)].NorthM, 0.0);
+					if (Leg.Size() > 8.0) { Approach = Leg; break; }   // far enough back that the direction is not noise
+				}
+				GateRings->BuildFinaleAerial(FGTVec3(Spec.GoalEastM, Spec.GoalNorthM, FlightZ), Approach, Spec.GoalRadiusM, Mapper);
+			}
+			else
+			{
+				GateRings->BuildFinale(FGTVec3(Spec.GoalEastM, Spec.GoalNorthM, GoalGroundM), Spec.GoalRadiusM, Mapper);
+			}
 		}
 	}
+}
+
+void AGTGreyboxPawn::SetFinaleSuppressed(bool bSuppressed)
+{
+	bFinaleSuppressed = bSuppressed;
+	if (GateRings) { GateRings->SetFinaleSuppressed(bSuppressed); }
 }
 
 void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
@@ -460,7 +546,8 @@ void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
 	const FGTVec3 Position = Run.GetRenderPosition();
 	// The aircraft model and the chase camera roll with the turn, a little MORE than the flight model banks (FGTChaseCameraSettings::VisualRollScale): presentation only.
 	const FGTChaseCameraSettings& CameraSettings = ChaseCamera.Settings;
-	const FGTQuat Attitude = GTVisualAttitude(Run.GetRenderAttitude(), CameraSettings);
+	const FGTQuat TrueAttitude = Run.GetRenderAttitude();
+	const FGTQuat Attitude = GTVisualAttitude(TrueAttitude, CameraSettings);
 	const FGTVec3 Forward = Attitude.GetForwardVector();
 	const FGTVec3 Up = Attitude.GetUpVector();
 	FVector Location;
@@ -474,10 +561,54 @@ void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
 	const FGTVec3 Velocity = bFlying ? Run.GetVelocityMps() : FGTVec3();
 	const double MaxSpeed = GTGetAircraftSpec(Mission->Spec.Aircraft).MaxSpeedMps;
 	AircraftVisual->SetSpeedFraction(bFlying && MaxSpeed > 0.0 ? float(Velocity.Size() / MaxSpeed) : 0.f);
+	// Boost presentation state: the run's meter, or gt.Boost.Preview (captures only; visuals, never the flight).
+	const FGTBoostState LookBoost = FGTBoostLook::WithPreview(Run.GetBoost());
+	AircraftVisual->SetBoostAmount(bFlying && !bHasCinematicPose ? static_cast<float>(LookBoost.Intensity) : 0.f);   // HALCYON afterburner (2026-11-28)
+	// Control surfaces (2026-11-28): the player's stick plus the model's own body rates (so autopilot and attract runs move them too). Presentation only.
+	{
+		double RollRate = 0.0, PitchRate = 0.0, YawRate = 0.0;
+		if (bHaveLastVisualRotation && DeltaSeconds > 1.0e-4f)
+		{
+			FQuat Delta = LastVisualRotation.Inverse() * Rotation;
+			if (Delta.W < 0.0) { Delta = FQuat(-Delta.X, -Delta.Y, -Delta.Z, -Delta.W); }
+			FVector Axis;
+			double Angle = 0.0;
+			Delta.ToAxisAndAngle(Axis, Angle);
+			if (Angle < 0.5)   // a larger step is a teleport or a respawn, not a turn
+			{
+				const FVector Omega = Axis * (Angle / DeltaSeconds);
+				RollRate = -Omega.X;
+				PitchRate = -Omega.Y;
+				YawRate = Omega.Z;
+			}
+		}
+		LastVisualRotation = Rotation;
+		bHaveLastVisualRotation = true;
+		const bool bStick = bFlying && !bHasCinematicPose && !ScriptedInput;
+		AircraftVisual->SetSurfaceDemand(bFlying && !bHasCinematicPose
+			? GTSurfaceDemandFrom(bStick ? HeldInput.Climb : 0.0, bStick ? HeldInput.Right : 0.0, bStick ? HeldInput.Yaw : 0.0, PitchRate, RollRate, YawRate)
+			: FGTSurfaceDemand());
+	}
 	// The chase camera is updated every frame, also while a cinematic pose is shown, so it is already behind the aircraft when the LAUNCH beat hands over to it
 	// (the director blends the Brief camera to GetChasePose and the flight then starts without a camera jump).
-	ChasePose = ChaseCamera.Update(DeltaSeconds, Position, Velocity, Forward, Up, bGround, GroundM);
-	const FGTChaseCameraPose Pose = bHasCinematicPose ? CinematicPose : ChasePose;
+	// [Gemini GEM-FLIGHT] Pass G-load for Ace Combat camera pullback, and clamp orbited camera XY against terrain so canyon walls never clip the view.
+	const bool bLookAround = bFlying && !bHasCinematicPose && !ScriptedInput;
+	const bool bWing = Run.GetSpec().IsFixedWing();
+	const double HeadRad = Run.GetHeadingRadians();
+	const FGTVec3 CamForward = bWing ? Forward : FGTVec3(std::sin(HeadRad), std::cos(HeadRad), 0.0);
+	const double LookInputX = bLookAround ? HeldInput.LookX : 0.0;
+	const double LookInputY = bLookAround ? HeldInput.LookY : 0.0;
+	ChasePose = ChaseCamera.Update(DeltaSeconds, Position, Velocity, CamForward, Up, bGround, GroundM, LookInputX, LookInputY, Run.GetLoadFactor());
+	FpvPose = ChaseCamera.UpdateFirstPerson(DeltaSeconds, Position, Velocity, TrueAttitude.GetForwardVector(), TrueAttitude.GetUpVector(), HeadRad, bWing, bGround, GroundM, LookInputX, LookInputY);
+	if (!bFirstPerson && GroundQuery.IsValid() && ChaseCamera.GetOrbitAmount() > 0.05)
+	{
+		double OrbitGroundM = 0.0;
+		if (GroundQuery->GetGroundHeightM(ChasePose.PositionM.X, ChasePose.PositionM.Y, OrbitGroundM))
+		{
+			ChaseCamera.ClampPoseToGround(ChasePose, Position, OrbitGroundM);
+		}
+	}
+	const FGTChaseCameraPose Pose = bHasCinematicPose ? CinematicPose : (bFirstPerson ? FpvPose : ChasePose);
 	LastCameraPose = Pose;
 	FVector CameraLocation;
 	FQuat CameraRotation;
@@ -485,6 +616,155 @@ void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
 	else { Mapper.CoreFrameToWorld(Pose.PositionM, Pose.ForwardDir, Pose.UpDir, CameraLocation, CameraRotation); }
 	Camera->SetWorldLocationAndRotation(CameraLocation, CameraRotation);
 	Camera->SetFieldOfView(static_cast<float>(Pose.FovDegrees));
+	// Boost feel (2026-11-28): FOV kick, shake and post-process on top of the chase pose; eases out under a cinematic pose.
+	BoostLook.Update(DeltaSeconds, LookBoost, bFlying && !bHasCinematicPose);
+	BoostLook.Apply(Camera);
+	UpdateFpvProps();
+}
+
+void AGTGreyboxPawn::BuildFpvProps()
+{
+	for (UStaticMeshComponent* Old : FpvProps) { if (Old) { Old->DestroyComponent(); } }
+	for (UGTCueMeshComponent* Old : FpvBlur) { if (Old) { Old->DestroyComponent(); } }
+	FpvProps.Reset();
+	FpvBlur.Reset();
+	FpvPropInfo.Reset();
+	if (!Mission.IsValid() || !AircraftVisual || !Camera || !AircraftVisual->IsAuthoredModelActive()) { return; }
+	if (GTGetAircraftSpec(Mission->Spec.Aircraft).IsFixedWing()) { return; }
+	// The front pair: the rotors furthest forward (largest X), the leftmost and the rightmost of them.
+	struct FCand { int32 Index; FVector Hub; };
+	TArray<FCand> Cands;
+	double FrontX = -1.0e9;
+	for (int32 I = 0; I < AircraftVisual->GetRotorCount(); ++I)
+	{
+		UStaticMesh* Mesh = nullptr; FVector Hub, Scale; FQuat Basis; double Spin = 1.0, Radius = 0.0; TArray<UMaterialInterface*> Mats;
+		if (!AircraftVisual->GetRotorInfo(I, Mesh, Hub, Basis, Spin, Scale, Radius, Mats)) { continue; }
+		Cands.Add({I, Hub});
+		FrontX = FMath::Max(FrontX, Hub.X);
+	}
+	int32 Left = INDEX_NONE, Right = INDEX_NONE;
+	for (int32 K = 0; K < Cands.Num(); ++K)
+	{
+		const FVector& Hub = Cands[K].Hub;
+		if (Hub.X < FrontX - 5.0) { continue; }
+		if (Hub.Y < 0.0 && (Left == INDEX_NONE || Hub.Y < Cands[Left].Hub.Y)) { Left = K; }
+		if (Hub.Y > 0.0 && (Right == INDEX_NONE || Hub.Y > Cands[Right].Hub.Y)) { Right = K; }
+	}
+	for (const int32 Pick : { Left, Right })
+	{
+		if (Pick == INDEX_NONE) { continue; }
+		UStaticMesh* Mesh = nullptr; FVector Hub, Scale; FQuat Basis; double Spin = 1.0, Radius = 0.0; TArray<UMaterialInterface*> Mats;
+		if (!AircraftVisual->GetRotorInfo(Cands[Pick].Index, Mesh, Hub, Basis, Spin, Scale, Radius, Mats)) { continue; }
+		UStaticMeshComponent* Copy = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+		Copy->SetMobility(EComponentMobility::Movable);
+		Copy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Copy->SetGenerateOverlapEvents(false);
+		Copy->SetCanEverAffectNavigation(false);
+		Copy->SetCastShadow(false);   // the real model is hidden in first person; a prop shadow under the camera would float on the ground
+		Copy->SetStaticMesh(Mesh);
+		for (int32 Slot = 0; Slot < Mats.Num(); ++Slot) { if (Mats[Slot]) { Copy->SetMaterial(Slot, Mats[Slot]); } }
+		Copy->SetupAttachment(Camera);
+		Copy->SetRelativeScale3D(Scale);
+		Copy->SetHiddenInGame(true);
+		Copy->RegisterComponent();
+		FpvProps.Add(Copy);
+		// The spinning blades are often turned away from the frame edge in any one frame, so a dark translucent disc (the motion blur a camera
+		// sees on a running prop) keeps the prop readable at the edge. A child of the copy, in the copy's local frame (the mesh's own units).
+		if (UMaterialInterface* CueBase = UGTCueMeshComponent::LoadCueMaterial())
+		{
+			const float BlurAlpha = FMath::Clamp(CVarFpvPropBlur.GetValueOnGameThread(), 0.0f, 1.0f);
+			UGTCueMeshComponent* Blur = NewObject<UGTCueMeshComponent>(this, NAME_None, RF_Transient);
+			UMaterialInstanceDynamic* BlurMat = UMaterialInstanceDynamic::Create(CueBase, this);
+			BlurMat->SetScalarParameterValue(TEXT("GridStrength"), 0.0f);
+			BlurMat->SetScalarParameterValue(TEXT("FadeDistance"), 1.0f);
+			BlurMat->SetScalarParameterValue(TEXT("Boost"), 1.0f);
+			Blur->SetCueMaterial(BlurMat);
+			Blur->SetupAttachment(Copy);
+			Blur->SetHiddenInGame(true);
+			Blur->RegisterComponent();
+			const float LocalR = static_cast<float>(Radius / FMath::Max(0.01, Scale.X));
+			const FVector3f LocalCentre(Mesh->GetBounds().Origin);
+			TArray<FGTCueVertex> V;
+			TArray<uint32> Tri;
+			constexpr int32 Segs = 48;
+			const FColor Dark(18, 20, 22, 255);
+			auto Ring = [&](float RFrac, float Alpha)
+			{
+				const int32 Base = V.Num();
+				for (int32 S = 0; S < Segs; ++S)
+				{
+					const float A = 2.0f * PI * static_cast<float>(S) / static_cast<float>(Segs);
+					FGTCueVertex Vx;
+					Vx.Position = FVector3f(LocalCentre.X + FMath::Cos(A) * LocalR * RFrac, LocalCentre.Y + FMath::Sin(A) * LocalR * RFrac, LocalCentre.Z - 0.5f);
+					Vx.Color = FColor(Dark.R, Dark.G, Dark.B, static_cast<uint8>(FMath::Clamp(Alpha, 0.0f, 1.0f) * 255.0f));
+					V.Add(Vx);
+				}
+				return Base;
+			};
+			const int32 R0 = Ring(0.10f, BlurAlpha * 0.45f);
+			const int32 R1 = Ring(0.55f, BlurAlpha);
+			const int32 R2 = Ring(0.85f, BlurAlpha * 0.55f);
+			const int32 R3 = Ring(1.00f, 0.0f);   // fades out toward the tips, so the far rim never draws a line across the view
+			for (const TPair<int32, int32> Band : { TPair<int32, int32>(R0, R1), TPair<int32, int32>(R1, R2), TPair<int32, int32>(R2, R3) })
+			{
+				for (int32 S = 0; S < Segs; ++S)
+				{
+					const uint32 A0 = Band.Key + S, A1 = Band.Key + (S + 1) % Segs, B0 = Band.Value + S, B1 = Band.Value + (S + 1) % Segs;
+					Tri.Append({A0, B0, B1, A0, B1, A1});
+				}
+			}
+			Blur->SetMesh(MoveTemp(V), MoveTemp(Tri));
+			FpvBlur.Add(Blur);
+		}
+		FFpvProp Info;
+		Info.Rotor = Cands[Pick].Index;
+		Info.Side = Hub.Y < 0.0 ? -1.0f : 1.0f;
+		Info.RadiusCm = FMath::Max(5.0, Radius);
+		Info.Basis = Basis;
+		const FVector MeshCentre = Mesh->GetBounds().Origin;   // the prop mesh pivot sits below the blades: aim and blur around the bounds centre
+		Info.CentreCm = MeshCentre * Scale;
+		FpvPropInfo.Add(Info);
+		UE_LOG(LogGroundTruth, Log, TEXT("Greybox: first-person prop %s from rotor %d (hub %.1f, %.1f, %.1f cm, radius %.1f cm, blade centre %.1f, %.1f, %.1f cm from the pivot)"),
+			Info.Side < 0.0f ? TEXT("left") : TEXT("right"), Info.Rotor, Hub.X, Hub.Y, Hub.Z, Info.RadiusCm, Info.CentreCm.X, Info.CentreCm.Y, Info.CentreCm.Z);
+	}
+}
+
+void AGTGreyboxPawn::UpdateFpvProps()
+{
+	if (FpvProps.Num() == 0 || !Camera) { return; }
+	const bool bShow = bFirstPerson && !bHasCinematicPose && bFlowAircraftVisible && !bCrashFxSpawned;
+	double Aspect = 16.0 / 9.0;
+	if (UWorld* World = GetWorld())
+	{
+		if (UGameViewportClient* Gvc = World->GetGameViewport())
+		{
+			FVector2D Size(0.0, 0.0);
+			Gvc->GetViewportSize(Size);
+			if (Size.X > 1.0 && Size.Y > 1.0) { Aspect = Size.X / Size.Y; }
+		}
+	}
+	const double TanH = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(static_cast<double>(Camera->FieldOfView), 30.0, 140.0) * 0.5));
+	const double TanV = TanH / Aspect;
+	const double EdgeX = CVarFpvPropEdgeX.GetValueOnGameThread();
+	const double EdgeY = CVarFpvPropEdgeY.GetValueOnGameThread();
+	const FQuat Tilt = FRotator(CVarFpvPropTiltDeg.GetValueOnGameThread(), 0.0f, 0.0f).Quaternion();   // front edge up: the disc leans toward the lens, as seen from an up-tilted FPV camera
+	for (int32 I = 0; I < FpvProps.Num(); ++I)
+	{
+		UStaticMeshComponent* Copy = FpvProps[I];
+		if (!Copy) { continue; }
+		Copy->SetHiddenInGame(!bShow, true);   // the blur disc is a child
+		if (!bShow) { continue; }
+		const FFpvProp& Info = FpvPropInfo[I];
+		// The disc centre sits just outside the frame: its inner tip (centre - radius, toward the middle) lands at EdgeX of the half-width and EdgeY of
+		// the half-height, at a depth that keeps the visible tip well beyond the near clip plane.
+		const double Depth = Info.RadiusCm * 0.9 + CVarFpvPropDepthCm.GetValueOnGameThread();
+		const double SideCm = Info.Side * (EdgeX * TanH * Depth + Info.RadiusCm);
+		const double UpCm = EdgeY * TanV * Depth;
+		const double Angle = AircraftVisual ? AircraftVisual->GetPropAngleDegrees(Info.Rotor) : 0.0;
+		const FQuat Rot = Tilt * Info.Basis * FQuat(FVector::UpVector, FMath::DegreesToRadians(Angle));
+		Copy->SetRelativeRotation(Rot);
+		Copy->SetRelativeLocation(FVector(Depth, SideCm, UpCm) - Rot.RotateVector(Info.CentreCm));   // the blade disc centre, not the mesh pivot, lands on the target
+	}
 }
 
 void AGTGreyboxPawn::LaunchRun()
@@ -501,28 +781,54 @@ void AGTGreyboxPawn::SetCinematicPose(const FGTChaseCameraPose* Pose)
 	if (Pose) { CinematicPose = *Pose; }
 }
 
-void AGTGreyboxPawn::SetAircraftVisible(bool bVisible)
+void AGTGreyboxPawn::ApplyAircraftVisibility()
 {
-	AircraftVisual->SetModelVisible(bVisible);
+	const bool bShow = bFlowAircraftVisible && !bCrashFxSpawned && !(bFirstPerson && bFpvAllowsHide);
+	if (AircraftVisual) { AircraftVisual->SetModelVisible(bShow); }
 	for (UStaticMeshComponent* Part : Parts)
 	{
 		if (!Part) { continue; }
-		Part->SetHiddenInGame(!bVisible, false);
+		Part->SetHiddenInGame(!bShow, false);
 	}
+}
+
+void AGTGreyboxPawn::SetAircraftVisible(bool bVisible)
+{
+	bFlowAircraftVisible = bVisible;
+	ApplyAircraftVisibility();
+}
+
+void AGTGreyboxPawn::SetFirstPerson(bool bEnable)
+{
+	if (bFirstPerson == bEnable) { return; }
+	bFirstPerson = bEnable;
+	ApplyAircraftVisibility();
+}
+
+void AGTGreyboxPawn::ToggleFirstPerson()
+{
+	SetFirstPerson(!bFirstPerson);
+}
+
+void AGTGreyboxPawn::SetFpvAllowsHide(bool bAllows)
+{
+	if (bFpvAllowsHide == bAllows) { return; }
+	bFpvAllowsHide = bAllows;
+	ApplyAircraftVisibility();
 }
 
 void AGTGreyboxPawn::GetControlHints(FString& OutGamepad, FString& OutKeyboard) const
 {
 	const bool bFixedWing = Mission.IsValid() && GTGetAircraftSpec(Mission->Spec.Aircraft).IsFixedWing();
-	// The 2026-11-10 scheme (Flow/GTInputLayer.h, FGTFlightInputMapper).
+	// [Gemini GEM-FLIGHT / GEM-35] Gold-standard Xbox / Ace Combat 7 control layout (Flow/GTInputLayer.h) + Y/V 1st/3rd camera toggle.
 	if (bFixedWing)
 	{
-		OutGamepad = TEXT("Left stick: steer (left/right) and climb or descend (up/down)   RT: faster   LT: slower   A: launch, restart");
-		OutKeyboard = TEXT("A/D or Left/Right: steer   W/S or Up/Down: climb / descend   Shift or E: faster   Ctrl or Q: slower   Space or Enter: launch   Esc: quit (development)");
+		OutGamepad = TEXT("LS: steer & climb   RS: look around   LB/RB: rudder   RT: boost   LT: brake   Y: 1st/3rd view   A: launch, restart");
+		OutKeyboard = TEXT("A/D or Left/Right: steer   W/S or Up/Down: climb / descend   IJKL: look around   Shift/E: boost   Ctrl/Q: brake   V: 1st/3rd view   Space/Enter: launch   Esc: quit (dev)");
 	}
 	else
 	{
-		OutGamepad = TEXT("Left stick: move and strafe   Right stick: turn   RT: up   LT: down   A: launch, restart");
-		OutKeyboard = TEXT("WASD or arrows: move and strafe   Q / E: turn   Space or Shift: up   Ctrl: down   Enter: launch   Esc: quit (development)");
+		OutGamepad = TEXT("LS: move & strafe   RS: turn & look   LB/RB: glance   RT: up   LT: down   Y: 1st/3rd view   A: launch, restart");
+		OutKeyboard = TEXT("WASD or arrows: move & strafe   Q/E: turn   IJKL: look   Space/Shift: up   Ctrl: down   V: 1st/3rd view   Enter: launch   Esc: quit (dev)");
 	}
 }

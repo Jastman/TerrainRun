@@ -53,6 +53,8 @@ public:
 	bool IsHovered(const FGTUITarget& Target) const { return !Target.IsNone() && Hovered.Same(Target); }
 	/** Footer text may be smaller than the 22 px floor (the data credit). Everything else stays at 22 or more. */
 	void SetSmallTextAllowed(bool bAllow) { bSmallText = bAllow; }
+	// [Gemini GEM-UI] Mark active flight states (Launch/Fly/Acquire) so gt.UI.GlassBlurInFly=0 skips expensive blur passes during flight while keeping frosted menus.
+	void SetInFly(bool bInFlyFlag) { bInFly = bInFlyFlag; }
 	/** A software arrow cursor (gallery pictures; the game uses the system cursor). */
 	void DrawCursor(FVector2f Pos);
 
@@ -65,6 +67,8 @@ public:
 	/** Fills the whole widget (outside the letterbox too). */
 	void FullBleed(const GTUI::FRgba& Color);
 	void FullBleedGradient(const GTUI::FRgba& Top, const GTUI::FRgba& Bottom);
+	// [Gemini GEM-UI] Design-space gradient band that bleeds past the 16:9 letterbox to viewport edges on 16:10 / 21:9 screens (no scrim seams).
+	void FullBleedGradient(FVector2f Pos, FVector2f Size, const GTUI::FRgba& A, const GTUI::FRgba& B, bool bVertical);
 	void Rect(FVector2f Pos, FVector2f Size, const GTUI::FRgba& Fill);
 	void RectOutline(FVector2f Pos, FVector2f Size, const GTUI::FRgba& Edge, float Width);
 	void RoundRect(FVector2f Pos, FVector2f Size, float Radius, const GTUI::FRgba& Fill, const GTUI::FRgba& Edge, float EdgeWidth);
@@ -82,6 +86,11 @@ public:
 	void Brackets(FVector2f Pos, FVector2f Size, const GTUI::FRgba& Color, float Length = 31.0f, float Width = 2.0f);
 	/** Draw a brush (a logo) at the given size. Does nothing when the brush is null. */
 	void Image(const FSlateBrush* Brush, FVector2f Pos, FVector2f Size, const GTUI::FRgba& Tint);
+	/** Fills the WHOLE widget (not just the letterboxed 16:9 design frame) with the image, scaled to cover and centred, so a window or screen of any
+	 *  aspect shows no bars. ImageAspect is width over height of the artwork. */
+	void ImageCover(const FSlateBrush* Brush, float ImageAspect, const GTUI::FRgba& Tint);
+	/** The image scaled to fit INSIDE the rectangle (design pixels), centred, nothing cropped. */
+	void ImageFitRect(const FSlateBrush* Brush, float ImageAspect, FVector2f Pos, FVector2f Size, const GTUI::FRgba& Tint);
 	/** Clip everything until ClipEnd to the rectangle. */
 	void ClipBegin(FVector2f Pos, FVector2f Size);
 	void ClipEnd();
@@ -125,6 +134,8 @@ private:
 	float GroupRise = 0.0f;
 	float TextScale = 1.0f;
 	bool bBlurEnabled = true;
+	bool bBlurInFlyEnabled = false;
+	bool bInFly = false;
 	bool bSmallText = false;
 	FGTUIHitList* Hits = nullptr;
 	FGTUITarget Hovered;

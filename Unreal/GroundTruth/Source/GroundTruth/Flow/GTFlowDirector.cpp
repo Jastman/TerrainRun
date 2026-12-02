@@ -3,7 +3,13 @@
 #include "Brief/GTBriefHoloActor.h"
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
+#include "CesiumRasterOverlay.h"
+#include "CesiumSunSky.h"
+#include "CesiumCreditSystem.h"
+#include "Blueprint/UserWidget.h"
+#include "UObject/UnrealType.h"
 #include "Components/SceneComponent.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -31,6 +37,36 @@
 #include "UI/GTUILogic.h"
 #include "Components/AudioComponent.h"
 #include "Flow/GTDebriefBuilder.h"
+#include "Misc/ConfigCacheIni.h"
+
+// Idle autoplay timeout (seconds on the Wall without any visitor input before the booth flies an unattended attract run). 0 = off.
+// Precedence: -GTIdleAttract=<s>, console variable gt.Flow.IdleAttractSeconds (>= 0), then the settings menu (Autoplay minutes; default 5).
+// The autopilot soak runs never use it.
+static double GTResolveIdleAttractSeconds(const FGTGreyboxSettings& Settings)
+{
+	if (Settings.bFlowAutopilot) { return 0.0; }
+	float CmdSeconds = 0.0f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("GTIdleAttract="), CmdSeconds)) { return FMath::Max(0.0f, CmdSeconds); }
+	if (const IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("gt.Flow.IdleAttractSeconds")))
+	{
+		const float CvarSeconds = Var->GetFloat();
+		if (CvarSeconds >= 0.0f) { return CvarSeconds; }
+	}
+	return GTPlayerSettings().AutoplayMinutes * 60.0;   // the settings menu's "AUTOPLAY AFTER" (default 5 minutes, 0 = off), the same in the booth and in development
+}
+
+// Post-mission walk-away (2026-12-02, Jake): seconds the Debrief and the Recap ("What you just saw") may sit untouched before the booth returns to the Wall by itself, with a
+// minimal timer and bar in the last 30 s. 120 s in every mode; -GTPostMissionReturn=<s> or DefaultGame.ini [/Script/GroundTruth.GTBooth] PostMissionReturnSeconds=<s> change it
+// (0 = off). The autopilot soak runs never use it (they press the Recap's button themselves).
+static double GTResolvePostMissionReturnSeconds(const FGTGreyboxSettings& Settings)
+{
+	if (Settings.bFlowAutopilot) { return 0.0; }
+	float CmdSeconds = 0.0f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("GTPostMissionReturn="), CmdSeconds)) { return FMath::Max(0.0f, CmdSeconds); }
+	float IniSeconds = -1.0f;
+	if (GConfig && GConfig->GetFloat(TEXT("/Script/GroundTruth.GTBooth"), TEXT("PostMissionReturnSeconds"), IniSeconds, GGameIni) && IniSeconds >= 0.0f) { return IniSeconds; }
+	return 120.0;
+}
 
 namespace
 {
@@ -69,6 +105,7 @@ void AGTFlowDirector::BeginPlay()
 {
 	Super::BeginPlay();
 	Settings = GTGreyboxReadSettings();
+	LoadPlayerSettings();
 
 	// The mission list (for the aircraft cards) comes from the same file the pawn loads.
 	FString JsonText;
@@ -86,8 +123,9 @@ void AGTFlowDirector::BeginPlay()
 		UE_LOG(LogGroundTruth, Error, TEXT("Flow: cannot read %s"), *Path);
 	}
 
-	// Finished aircraft, in canonical order, only those that have a mission.
+	// [Gemini GEM-UI] Offer every visible non-candidate mission for each finished aircraft (e.g. both Manhattan & Zion for LANTERN).
 	std::vector<EGTAircraftId> Finished;
+	OfferedMissionIds.clear();
 	TArray<FString> Tokens;
 	Settings.FinishedAircraft.ParseIntoArray(Tokens, TEXT(","), true);
 	for (const EGTAircraftId Id : {EGTAircraftId::Lantern, EGTAircraftId::Petrel, EGTAircraftId::Halcyon, EGTAircraftId::Moth})
@@ -98,13 +136,35 @@ void AGTFlowDirector::BeginPlay()
 			EGTAircraftId Parsed = EGTAircraftId::Petrel;
 			if (GTAircraftFromString(TCHAR_TO_UTF8(*Token), Parsed) && Parsed == Id)
 			{
-				if (GTChooseMissionIdForAircraft(Listing, GTAircraftName(Id), !Settings.bPreferSynthetic).empty())
+				std::vector<std::string> FeaturedIds;
+				std::vector<std::string> OtherIds;
+				for (const FGTMissionListing& Entry : Listing)
+				{
+					if (!GTMissionDetail::EqualsNoCase(Entry.AircraftId, GTAircraftName(Id))) { continue; }
+					if (Entry.Status == "candidate") { continue; }
+					const bool bMatchesMode = Settings.bPreferSynthetic ? Entry.bSynthetic : !Entry.bSynthetic;
+					if (!bMatchesMode) { continue; }
+					if (!Entry.PinLabel.empty()) { FeaturedIds.push_back(Entry.MissionId); }
+					else { OtherIds.push_back(Entry.MissionId); }
+				}
+				std::vector<std::string> MatchedIds = std::move(FeaturedIds);
+				MatchedIds.insert(MatchedIds.end(), OtherIds.begin(), OtherIds.end());
+				if (MatchedIds.empty())
+				{
+					const std::string FallbackId = GTChooseMissionIdForAircraft(Listing, GTAircraftName(Id), !Settings.bPreferSynthetic);
+					if (!FallbackId.empty()) { MatchedIds.push_back(FallbackId); }
+				}
+				if (MatchedIds.empty())
 				{
 					UE_LOG(LogGroundTruth, Warning, TEXT("Flow: %s is listed as finished but missions.json has no mission for it; it is not offered."), UTF8_TO_TCHAR(GTAircraftName(Id)));
 				}
 				else
 				{
-					Finished.push_back(Id);
+					for (const std::string& Mid : MatchedIds)
+					{
+						Finished.push_back(Id);
+						OfferedMissionIds.push_back(Mid);
+					}
 				}
 				break;
 			}
@@ -112,10 +172,19 @@ void AGTFlowDirector::BeginPlay()
 	}
 	FGTFlowConfig Config;
 	Config.WallAutoAdvanceSeconds = Settings.FlowWallAutoSeconds;
+	Config.bChooseAutoAdvance = Settings.FlowWallAutoSeconds > 0.0f;   // the Choose screen waits for the visitor unless the master autoplay is on
+	Config.bRecapAutoAdvance =Settings.FlowWallAutoSeconds > 0.0f;   // the Recap waits for staff unless the master autoplay is on
+	Config.bKiosk = Settings.bKiosk;
+	Config.RecapAutoReturnSeconds = Settings.bKiosk ? Config.RecapIdleSeconds : 0.0;
 	if (Settings.bFlowShots)
 	{
 		Shots = MakeUnique<FGTFlowShots>();
 		Shots->Begin();
+	}
+	if (FGTWallCapture::IsRequested())
+	{
+		WallCapture = MakeUnique<FGTWallCapture>();
+		WallCapture->Begin();
 	}
 	if (Settings.bFlowAutopilot)
 	{
@@ -139,6 +208,8 @@ void AGTFlowDirector::BeginPlay()
 		}
 	}
 	Config.bFlyAgainOnCrash = !Settings.bFlowAutopilot;   // the unattended autopilot never confirms "Fly again" (a soak test must not loop)
+	Config.IdleAttractSeconds = GTResolveIdleAttractSeconds(Settings);
+	Config.PostMissionReturnSeconds = GTResolvePostMissionReturnSeconds(Settings);
 	Flow.Configure(Config);
 	Flow.SetFinishedAircraft(Finished);
 	Flow.Reset();
@@ -157,6 +228,7 @@ void AGTFlowDirector::BeginPlay()
 		{
 			FGTUIExtras Extras;
 			Extras.bShowQuitHint = !Settings.bKiosk;
+			Extras.bShowSettingsHint = !Settings.bKiosk && !Settings.bFlowAutopilot;
 			Extras.bHideSecondaryHints = Settings.bKiosk;
 			FillBoardExtras(Extras);
 			Ui->ShowFlow(this, Extras, this);
@@ -169,12 +241,15 @@ void AGTFlowDirector::BeginPlay()
 void AGTFlowDirector::EndPlay(const EEndPlayReason::Type Reason)
 {
 	Preload.Clear(GetWorld());
+	LoadGate.End();
+	UpdateLoadRender(GetWorld());   // never leave the world render off or the frame cap lifted
 	if (UWorld* World = GetWorld())
 	{
 		if (UGTUISubsystem* Ui = World->GetSubsystem<UGTUISubsystem>()) { Ui->HideUI(); }   // the snapshot source is about to go away
 	}
 	if (bSessionActive) { EndSession(true); }
 	if (Shots && !bShotsFinished) { Shots->Finish(false, TEXT("stopped before the first session returned to the Wall")); }
+	if (WallCapture) { WallCapture->Finish(TEXT("end play")); }
 	if (Compound) { Compound->Destroy(); Compound = nullptr; }
 	if (BriefHolo) { BriefHolo->SetShown(false); BriefHolo->Destroy(); BriefHolo = nullptr; }
 	StopAcqFeedback();
@@ -243,6 +318,20 @@ FGTFlowInput AGTFlowDirector::PollInput(const APlayerController* Controller, flo
 		FGTRawInput Raw;
 		GTFillRawInput(Controller, Raw);
 		Input = InputMapper.Update(Raw);
+		if (Raw.IsDown(EGTControl::KeyTab) || Input.bOpenSettings)
+		{
+			UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW settings key: raw Tab down %d, open request %d, state %s"), Raw.IsDown(EGTControl::KeyTab) ? 1 : 0, Input.bOpenSettings ? 1 : 0, UTF8_TO_TCHAR(GTFlowStateName(Flow.GetState())));
+		}
+		if (Flow.IsAttractDemo())
+		{
+			// [Gemini GEM-UI] Any stick deflection, trigger pull, or mouse click interrupts an idle booth attract demo cleanly to Choose.
+			const bool bStickOrTrigger = FMath::Abs(Raw.LeftX) > 0.35f || FMath::Abs(Raw.LeftY) > 0.35f
+				|| FMath::Abs(Raw.RightX) > 0.35f || FMath::Abs(Raw.RightY) > 0.35f
+				|| Raw.LeftTrigger > 0.35f || Raw.RightTrigger > 0.35f;
+			const bool bMouseClick = Controller->WasInputKeyJustPressed(EKeys::LeftMouseButton)
+				|| Controller->WasInputKeyJustPressed(EKeys::RightMouseButton);
+			if (bStickOrTrigger || bMouseClick) { Input.bAttractInterrupt = true; }
+		}
 	}
 	// Pointer actions (mouse and touch through the UI, or the click-through) merge with the device edges, once.
 	GTMergeFlowInput(Input, PendingPointer);
@@ -313,6 +402,32 @@ void AGTFlowDirector::OnUIPointerClick(const FGTUITarget& Target) { HandleUiTarg
 
 void AGTFlowDirector::HandleUiTarget(const FGTUITarget& Target, bool bClick)
 {
+	// Settings menu targets: handled here, never by the loop.
+	if (Target.Kind == EGTUITargetKind::OpenSettings) { if (bClick && SettingsMenuAllowed()) { OpenSettings(); } return; }
+	if (Target.Kind == EGTUITargetKind::SettingsClose) { if (bClick) { CloseSettings(); } return; }
+	if (Target.Kind == EGTUITargetKind::SettingsQuit) { if (bClick && bSettingsOpen) { AskToQuitFromSettings(); } return; }
+	if (Target.Kind == EGTUITargetKind::SettingsRow)
+	{
+		if (bSettingsOpen && Target.Index >= 0)   // Index -1 is the panel itself: a click on it does nothing
+		{
+			SettingsCursor = FMath::Clamp(Target.Index, 0, GTSettingsRowCount - 1);   // hover or click puts the highlight on the row
+			if (bClick) { ChangeSetting(SettingsCursor, Target.Direction); }
+		}
+		return;
+	}
+	if (bSettingsOpen) { return; }   // nothing under the menu reacts to the pointer
+	// [Gemini GEM-30] Handle Esc quit confirmation modal clicks before forwarding to normal screen targets.
+	if (Target.Kind == EGTUITargetKind::QuitConfirm)
+	{
+		if (bClick) { RequestExit(TEXT("quit confirmed")); }
+		return;
+	}
+	if (Target.Kind == EGTUITargetKind::QuitCancel)
+	{
+		if (bClick) { bQuitConfirmOpen = false; }
+		return;
+	}
+	if (bQuitConfirmOpen) { return; }
 	const FGTUIActionResult Result = GTUITargetToAction(Target, bClick);
 	GTMergeFlowInput(PendingPointer, Result.Input);
 	LastPointerSeconds = RealSeconds;
@@ -322,11 +437,112 @@ void AGTFlowDirector::HandleUiTarget(const FGTUITarget& Target, bool bClick)
 	}
 	if (Result.bRequestsQuit)
 	{
-		// The development-mode quit hint: what Esc does, and never in kiosk mode.
+		// The development-mode quit hint: opens the same confirmation dialog as Esc, never in kiosk mode.
 		QuitGuard.bKiosk = Settings.bKiosk;
-		if (QuitGuard.AllowsUiQuit()) { RequestExit(TEXT("click on the quit hint")); }
+		if (QuitGuard.AllowsUiQuit()) { bQuitConfirmOpen = true; }
 		else { UE_LOG(LogGroundTruth, Warning, TEXT("GTFLOW the quit hint was clicked in kiosk mode: ignored.")); }
 	}
+}
+
+bool AGTFlowDirector::SettingsMenuAllowed() const
+{
+	if (Settings.bKiosk || Settings.bFlowAutopilot || bQuitConfirmOpen) { return false; }
+	if (Snapshot.Loading.bActive || Snapshot.bAttractDemo) { return false; }
+	switch (Flow.GetState())
+	{
+	case EGTFlowState::Wall: case EGTFlowState::Choose: case EGTFlowState::Brief: case EGTFlowState::Debrief: case EGTFlowState::Recap: return true;
+	default: return false;   // never mid-flight: the aircraft keeps reading the sticks
+	}
+}
+
+void AGTFlowDirector::OpenSettings()
+{
+	bSettingsOpen = true;
+	bSettingsDirty = false;
+	SettingsCursor = 0;
+}
+
+void AGTFlowDirector::CloseSettings()
+{
+	if (!bSettingsOpen) { return; }
+	bSettingsOpen = false;
+	if (bSettingsDirty) { SavePlayerSettings(); }
+	bSettingsDirty = false;
+}
+
+void AGTFlowDirector::AskToQuitFromSettings()
+{
+	// The settings menu's "QUIT [ESC]" button, or Esc inside the menu: save and close the menu, then ask the same "are you sure" question.
+	QuitGuard.bKiosk = Settings.bKiosk;
+	if (!QuitGuard.AllowsUiQuit()) { return; }
+	CloseSettings();
+	bQuitConfirmOpen = true;
+}
+
+static FString GTPlayerSettingsFile()
+{
+	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("GroundTruth"), TEXT("player_settings.txt"));
+}
+
+void AGTFlowDirector::LoadPlayerSettings()
+{
+	FString Text;
+	if (FFileHelper::LoadFileToString(Text, *GTPlayerSettingsFile()))
+	{
+		GTPlayerSettings() = GTPlayerSettingsParse(std::string(TCHAR_TO_UTF8(*Text)));
+		UE_LOG(LogGroundTruth, Log, TEXT("Flow: player settings loaded from %s (pitch %s)."), *GTPlayerSettingsFile(), GTPlayerSettings().bInvertPitch ? TEXT("inverted") : TEXT("normal"));
+	}
+	else
+	{
+		GTPlayerSettings() = FGTPlayerSettings();   // first run: the defaults (classic inverted pitch)
+	}
+	ApplyPlayerSettings();
+}
+
+void AGTFlowDirector::SavePlayerSettings() const
+{
+	const FString File = GTPlayerSettingsFile();
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(File), true);
+	if (FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(GTPlayerSettingsSerialize(GTPlayerSettings()).c_str())), *File))
+	{
+		UE_LOG(LogGroundTruth, Log, TEXT("Flow: player settings saved to %s"), *File);
+	}
+	else
+	{
+		UE_LOG(LogGroundTruth, Warning, TEXT("Flow: could not save the player settings to %s"), *File);
+	}
+}
+
+void AGTFlowDirector::ApplyPlayerSettings() const
+{
+	// Volumes go through the audio subsystem's own console variables; the pawn reads the rest from GTPlayerSettings() every frame.
+	const FGTPlayerSettings& P = GTPlayerSettings();
+	auto SetVar = [](const TCHAR* Name, float Value)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name)) { Var->Set(Value, ECVF_SetByGameSetting); }
+	};
+	SetVar(TEXT("gt.Audio.Master"), static_cast<float>(P.MasterVolume));
+	SetVar(TEXT("gt.Audio.Music"), static_cast<float>(P.MusicVolume));
+	SetVar(TEXT("gt.Audio.SFX"), static_cast<float>(P.SfxVolume));
+}
+
+void AGTFlowDirector::ChangeSetting(int32 Row, int32 Direction)
+{
+	if (Row < 0 || Row >= GTSettingsRowCount) { return; }
+	if (GTSettingsAdjust(GTPlayerSettings(), Row, FMath::Clamp(Direction, -1, 1)))
+	{
+		bSettingsDirty = true;
+		ApplyPlayerSettings();
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW setting changed: %s = %s"), UTF8_TO_TCHAR(GTSettingsRowLabel(Row)), UTF8_TO_TCHAR(GTSettingsRowValue(GTPlayerSettings(), Row).c_str()));
+	}
+}
+
+void AGTFlowDirector::RunSettingsInput(const FGTFlowInput& In)
+{
+	if (In.bBack || In.bOpenSettings) { CloseSettings(); return; }
+	if (In.MoveY != 0) { SettingsCursor = (SettingsCursor + (In.MoveY > 0 ? -1 : 1) + GTSettingsRowCount) % GTSettingsRowCount; }   // MoveY +1 is up
+	if (In.MoveX != 0) { ChangeSetting(SettingsCursor, In.MoveX); }
+	if (In.bConfirm) { ChangeSetting(SettingsCursor, 0); }
 }
 
 void AGTFlowDirector::RequestExit(const TCHAR* Why)
@@ -336,11 +552,13 @@ void AGTFlowDirector::RequestExit(const TCHAR* Why)
 	UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW quit requested: %s (%s mode)"), Why, Settings.bKiosk ? TEXT("kiosk") : TEXT("development"));
 	if (bSessionActive) { EndSession(true); }
 	if (Shots && !bShotsFinished) { bShotsFinished = true; Shots->Finish(false, TEXT("quit requested")); }
+	if (WallCapture) { WallCapture->Finish(Why); }
 	FPlatformMisc::RequestExit(false);   // the engine's orderly exit path, never a kill
 }
 
 void AGTFlowDirector::PushUiExtras(bool bKeyboardActive)
 {
+	BoardDayPushed = BoardToday();   // "today's top 10" is only right for the day it was built; UpdateQuit re-pushes when the day changes
 	// The UI shows the keyboard glyphs while the keyboard is the active device, and a subtle "Esc to quit" hint in development mode only.
 	if (UWorld* World = GetWorld())
 	{
@@ -349,6 +567,7 @@ void AGTFlowDirector::PushUiExtras(bool bKeyboardActive)
 			FGTUIExtras Extras;
 			Extras.bKeyboardActive = bKeyboardActive;
 			Extras.bShowQuitHint = !Settings.bKiosk;
+			Extras.bShowSettingsHint = !Settings.bKiosk && !Settings.bFlowAutopilot;
 			Extras.bHideSecondaryHints = Settings.bKiosk;
 			FillBoardExtras(Extras);
 			Ui->UpdateExtras(Extras);
@@ -376,31 +595,78 @@ void AGTFlowDirector::LoadBoard()
 		const size_t N = Board.Parse(std::string(TCHAR_TO_UTF8(*Text)));
 		UE_LOG(LogGroundTruth, Log, TEXT("Flow: leaderboard loaded, %d rows (%s)."), static_cast<int32>(N), *File);
 	}
+	// The show (for example I/ITSEC) whose dates switch the Wall to the show's boards as well as all time: DefaultGame.ini [/Script/GroundTruth.GTBooth]
+	// BoardEventName, BoardEventStart, BoardEventEnd (YYYY-MM-DD, inclusive, local days). Missing or unreadable: no event, the Wall shows all time only.
+	BoardEvent = FGTBoardEvent();
+	FString EventName, EventStart, EventEnd;
+	if (GConfig && GConfig->GetString(TEXT("/Script/GroundTruth.GTBooth"), TEXT("BoardEventName"), EventName, GGameIni) && !EventName.IsEmpty())
+	{
+		int32 StartDay = 0, EndDay = 0;
+		GConfig->GetString(TEXT("/Script/GroundTruth.GTBooth"), TEXT("BoardEventStart"), EventStart, GGameIni);
+		GConfig->GetString(TEXT("/Script/GroundTruth.GTBooth"), TEXT("BoardEventEnd"), EventEnd, GGameIni);
+		if (GTParseDay(std::string(TCHAR_TO_UTF8(*EventStart)), StartDay) && GTParseDay(std::string(TCHAR_TO_UTF8(*EventEnd)), EndDay) && EndDay >= StartDay)
+		{
+			BoardEvent.Name = TCHAR_TO_UTF8(*EventName);
+			BoardEvent.StartDay = StartDay;
+			BoardEvent.EndDay = EndDay;
+			UE_LOG(LogGroundTruth, Log, TEXT("Flow: board event '%s' %s to %s (%s today)."), *EventName, *EventStart, *EventEnd, BoardEvent.Contains(BoardToday()) ? TEXT("includes") : TEXT("does not include"));
+		}
+		else { UE_LOG(LogGroundTruth, Warning, TEXT("Flow: board event '%s' has unreadable dates ('%s', '%s'; want YYYY-MM-DD, end not before start): no event, all-time boards only."), *EventName, *EventStart, *EventEnd); }
+	}
 }
 
 void AGTFlowDirector::FillBoardExtras(FGTUIExtras& Extras) const
 {
-	// The Wall shows the best of today per aircraft, real rows only (an aircraft nobody flew today has no line).
-	const int32 Today = BoardToday();
-	for (int32 I = 0; I < static_cast<int32>(EGTAircraftId::Count); ++I)
+	// The Wall rotates through one top-10 board per offered mission (Jake, 2026-12-02: a hard mission must not rank beside an easy one), real rows only.
+	// Per mission: while today is inside the show's dates, "<show> Top 10, <place>, <difficulty>" (rows from the show's days), then always
+	// "All Time Top 10, <place>, <difficulty>". Outside the show's dates only the all-time boards. A board with no rows is left out.
+	const bool bShowOn = BoardEvent.Contains(BoardToday());
+	auto Board10 = [this](const FGTAircraftChoice& Card, const std::string& Legacy, int32 First, int32 Last, const std::string& Scope, const std::string& Place, const std::string& Hardness)
 	{
-		const EGTAircraftId Id = static_cast<EGTAircraftId>(I);
-		if (const FGTLeaderRow* Best = Board.BestFor(GTAircraftName(Id), Today))
+		FGTUILeaderPage Page;
+		for (const FGTLeaderRow& Row : Board.TopForMission(Card.MissionId, Legacy, First, Last, 10))
 		{
 			FGTUILeaderEntry E;
-			E.Aircraft = Id;
-			E.Initials = Best->Initials;
-			E.FlightSeconds = Best->FlightSeconds;
-			E.SeenSeconds = Best->SeenSeconds;
-			Extras.TodaysBest.push_back(E);
+			for (int32 I = 0; I < static_cast<int32>(EGTAircraftId::Count); ++I)
+			{
+				if (Row.Aircraft == GTAircraftName(static_cast<EGTAircraftId>(I))) { E.Aircraft = static_cast<EGTAircraftId>(I); break; }
+			}
+			E.Initials = Row.Initials;
+			E.FlightSeconds = Row.FlightSeconds;
+			E.SeenSeconds = Row.SeenSeconds;
+			E.Points = Row.Points;
+			Page.Rows.push_back(E);
 		}
+		Page.Title = Scope + " Top 10, " + Place + ", " + Hardness;
+		return Page;
+	};
+	TArray<FString> SeenAircraft;   // rows saved before the mission column existed (no mission id) belong to the first mission of their aircraft
+	for (const FGTAircraftChoice& Card : Snapshot.Aircraft)
+	{
+		if (Card.MissionId.empty()) { continue; }
+		const FString AircraftKey = UTF8_TO_TCHAR(Card.Name.c_str());
+		const std::string Legacy = SeenAircraft.Contains(AircraftKey) ? std::string() : Card.Name;
+		SeenAircraft.Add(AircraftKey);
+		// "New York City", "Waimea Canyon": the place name up to its first comma (the display names carry a region after it).
+		std::string Place = Card.PlaceName.empty() ? Card.MissionName : Card.PlaceName;
+		const size_t Comma = Place.find(',');
+		if (Comma != std::string::npos) { Place.resize(Comma); }
+		std::string Hardness = GTUI::DifficultyOf(Card.Name);   // "EASY", "MEDIUM", "HARD"
+		for (size_t K = 1; K < Hardness.size(); ++K) { if (Hardness[K] >= 'A' && Hardness[K] <= 'Z') { Hardness[K] = static_cast<char>(Hardness[K] - 'A' + 'a'); } }
+		if (bShowOn)
+		{
+			FGTUILeaderPage Show = Board10(Card, Legacy, BoardEvent.StartDay, BoardEvent.EndDay, BoardEvent.Name, Place, Hardness);
+			if (!Show.Rows.empty()) { Extras.LeaderPages.push_back(std::move(Show)); }
+		}
+		FGTUILeaderPage All = Board10(Card, Legacy, std::numeric_limits<int32>::min(), std::numeric_limits<int32>::max(), "All Time", Place, Hardness);
+		if (!All.Rows.empty()) { Extras.LeaderPages.push_back(std::move(All)); }
 	}
 }
 
 void AGTFlowDirector::RecordBoardRow()
 {
 	const FGTDebriefData& D = Snapshot.Debrief;
-	if (bBoardRowAdded || !D.bValid || D.Outcome != EGTRunOutcome::Complete) { return; }
+	if (bBoardRowAdded || !D.bValid) { return; }
 	bBoardRowAdded = true;
 	FGTLeaderRow Row;
 	Row.Aircraft = CachedSummary.AircraftId;
@@ -410,9 +676,35 @@ void AGTFlowDirector::RecordBoardRow()
 	Row.SeenSeconds = D.ExposureSeconds;
 	Row.Code = Log.GetShortCode();
 	Row.Day = BoardToday();
-	Board.Add(Row);
+	// The mission is what a board is keyed on (a hard mission must not rank beside an easy one): the run's own id, else the loaded mission's.
+	Row.Mission = !CachedSummary.MissionId.empty() ? CachedSummary.MissionId : ((Pawn.IsValid() && Pawn->HasMission()) ? Pawn->GetMission()->MissionId : std::string());
 	const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("GroundTruth"), TEXT("Leaderboard"));
 	IFileManager::Get().MakeDirectory(*Directory, true);
+	// 2026-11-19 (Jake: crashed flights get a QR too): every flight with a valid debrief, crashed or not, is appended to flights.tsv, which the booth
+	// follow-up uploader reads so its /f/<code> page exists. Only a completed flight is ranked: the leaderboard file and the board stay as before.
+	{
+		const FString FlightsFile = FPaths::Combine(Directory, TEXT("flights.tsv"));
+		FString Existing;
+		FFileHelper::LoadFileToString(Existing, *FlightsFile);
+		if (Existing.IsEmpty()) { Existing = TEXT("# groundtruth flights 1: aircraft, initials, points, flight_seconds, seen_seconds, code, day, outcome_id (1 = complete; unranked unless 1)\n"); }
+		FGTLeaderboard Single;
+		Single.Add(Row);
+		FString Line = UTF8_TO_TCHAR(Single.Serialize(false).c_str());   // seven columns, then the outcome: the follow-up uploader reads flights.tsv by position
+		const int32 NewLine = Line.Find(TEXT("\n"));      // drop Serialize()'s header line, keep the one row
+		Line = NewLine != INDEX_NONE ? Line.Mid(NewLine + 1).TrimEnd() : FString();
+		if (!Line.IsEmpty()) { FFileHelper::SaveStringToFile(Existing + Line + FString::Printf(TEXT("\t%d\n"), static_cast<int32>(D.Outcome)), *FlightsFile); }
+	}
+	if (D.Outcome != EGTRunOutcome::Complete) { return; }   // ranked board: completed flights only
+	// WINDOWS-FIX 2026-12-02: scripted runs (-GTFlowAutopilot soaks and stills, -GTInputScript shots) are never visitors. Their identical "BAA" rows (34513, 35258,
+	// 31843 ...) filled all ten slots of the Wall's "Today's top 10", so real visitors' scores never showed. They stay in flights.tsv (above), not on the board.
+	FString ScriptPath;
+	const bool bScriptedRun = Settings.bFlowAutopilot || (FParse::Value(FCommandLine::Get(), TEXT("-GTInputScript="), ScriptPath) && !ScriptPath.IsEmpty());
+	if (bScriptedRun)
+	{
+		UE_LOG(LogGroundTruth, Log, TEXT("Flow: scripted run (autopilot or input script): row for %s, %d points kept out of the ranked leaderboard (it stays in flights.tsv)."), UTF8_TO_TCHAR(Row.Aircraft.c_str()), Row.Points);
+		return;
+	}
+	Board.Add(Row);
 	const FString File = FPaths::Combine(Directory, TEXT("leaderboard.tsv"));
 	if (FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Board.Serialize().c_str())), *File))
 	{
@@ -439,15 +731,24 @@ void AGTFlowDirector::UpdateQuit(const APlayerController* Controller, float Real
 	bool bKeyboardNow = bKeyboardActiveLast;
 	if (bPad) { bKeyboardNow = false; }
 	else if (bKey) { bKeyboardNow = true; }
-	if (bKeyboardNow != bKeyboardActiveLast || !bExtrasPushed)
+	if (bKeyboardNow != bKeyboardActiveLast || !bExtrasPushed || BoardToday() != BoardDayPushed)
 	{
 		bKeyboardActiveLast = bKeyboardNow;
 		bExtrasPushed = true;
 		PushUiExtras(bKeyboardActiveLast);
 	}
-	if (Reason != EGTQuitReason::None)
+	if (Reason == EGTQuitReason::StaffChord)
 	{
-		RequestExit(Reason == EGTQuitReason::StaffChord ? TEXT("staff chord held for 2 s") : TEXT("Esc"));
+		RequestExit(TEXT("staff chord held for 2 s"));
+	}
+	else if (Reason == EGTQuitReason::DevEscape)
+	{
+		// [Gemini GEM-30] Require confirmation on Esc before quitting (Esc again cancels; Enter/A confirms).
+		// Esc always asks to quit, on every screen and inside the settings menu (its "QUIT [ESC]" button): the menu closes (and saves) and the question opens.
+		// The settings menu opens with Tab, the pad's Start, or the SETTINGS button; B, Tab, Start or DONE close it.
+		if (bQuitConfirmOpen) { bQuitConfirmOpen = false; }
+		else if (bSettingsOpen) { AskToQuitFromSettings(); }
+		else { bQuitConfirmOpen = true; }
 	}
 }
 
@@ -458,24 +759,18 @@ void AGTFlowDirector::ConfigureCursor(APlayerController* Controller, float RealD
 	if (!bCursorConfigured)
 	{
 		bCursorConfigured = true;
-		// The mouse works in the window: the cursor is shown, free to leave the window, and the viewport does not capture or hide it.
+		// [Gemini GEM-UI] One-time click/mouseover enablement only; FGTUIHost::UpdateCursor is the single owner of cursor visibility and input mode (fixes dueling cursor bug).
 		Controller->bEnableClickEvents = true;
 		Controller->bEnableMouseOverEvents = true;
-		FInputModeGameAndUI Mode;
-		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		Mode.SetHideCursorDuringCapture(false);
-		Controller->SetInputMode(Mode);
 	}
-	// Development: always shown. Kiosk: shown for 5 s after the pointer last moved or acted (a touch screen or a staff member's mouse), else hidden.
-	float X = 0.0f, Y = 0.0f;
-	Controller->GetMousePosition(X, Y);
-	if (X != LastMouseX || Y != LastMouseY) { LastMouseX = X; LastMouseY = Y; LastPointerSeconds = RealSeconds; }
-	Controller->bShowMouseCursor = !Settings.bKiosk || (RealSeconds - LastPointerSeconds) < 5.0;
 }
 
 void AGTFlowDirector::BeginSession()
 {
+	// -GTStartFpv (review runs, 2026-11-30): start in first person even under the autopilot, to capture the first-person HUD and the FPV props.
+	if (Pawn.IsValid()) { Pawn->SetFirstPerson((GTPlayerSettings().bStartInCockpit && !Settings.bFlowAutopilot) || FParse::Param(FCommandLine::Get(), TEXT("GTStartFpv"))); }
 	bSessionActive = true;
+	bAttractSession = Flow.IsAttractDemo();
 	bMissionLoadedForSession = false;
 	bMissionLoadFailed = false;
 	bResultCaptured = false;
@@ -518,7 +813,14 @@ void AGTFlowDirector::LoadMissionForSelection()
 	bMissionLoadedForSession = false;
 	if (!Pawn.IsValid()) { bMissionLoadFailed = true; Snapshot.ErrorText = "No aircraft pawn."; return; }
 	const EGTAircraftId Id = Flow.GetSelectedAircraft();
-	if (!Pawn->LoadMission(FString(UTF8_TO_TCHAR(GTAircraftName(Id))), Settings.MissionId))
+	const int32 SelIdx = Flow.GetSelectedIndex();
+	// [Gemini GEM-UI] Load the exact selected MissionId (supports multiple missions per aircraft, e.g. Manhattan & Zion for LANTERN) unless pinned by gt.Mission.
+	FString TargetMissionId = Settings.MissionId;
+	if (TargetMissionId.IsEmpty() && SelIdx >= 0 && static_cast<size_t>(SelIdx) < OfferedMissionIds.size())
+	{
+		TargetMissionId = FString(UTF8_TO_TCHAR(OfferedMissionIds[static_cast<size_t>(SelIdx)].c_str()));
+	}
+	if (!Pawn->LoadMission(FString(UTF8_TO_TCHAR(GTAircraftName(Id))), TargetMissionId))
 	{
 		bMissionLoadFailed = true;
 		Snapshot.ErrorText = std::string(TCHAR_TO_UTF8(*Pawn->GetStatusMessage()));
@@ -537,6 +839,7 @@ void AGTFlowDirector::RebuildCompound()
 {
 	if (Compound) { Compound->Destroy(); Compound = nullptr; }
 	Structures.clear();
+	bSceneTarget = false;
 	if (!Pawn.IsValid() || !Pawn->HasMission() || !GetWorld()) { return; }
 	const FGTGreyboxMission& M = *Pawn->GetMission();
 	// Turn the compound to sit along the end of the route.
@@ -557,6 +860,9 @@ void AGTFlowDirector::RebuildCompound()
 	{
 		CompoundData = GTBuildRelayCompoundFromLayout(Layout, M.RelayEastM, M.RelayNorthM, Place, Pawn->GetGroundQuery());
 		bFromLayout = CompoundData.MastIndex >= 0;
+		// A real building in the map (splat_targets.json "scene_target": true, Glass Canyon's tower): there is no splat, but the layout's volumes ghost over the building in the
+		// Scan and the Debrief and stay hidden otherwise, exactly as over a splat (UpdateCompoundColours); the Acquire eye and the finale marker follow the same flag.
+		bSceneTarget = bFromLayout && AGTSplatTargetActor::LoadIsSceneTarget(FString(UTF8_TO_TCHAR(M.MissionId.c_str())));
 		if (bFromLayout) { UE_LOG(LogGroundTruth, Log, TEXT("Flow: %s uses its scan layout '%s' (%d structures)."), UTF8_TO_TCHAR(M.MissionId.c_str()), UTF8_TO_TCHAR(Layout.Name.c_str()), static_cast<int32>(Layout.Parts.size())); }
 		else { LayoutWhy = TEXT("the layout built no pick"); }
 	}
@@ -577,6 +883,7 @@ void AGTFlowDirector::RebuildCompound()
 	// Scan and the Debrief, or not at all). When the splat is out of range or fails to load (for example ion rejects the token) the boxes are solid again, so a missing
 	// scan never leaves the site empty. Either way the compound stays as the proxies for structures, picking and the scan cue.
 	bSplatShowing = false;
+	SplatActor = Splat;
 	if (Compound && Splat)
 	{
 		Splat->OnShowingChanged.AddWeakLambda(this, [this](bool bShowing) { bSplatShowing = bShowing; });
@@ -589,8 +896,10 @@ void AGTFlowDirector::RebuildCompound()
 void AGTFlowDirector::RefreshChoices()
 {
 	Snapshot.Aircraft.clear();
-	for (const EGTAircraftId Id : Flow.GetFinished())
+	const std::vector<EGTAircraftId>& FinishedList = Flow.GetFinished();
+	for (size_t EntryIdx = 0; EntryIdx < FinishedList.size(); ++EntryIdx)
 	{
+		const EGTAircraftId Id = FinishedList[EntryIdx];
 		const FGTAircraftSpec& Spec = GTGetAircraftSpec(Id);
 		FGTAircraftChoice Card;
 		Card.Id = Id;
@@ -602,7 +911,8 @@ void AGTFlowDirector::RefreshChoices()
 		Card.HandlingText = Spec.IsFixedWing() ? "Banks to turn. Never hovers." : "Hovers and strafes. Turns on the spot.";
 		Card.SpeedBar = GTFDSpeedBar(Spec);
 		Card.ControlBar = GTFDControlBar(Id);
-		Card.MissionId = GTChooseMissionIdForAircraft(Listing, Spec.Name, !Settings.bPreferSynthetic);
+		// [Gemini GEM-UI] Bind each card to its specific offered MissionId so multi-mission aircraft (LANTERN: Manhattan + Zion) each get a distinct card & pin.
+		Card.MissionId = EntryIdx < OfferedMissionIds.size() ? OfferedMissionIds[EntryIdx] : GTChooseMissionIdForAircraft(Listing, Spec.Name, !Settings.bPreferSynthetic);
 		for (const FGTMissionListing& L : Listing)
 		{
 			if (L.MissionId != Card.MissionId) { continue; }
@@ -662,6 +972,8 @@ void AGTFlowDirector::RefreshChoices()
 		for (const FGTMissionListing& L : Listing) { if (L.Status == "candidate" && GTMissionDetail::EqualsNoCase(L.AircraftId, Aircraft.c_str())) { return true; } }
 		return false;
 	};
+	// 2026-12-01 (Jake: "locked/unfinished missions shouldn't appear on the mission select screen"): locked pins are listed only with -GTShowLockedMissions.
+	if (!FParse::Param(FCommandLine::Get(), TEXT("GTShowLockedMissions"))) { return; }
 	for (const FGTMissionListing& L : Listing)
 	{
 		if (L.Status == "candidate" || (!IsFinished(L.AircraftId) && !HasCandidate(L.AircraftId))) { Push(L, -1, true); }
@@ -711,6 +1023,7 @@ void AGTFlowDirector::BuildBrief()
 		if (I % Stride == 0 || I + 1 == Route.size()) { B.Route.push_back({Route[I].EastM, Route[I].NorthM}); }
 	}
 	B.RouteLengthM = M.RouteLengthM > 0.0 ? M.RouteLengthM : Length;
+	if (Settings.bGates) { for (const FGTGate& Gt : M.Spec.Gates) { B.Gates.push_back({Gt.CentreM.X, Gt.CentreM.Y}); } }
 	B.Structures = Structures;
 	if (Pawn->GetFloorQuery() && Pawn->GetGroundQuery())
 	{
@@ -737,12 +1050,44 @@ void AGTFlowDirector::BuildBrief()
 	}
 }
 
+void AGTFlowDirector::PopulateBriefPreviewFromSelection()
+{
+	// [Gemini GEM-R2] Populate Snapshot.Mission from the chosen listing entry on Choose -> Brief BEFORE LoadMissionForSelection() runs.
+	FGTMissionBrief Preview;
+	const int32 SelIdx = Flow.GetSelectedIndex();
+	if (SelIdx >= 0 && static_cast<size_t>(SelIdx) < Snapshot.Aircraft.size())
+	{
+		const FGTAircraftChoice& Choice = Snapshot.Aircraft[static_cast<size_t>(SelIdx)];
+		Preview.bValid = true;
+		Preview.MissionId = Choice.MissionId;
+		Preview.DisplayName = Choice.PlaceName.empty() ? Choice.MissionName : Choice.PlaceName;
+		Preview.MissionName = Preview.DisplayName;
+		Preview.DeveloperName = Choice.MissionName;
+		Preview.AircraftName = Choice.Name;
+		Preview.RouteLengthM = Choice.MissionLengthM;
+		Preview.ParSeconds = Choice.ParSeconds;
+		Preview.ObjectiveText = "Reach the relay and scan the site.";
+		for (const FGTMissionListing& Entry : Listing)
+		{
+			if (Entry.MissionId != Choice.MissionId) { continue; }
+			if (!Entry.DisplayName.empty()) { Preview.DisplayName = Entry.DisplayName; Preview.MissionName = Entry.DisplayName; }
+			Preview.Label = Entry.PinLabel;
+			Preview.bSynthetic = Entry.bSynthetic;
+			if (Entry.RouteLengthM > 0.0) { Preview.RouteLengthM = Entry.RouteLengthM; }
+			if (Entry.ParSeconds > 0.0) { Preview.ParSeconds = Entry.ParSeconds; }
+			break;
+		}
+	}
+	Snapshot.Mission = Preview;
+}
+
 void AGTFlowDirector::CaptureResult(bool bAborted)
 {
 	if (!Pawn.IsValid() || bResultCaptured) { return; }
 	const FGTFlightRun& Run = Pawn->GetRun();
 	CachedSummary = Run.GetSummary();
 	GTApplyAcquisition(CachedSummary, Flow.GetAcquisitionResult(), Flow.AcquisitionAttempted());   // the relay award, the acquisition points and the saved track all see it
+	if (bSessionActive) { Log.RecordAcquisition(CachedSummary.bAcquisitionAttempted, CachedSummary.AcquisitionEntered, CachedSummary.AcquisitionPoints); }
 	if (bAborted && CachedSummary.Outcome == EGTRunOutcome::None) { CachedSummary.Outcome = EGTRunOutcome::TimedOut; }
 	CachedTrack = Run.GetTrack();
 	GTBuildDebrief(CachedSummary, CachedTrack, Structures, Snapshot.Debrief);
@@ -784,21 +1129,44 @@ void AGTFlowDirector::UpdateCapabilities(float DeltaSeconds)
 	{
 		TileCountTimer = 0.0;
 		int Count = 0;
+		int Overlays = 0;
 		if (UWorld* World = GetWorld())
 		{
 			for (TActorIterator<ACesium3DTileset> It(World); It; ++It)
 			{
+				TArray<UCesiumRasterOverlay*> TilesetOverlays;
+				It->GetComponents<UCesiumRasterOverlay>(TilesetOverlays);
+				for (const UCesiumRasterOverlay* Overlay : TilesetOverlays) { if (Overlay && Overlay->IsActive()) { ++Overlays; } }
 				USceneComponent* TilesetRoot = It->GetRootComponent();
 				if (!TilesetRoot) { continue; }
-				TArray<USceneComponent*> Children;
-				TilesetRoot->GetChildrenComponents(false, Children);
-				for (const USceneComponent* Child : Children) { if (Child && Child->IsVisible()) { ++Count; } }
+				TArray<USceneComponent*> ChildComps;
+				TilesetRoot->GetChildrenComponents(false, ChildComps);
+				for (const USceneComponent* Child : ChildComps) { if (Child && Child->IsVisible()) { ++Count; } }
 			}
 		}
 		TilesLoadedNow = Count;
-		if (bSessionActive) { Log.RecordTiles(Count); }
+		if (bSessionActive)
+		{
+			Log.RecordTiles(Count);
+			if (Count > 0)
+			{
+				Log.RecordImagery(Overlays);
+				if (UWorld* World = GetWorld())
+				{
+					if (const ACesiumGeoreference* Geo = ACesiumGeoreference::GetDefaultGeoreference(World))
+					{
+						Log.RecordGeoreference(Geo->GetOriginLatitude(), Geo->GetOriginLongitude());
+					}
+					for (TActorIterator<ACesiumSunSky> Sky(World); Sky; ++Sky)
+					{
+						if (!Sky->IsHidden()) { Log.RecordSunSky(Sky->SolarTime); break; }
+					}
+				}
+			}
+		}
 	}
-	if (bSessionActive) { Log.Advance(DeltaSeconds); }
+	if (bSessionActive) { Log.Advance(DeltaSeconds); Log.RecordSplatFrame(DeltaSeconds, bSplatShowing);
+		if (bSplatShowing && SplatActor.IsValid()) { Log.RecordTerrainClipFrame(DeltaSeconds, SplatActor->GetTerrainClipRadiusM()); } }
 }
 
 GTShots::FGTShotContext AGTFlowDirector::BuildShotContext() const
@@ -818,6 +1186,13 @@ GTShots::FGTShotContext AGTFlowDirector::BuildShotContext() const
 	X.bScanCenter = true;
 	X.ScanRadiusScale = CompoundData.ScanRadiusScale;
 	X.ScanHeightAddM = CompoundData.ScanHeightAddM;
+	X.AcquireEyeAddM = CompoundData.AcquireEyeAddM;
+	X.AcquireBackM = CompoundData.AcquireBackM;
+	X.AcquireStencilM = CompoundData.AcquireStencilM;
+	X.AcquireMarginM = CompoundData.AcquireMarginM;
+	X.RecapRadiusM = CompoundData.RecapRadiusM;
+	X.RecapHeightM = CompoundData.RecapHeightM;
+	X.RecapLookM = CompoundData.RecapLookM;
 	X.StartHeadingRadians = M.Spec.StartHeadingRadians;
 	X.ScanStartAngleRadians = ScanStartAngle;
 	X.Ground = Pawn->GetGroundQuery();
@@ -847,6 +1222,12 @@ bool AGTFlowDirector::ComputeStatePose(FGTChaseCameraPose& OutPose) const
 	case EGTFlowState::Choose: OutPose = GTShots::ChooseShot(X, WallClockSeconds); return true;
 	case EGTFlowState::Drop: OutPose = GTShots::DropShot(X, Flow.GetStateSeconds() / Config.DropSeconds); return true;
 	case EGTFlowState::Brief:
+		// [Gemini GEM-R2] Pre-load Brief (Choose -> Brief -> Drop) showcases the live Cesium globe smoothly; crash-retry Brief keeps BriefShot/BriefHolo.
+		if (!bMissionLoadedForSession)
+		{
+			OutPose = GTShots::ChooseShot(X, WallClockSeconds);
+			return true;
+		}
 		if (IsBriefHoloBuilt())
 		{
 			// The hologram slab seen from the south-west, a slow sway, pushed right of centre so the mission card on the left does not cover it.
@@ -914,14 +1295,19 @@ bool AGTFlowDirector::ComputeStatePose(FGTChaseCameraPose& OutPose) const
 		OutPose = GTShots::BriefShot(X, ShotClockSeconds); return true;
 	case EGTFlowState::Fly: return false;
 	case EGTFlowState::Launch:
-		// The takeoff beat: the camera eases from the Brief view to the chase view behind the aircraft (the pawn keeps its chase camera warm), then holds there for the
+		// The takeoff beat: the camera eases from the Brief view to the active flight view (chase or 1st-person; the pawn keeps both warm), then holds there for the
 		// countdown, so the hand-over to Fly is the same picture. The aircraft stays on its rails until the countdown ends.
-		OutPose = Pawn->GetChasePose();
+		OutPose = Pawn->GetActiveFlightPose();
 		return true;
 	case EGTFlowState::Acquire:
 		// Over the shoulder, locked on the compound (Jake, 2026-11-13): the aircraft is frozen on its rails here, so the pose is a pure function of
 		// its position and the target; the ring UI is drawn around screen centre where the target sits.
-		OutPose = GTShots::AcquireShot(Pawn->GetRun().GetPositionM(), X.ScanCenter + FGTVec3(0.0, 0.0, 0.5 * X.MastTopM), AcquireHeading, Flow.GetStateSeconds(), X.Ground, GTShots::FGTShotClearance());
+		{
+			GTShots::FGTShotClearance AcquireClearance;   // the booth default unless the target's scan layout asks for a tighter one (a street between walls: acquire_stencil_m, acquire_margin_m)
+			if (X.AcquireStencilM > 0.0) { AcquireClearance.StencilRadiusM = X.AcquireStencilM; }
+			if (X.AcquireMarginM > 0.0) { AcquireClearance.MarginM = X.AcquireMarginM; }
+			OutPose = GTShots::AcquireShot(Pawn->GetRun().GetPositionM(), X.ScanCenter + FGTVec3(0.0, 0.0, 0.5 * X.MastTopM), AcquireHeading, Flow.GetStateSeconds(), X.Ground, AcquireClearance, X.AcquireEyeAddM, X.AcquireBackM);
+		}
 		return true;
 	case EGTFlowState::Scan: OutPose = GTShots::ScanShot(X, Flow.GetStateSeconds() / Config.ScanSeconds); return true;
 	case EGTFlowState::Debrief: OutPose = GTShots::DebriefShot(X); return true;
@@ -940,9 +1326,12 @@ void AGTFlowDirector::UpdateCameras(float DeltaSeconds, bool bStateChanged)
 		if (State == EGTFlowState::Acquire) { AcquireHeading = FGTVec3(BlendFrom.ForwardDir.X, BlendFrom.ForwardDir.Y, 0.0).GetSafeNormal(1.e-6, AcquireHeading); }
 		BlendSeconds = 0.0;
 		ShotClockSeconds = 0.0;
+		Pawn->SetFpvAllowsHide(State == EGTFlowState::Fly || State == EGTFlowState::Launch);
 		const bool bAircraftVisible = (State == EGTFlowState::Brief || State == EGTFlowState::Launch || State == EGTFlowState::Fly || State == EGTFlowState::Acquire || State == EGTFlowState::Scan || State == EGTFlowState::Debrief)
 			&& !(State == EGTFlowState::Debrief && Pawn->DidCrash());   // a crashed aircraft is not shown again (the impact effect played in the Fly view)
 		Pawn->SetAircraftVisible(bAircraftVisible && bMissionLoadedForSession && !(State == EGTFlowState::Brief && IsBriefHoloBuilt()));   // the hologram has its own blue drone
+		// A building target: the finale marker (dome, ring, beam at the relay) is the way in during the flight and would only draw over the tower once the scan starts.
+		Pawn->SetFinaleSuppressed(bSceneTarget && (State == EGTFlowState::Acquire || State == EGTFlowState::Scan || State == EGTFlowState::Debrief || State == EGTFlowState::Recap));
 		if (State == EGTFlowState::Scan && Pawn->HasMission())
 		{
 			const FGTVec3 P = Pawn->GetRun().GetPositionM();
@@ -980,6 +1369,24 @@ static TAutoConsoleVariable<int32> CVarGTPreloadDropViews(TEXT("gt.Flow.PreloadD
 
 static TAutoConsoleVariable<int32> CVarGTWallDiveViews(TEXT("gt.Flow.WallDiveViews"), 2, TEXT("Early-dive poses (orbit over the mission) added to the Wall preload, 0..2."));
 static TAutoConsoleVariable<int32> CVarGTWallPreload(TEXT("gt.Flow.WallPreload"), 1, TEXT("1 = start the mission-area terrain preload at the Wall (the mission is already known), so tiles are resident by the Drop/Brief."));
+// 2026-11-30 (Jake: "loading missions takes too long ... improve loading speeds by at least 50%"). Measured on the Halcyon Drop the same day: the gate timed out at 30 s
+// with World Terrain at 77 % (no request cache) and needed 18.8 s to reach 85 % with it.
+// The streaming boost below is OFF by default: in interleaved A/B runs (packaged, Halcyon, same build) 48 / 32 parallel loads HALVED the frame rate during the load
+// (about 80 -> 40 fps: more tiles finishing per frame on the game thread) and reached 50 % later (16-20 s against 7-8 s), so the 18 / 12 flight limits stay.
+static TAutoConsoleVariable<int32> CVarGTLoadBoostTileLoads(TEXT("gt.Flow.LoadBoostTileLoads"), 0, TEXT("Parallel tile loads per tileset while a loading screen or preload runs (the flight profile keeps 18). 0 = no boost (default: 48 halved the frame rate and slowed the load)."));
+static TAutoConsoleVariable<int32> CVarGTLoadBoostOverlayLoads(TEXT("gt.Flow.LoadBoostOverlayLoads"), 0, TEXT("Parallel imagery (raster overlay) tile loads while a loading screen or preload runs (the flight profile keeps 12). 0 = no boost (default)."));
+static TAutoConsoleVariable<int32> CVarGTPrestream(TEXT("gt.Flow.Prestream"), 1, TEXT("1 = Choose and Brief stream the highlighted / chosen mission's start area before the Drop loads it."));
+static TAutoConsoleVariable<float> CVarGTGlobeSettleMaxSeconds(TEXT("gt.Flow.GlobeSettleMaxSeconds"), 10.0f, TEXT("Choose/Brief: longest wait, in seconds, for the globe's own tiles before the mission prestream views start anyway."));
+// The Brief now comes BEFORE the Drop (Choose -> Brief -> Drop -> Launch), so the Brief camera is never on screen after the mission gate; its preload view only
+// competed with the views that are (one of four). 1 restores it.
+static TAutoConsoleVariable<int32> CVarGTPreloadBriefView(TEXT("gt.Flow.PreloadBriefView"), 0, TEXT("1 = the mission load gate also streams the Brief hologram camera's view (only useful when the Brief follows the Drop)."));
+// The load is game-thread bound (the A/B above: half the frame rate, half the speed). Behind the fully opaque loading cover nothing of the 3D world is visible, so its
+// render is skipped (the Slate UI still draws) and the booth's 60 fps cap (booth_launch_win.ps1: t.MaxFPS 60) is lifted, giving Cesium more ticks per second.
+// Tile selection uses the camera poses, not the rendered image, and occlusion culling is off (CesiumRuntimeSettings EnableExperimentalOcclusionCullingFeature unset).
+static TAutoConsoleVariable<int32> CVarGTLoadSkipWorldRender(TEXT("gt.Flow.LoadSkipWorldRender"), 1, TEXT("1 = skip the 3D world render while the loading cover is fully opaque."));
+static TAutoConsoleVariable<float> CVarGTLoadMaxFps(TEXT("gt.Flow.LoadMaxFps"), 240.0f, TEXT("t.MaxFPS while the loading cover is fully opaque (restored after); < 0 = leave the cap alone, 0 = uncapped."));
+// Idle autoplay timeout: < 0 uses the default (300 s); 0 disables; > 0 sets explicit seconds. See GTResolveIdleAttractSeconds.
+static TAutoConsoleVariable<float> CVarGTIdleAttractSeconds(TEXT("gt.Flow.IdleAttractSeconds"), -1.0f, TEXT("Seconds on the Wall without visitor input before the booth flies an unattended attract run (-1 = 300 s, 0 = off)."));
 
 void AGTFlowDirector::BuildPreloadViews(TArray<FCesiumCamera>& Out, bool bRoute) const
 {
@@ -1013,8 +1420,8 @@ void AGTFlowDirector::BuildPreloadViews(TArray<FCesiumCamera>& Out, bool bRoute)
 	// The start, seen from behind the aircraft (the Launch view and the first seconds of flight).
 	AddPose(Pawn->GetChasePose());
 	// The Brief camera (2026-11-19): the hologram terrain copy is hidden through the Drop and the swap needs it loaded where the Brief looks, so the Brief pose is a
-	// preload view too (the same chase pose as ComputeStatePose, without the terrain lift: a small margin on the eye instead).
-	if (IsBriefHoloBuilt())
+	// preload view too (the same chase pose as ComputeStatePose, without the terrain lift: a small margin on the eye instead). Off by default since 2026-11-30 (gt.Flow.PreloadBriefView).
+	if (CVarGTPreloadBriefView.GetValueOnGameThread() != 0 && IsBriefHoloBuilt())
 	{
 		FVector Focus;
 		double Heading = 0.0;
@@ -1061,11 +1468,13 @@ void AGTFlowDirector::BeginLoadGate(EGTLoadReason Reason)
 	if (bLoadGateDisabled) { return; }
 	LoadGate.Begin(Reason);
 	LoadRevealSeconds = -1.0;
+	LoadMilestone = 0;
 	if (Reason == EGTLoadReason::Mission)
 	{
 		TArray<FCesiumCamera> Views;
 		BuildPreloadViews(Views, false);   // staged: the route views follow once the gate opened
-		Preload.SetViews(GetWorld(), Views);
+		Preload.SetViews(GetWorld(), Views);   // replaces the Choose/Brief prestream views (their tiles stay resident)
+		PrestreamMissionId.clear();
 		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW load gate: mission, %d preload view(s)"), Views.Num());
 	}
 	else
@@ -1088,7 +1497,17 @@ void AGTFlowDirector::UpdateLoadGate(float RealDt, const FGTFlowEvents& Events)
 		{
 			// The mission gate also waits for the mission and the Brief hologram (both are built synchronously at the load, so they are in once the load did not fail).
 			const bool bSupport = LoadGate.GetReason() == EGTLoadReason::Launch || bMissionLoadedForSession || bMissionLoadFailed;
-			if (LoadGate.Tick(Step, FGTWorldPreload::Sample(World, bSupport)))
+			const bool bGateReady = LoadGate.Tick(Step, FGTWorldPreload::Sample(World, bSupport));
+			{
+				// GTLOADSTAT (2026-11-30): when the tiles crossed 50 / 85 / 95 %, to compare loads run to run without the 5 s GTLOADPROGRESS sampling.
+				static const double Milestones[] = { 50.0, 85.0, 95.0 };
+				while (LoadMilestone < static_cast<int32>(UE_ARRAY_COUNT(Milestones)) &&LoadGate.LastProgress() >= Milestones[LoadMilestone])
+				{
+					UE_LOG(LogGroundTruth, Display, TEXT("GTLOADSTAT %s gate: tiles %.0f%% after %.1f s"), LoadGate.GetReason() == EGTLoadReason::Mission ? TEXT("mission") : TEXT("launch"), Milestones[LoadMilestone], LoadGate.ElapsedSeconds());
+					++LoadMilestone;
+				}
+			}
+			if (bGateReady)
 			{
 				LoadRevealSeconds = 0.0;
 				if (LoadGate.GetReason() == EGTLoadReason::Mission && Preload.HasViews())
@@ -1098,7 +1517,7 @@ void AGTFlowDirector::UpdateLoadGate(float RealDt, const FGTFlowEvents& Events)
 					Preload.SetViews(World, All);
 					UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW preload stage 2: %d view(s)"), All.Num());
 				}
-				UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW load gate ready after %.1f s%s (tiles %.1f%%)"), LoadGate.ElapsedSeconds(), LoadGate.TimedOut() ? TEXT(" (TIMED OUT: continuing with what is loaded)") : LoadGate.Stalled() ? TEXT(" (STALLED: released)") : TEXT(""), LoadGate.BestProgress());
+				UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW load gate ready after %.1f s%s (tiles %.1f%%)"), LoadGate.ElapsedSeconds(), LoadGate.TimedOut() ? TEXT(" (TIMED OUT: continuing with what is loaded)") : LoadGate.Stalled() ? TEXT(" (STALLED: released)") : TEXT(""), LoadGate.LastProgress());
 			}
 		}
 		else
@@ -1107,8 +1526,44 @@ void AGTFlowDirector::UpdateLoadGate(float RealDt, const FGTFlowEvents& Events)
 			if (LoadRevealSeconds >= GTLoadRevealSeconds) { LoadGate.End(); LoadRevealSeconds = -1.0; }
 		}
 	}
-	// The virtual views stay for the whole mission (the flight streams along the route) and go when the booth is back at the Wall.
-	if (Preload.HasViews() && (State == EGTFlowState::Choose || State == EGTFlowState::Recap)) { Preload.Clear(World); }
+	// [Gemini GEM-UI] 60 FPS win: clear all virtual preload cameras as soon as Fly begins (eliminates off-axis Cesium tile rendering & VSM overflow during flight).
+	// 2026-11-30: Choose is no longer in this list: it swaps the Wall views for the prestream of the highlighted mission instead (UpdatePrestream).
+	if (Preload.HasViews() && (State == EGTFlowState::Fly || State == EGTFlowState::Acquire
+		|| State == EGTFlowState::Scan || State == EGTFlowState::Debrief || State == EGTFlowState::Recap))
+	{
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW preload cleared on state %s"), UTF8_TO_TCHAR(GTFlowStateName(State)));
+		Preload.Clear(World);
+		PrestreamMissionId.clear();
+	}
+	// 2026-12-01 (Jake: "globe maps dont seem to be loading ... entire globe map should show on mission picker screen"): the preload / prestream views are virtual cameras
+	// at ground level over the mission; their (many, near) tile requests ran ahead of the main camera's far globe tiles in Cesium's load queue, so Choose and Brief showed a
+	// blue ball with only the mission's patch textured (packaged stills 20261201-143307 vs 20261201-143627 with both preloads off). Now the globe screens start with no extra
+	// views, wait until the globe's own tiles are resident (or gt.Flow.GlobeSettleMaxSeconds), and only then prestream the mission.
+	const bool bGlobeUp = State == EGTFlowState::Choose || (State == EGTFlowState::Brief && !bMissionLoadedForSession);
+	if (State == EGTFlowState::Wall) { bGlobeSettled = false; GlobeSettleSeconds = 0.0; }
+	else if (bGlobeUp && !bGlobeSettled && !LoadGate.IsActive())
+	{
+		GlobeSettleSeconds += FMath::Clamp(RealDt, 0.0f, 1.0f);
+		if (Preload.HasViews()) { Preload.Clear(World); PrestreamMissionId.clear(); }   // the Wall's views must not follow the visitor onto the globe
+		const double MaxWait = FMath::Max(0.0f, CVarGTGlobeSettleMaxSeconds.GetValueOnGameThread());
+		// Cesium reports the previous views' progress for a moment after the camera moves, so a short warm-up comes first (the same trap as the load gate's first ticks).
+		const FGTLoadSample Globe = GlobeSettleSeconds >= 0.75 ? FGTWorldPreload::Sample(World, true) : FGTLoadSample();
+		const bool bResident = GlobeSettleSeconds >= 0.75 && Globe.TilesetCount > 0 && Globe.MinProgress >= 99.0;
+		if (bResident || GlobeSettleSeconds >= MaxWait)
+		{
+			bGlobeSettled = true;
+			UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW globe settled after %.1f s (tiles %.1f%%)%s: mission prestream may start"), GlobeSettleSeconds, Globe.MinProgress, bResident ? TEXT("") : TEXT(" (TIMED OUT)"));
+		}
+	}
+	if ((State == EGTFlowState::Choose || State == EGTFlowState::Brief) && !LoadGate.IsActive())
+	{
+		if (bGlobeSettled || !bGlobeUp) { UpdatePrestream(World, RealDt); }
+	}
+	else if (State == EGTFlowState::Wall && !PrestreamMissionId.empty())
+	{
+		Preload.Clear(World);   // back at the Wall: its own preload (below) takes over
+		PrestreamMissionId.clear();
+	}
 	// 2026-11-19 (warm earlier): the mission is known at the Wall (the pawn loaded it at BeginPlay; the booth offers one aircraft), and the Wall can idle for
 	// minutes. Cesium streams the mission-area terrain behind the globe (same World Terrain tileset, extra virtual cameras only, nothing is un-hidden or added), so
 	// by the Drop the mission gate finds most of it resident. The views are the stage-1 set (dive end + start + Brief); the mission gate replaces them with the same.
@@ -1125,6 +1580,113 @@ void AGTFlowDirector::UpdateLoadGate(float RealDt, const FGTFlowEvents& Events)
 		}
 	}
 	else if (State == EGTFlowState::Wall && Preload.HasViews() && CVarGTWallPreload.GetValueOnGameThread() == 0) { Preload.Clear(World); }
+	// More parallel tile requests while anything is being preloaded or a loading screen is up; the flight limits come back when the preload is cleared at Fly.
+	const int32 BoostTiles = CVarGTLoadBoostTileLoads.GetValueOnGameThread(), BoostOverlays = CVarGTLoadBoostOverlayLoads.GetValueOnGameThread();
+	Preload.SetStreamingBoost(World, (LoadGate.IsActive() || Preload.HasViews()) && (BoostTiles > 0 || BoostOverlays > 0), BoostTiles, BoostOverlays);
+	UpdateLoadRender(World);
+}
+
+void AGTFlowDirector::UpdateLoadRender(UWorld* World)
+{
+	// Fully opaque = the gate is still loading and (for a mission load) the cover has finished its 0.3 s fade-in over the globe (GTUIScreensLoading.cpp).
+	// The render comes back on the tick the gate is ready, before the reveal starts dissolving the cover.
+	const bool bOpaque = LoadGate.IsActive() && !LoadGate.IsReady() && (LoadGate.GetReason() == EGTLoadReason::Launch || LoadGate.ElapsedSeconds() >= 0.4);
+	UGameViewportClient* VC = World ? World->GetGameViewport() : nullptr;
+	const bool bSkip = bOpaque && VC && CVarGTLoadSkipWorldRender.GetValueOnGameThread() != 0;
+	if (bSkip != bLoadRenderSkipped && VC)
+	{
+		VC->bDisableWorldRendering = bSkip;
+		bLoadRenderSkipped = bSkip;
+		UE_LOG(LogGroundTruth, Display, TEXT("GTLOADRENDER world render %s"), bSkip ? TEXT("skipped behind the loading cover") : TEXT("back on"));
+	}
+	static IConsoleVariable* const MaxFps = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));   // cached: looked up every tick otherwise
+	const float Want = CVarGTLoadMaxFps.GetValueOnGameThread();
+	const bool bLift = bOpaque && MaxFps && Want >= 0.0f;
+	if (bLift && !bLoadFpsLifted)
+	{
+		LoadSavedMaxFps = MaxFps->GetFloat();
+		LoadSetMaxFps = Want;
+		MaxFps->Set(Want, ECVF_SetByConsole);   // the booth sets the cap with -ExecCmds (console priority), so set and restore at the same priority
+		bLoadFpsLifted = true;
+		UE_LOG(LogGroundTruth, Display, TEXT("GTLOADRENDER t.MaxFPS %.0f -> %.0f while loading"), LoadSavedMaxFps, Want);
+	}
+	else if (!bLift && bLoadFpsLifted)
+	{
+		if (MaxFps && FMath::IsNearlyEqual(MaxFps->GetFloat(), LoadSetMaxFps)) { MaxFps->Set(LoadSavedMaxFps, ECVF_SetByConsole); }   // unless someone changed it meanwhile
+		bLoadFpsLifted = false;
+		UE_LOG(LogGroundTruth, Display, TEXT("GTLOADRENDER t.MaxFPS back to %.0f"), LoadSavedMaxFps);
+	}
+}
+
+void AGTFlowDirector::UpdatePrestream(UWorld* World, float RealDt)
+{
+	// 2026-11-30 (Jake: "loading missions takes too long"): the visitor spends 5 to 30 s on Choose and the Brief with the mission already picked, and nothing
+	// streamed for it until the Drop. Now the highlighted (Choose) or chosen (Brief) mission's start area streams through 3 virtual cameras placed from
+	// missions.json alone (origin + start), so it works before the mission is loaded and the georeference moved. Picture only, like every preload view.
+	if (CVarGTPrestream.GetValueOnGameThread() == 0)
+	{
+		if (!PrestreamMissionId.empty()) { Preload.Clear(World); PrestreamMissionId.clear(); }
+		return;
+	}
+	std::string Want;
+	const EGTFlowState State = Flow.GetState();
+	if (!Settings.MissionId.IsEmpty()) { Want = TCHAR_TO_UTF8(*Settings.MissionId); }   // gt.Mission pins the mission
+	else if (State == EGTFlowState::Choose)
+	{
+		if (ChoosePinCursor >= 0 && static_cast<size_t>(ChoosePinCursor) < GlobePins.size() && !GlobePins[static_cast<size_t>(ChoosePinCursor)].bLocked)
+		{
+			Want = GlobePins[static_cast<size_t>(ChoosePinCursor)].MissionId;
+		}
+	}
+	else
+	{
+		const int32 SelIdx = Flow.GetSelectedIndex();
+		if (SelIdx >= 0 && static_cast<size_t>(SelIdx) < OfferedMissionIds.size()) { Want = OfferedMissionIds[static_cast<size_t>(SelIdx)]; }
+	}
+	// While the cursor sweeps over pins, wait until one stays highlighted for a moment (the Brief's choice is final: no wait).
+	if (Want != PrestreamCandidate) { PrestreamCandidate = Want; PrestreamCandidateSeconds = 0.0; }
+	PrestreamCandidateSeconds += FMath::Clamp(RealDt, 0.0f, 1.0f);
+	if (Want.empty() || Want == PrestreamMissionId || (State == EGTFlowState::Choose && PrestreamCandidateSeconds < 0.35)) { return; }
+
+	const FGTMissionListing* L = nullptr;
+	for (const FGTMissionListing& Entry : Listing) { if (Entry.MissionId == Want && Entry.bHasOrigin) { L = &Entry; break; } }
+	PrestreamMissionId = Want;
+	if (!L) { return; }
+	constexpr double EarthR = 6378137.0;
+	auto Offset = [&](double EastM, double NorthM, double& OutLat, double& OutLon)
+	{
+		OutLat = L->OriginLatDeg + FMath::RadiansToDegrees(NorthM / EarthR);
+		OutLon = L->OriginLonDeg + FMath::RadiansToDegrees(EastM / (EarthR * FMath::Max(0.05, FMath::Cos(FMath::DegreesToRadians(L->OriginLatDeg)))));
+	};
+	TArray<FCesiumCamera> Views;
+	FCesiumCamera C;
+	// 1. The whole mission box from 3 km over its centre, straight down: the coarse tiles the Drop dive starts on.
+	{
+		double Lat = 0.0, Lon = 0.0;
+		Offset(0.0, -1.0, Lat, Lon);
+		if (FGTWorldPreload::MakeGeoCamera(World, L->OriginLonDeg, L->OriginLatDeg, L->OriginHeightM + 3000.0, Lon, Lat, L->OriginHeightM, 75.0, C)) { Views.Add(C); }
+	}
+	if (L->bHasStart)
+	{
+		const double H = FMath::DegreesToRadians(L->StartHeadingDeg);   // compass heading: 0 = north, 90 = east
+		const double FE = FMath::Sin(H), FN = FMath::Cos(H);
+		const double G = L->StartGroundM;
+		auto Along = [&](double AheadM, double& OutLat, double& OutLon) { Offset(L->StartEastM + FE * AheadM, L->StartNorthM + FN * AheadM, OutLat, OutLon); };
+		double ELat, ELon, ALat, ALon;
+		// 2. The end of the dive: high behind the start, looking down the first stretch.
+		Along(-700.0, ELat, ELon);
+		Along(400.0, ALat, ALon);
+		if (FGTWorldPreload::MakeGeoCamera(World, ELon, ELat, G + 900.0, ALon, ALat, G, 90.0, C)) { Views.Add(C); }
+		// 3. The chase view at the start (the Launch and the first seconds of flight).
+		Along(-150.0, ELat, ELon);
+		Along(700.0, ALat, ALon);
+		if (FGTWorldPreload::MakeGeoCamera(World, ELon, ELat, G + 90.0, ALon, ALat, G, 90.0, C)) { Views.Add(C); }
+	}
+	if (Views.Num() > 0)
+	{
+		Preload.SetViews(World, Views);
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW prestream on %s: %d view(s) for mission %s"), UTF8_TO_TCHAR(GTFlowStateName(State)), Views.Num(), UTF8_TO_TCHAR(Want.c_str()));
+	}
 }
 
 void AGTFlowDirector::FillLoading()
@@ -1139,7 +1701,7 @@ void AGTFlowDirector::FillLoading()
 	L.ElapsedSeconds = LoadGate.ElapsedSeconds();
 	L.RevealSeconds = LoadRevealSeconds;
 	L.bTimedOut = LoadGate.TimedOut();
-	if (!L.bLaunch) { L.MissionName = Snapshot.Mission.MissionName; }
+	if (!L.bLaunch) { L.MissionName = Snapshot.Mission.MissionName; L.MissionId = Snapshot.Mission.MissionId; }
 }
 
 GTGlobe::FView AGTFlowDirector::GlobeViewNow() const
@@ -1154,7 +1716,7 @@ GTGlobe::FView AGTFlowDirector::GlobeViewNow() const
 
 void AGTFlowDirector::UpdateGlobeCenter(float DeltaSeconds)
 {
-	// On Choose the view glides to the highlighted row, locked or not (shortest great circle, slow ease). Later states hold the selected unlocked pin;
+	// On Choose the view glides to the highlighted row, locked or not (east-west only, never over a pole; slow ease). Later states hold the selected unlocked pin;
 	// before any selection it sits on the loaded mission.
 	double TargetLat = GlobeSpin.LatDeg(), TargetLon = GlobeSpin.LonDeg();
 	bool bHaveTarget = false;
@@ -1181,8 +1743,25 @@ void AGTFlowDirector::UpdateGlobeCenter(float DeltaSeconds)
 
 void AGTFlowDirector::FillGlobePins()
 {
+	// [Gemini GEM-UI] Skip Cesium georeference pin projection work when the globe is not on screen.
+	const EGTFlowState PinState = Flow.GetState();
+	if (PinState != EGTFlowState::Wall && PinState != EGTFlowState::Choose && PinState != EGTFlowState::Drop)
+	{
+		ChooseStripFirst = 0;
+		Snapshot.Globe.CursorPin = -1;
+		Snapshot.Globe.StripFirst = -1;
+		return;
+	}
 	Snapshot.Globe.Pins = GlobePins;
 	Snapshot.Globe.CursorPin = Flow.GetState() == EGTFlowState::Choose ? ChoosePinCursor : -1;
+	// The strip window persists between frames and only scrolls when the cursor would leave it (it used to be recomputed from row 0 every frame, so past row 6 the
+	// highlight stayed glued to the bottom row while the whole list slid under it). Jake, 2026-11-29: "the highlighted option seems to jump around".
+	if (Flow.GetState() == EGTFlowState::Choose)
+	{
+		ChooseStripFirst = GTGlobePicker::StripFirstRow(static_cast<int>(GlobePins.size()), FMath::Max(ChoosePinCursor, 0), kChooseStripRows, ChooseStripFirst);
+		Snapshot.Globe.StripFirst = ChooseStripFirst;
+	}
+	else { ChooseStripFirst = 0; Snapshot.Globe.StripFirst = -1; }
 	const double ShakeAge = RealSeconds - LockedShakeStartSeconds;
 	Snapshot.Globe.LockedShakeAgeSeconds = ShakeAge >= 0.0 && ShakeAge < 0.5 ? ShakeAge : -1.0;
 	if (Pawn.IsValid()) { Snapshot.Globe.AltitudeM = Pawn->GetCameraAltitudeM(); }
@@ -1252,9 +1831,39 @@ void AGTFlowDirector::UpdateGlobeScene()
 	UCameraComponent* Camera = Pawn->GetCameraComponent();
 	const double AltitudeM = Pawn->GetCameraAltitudeM();
 	const EGTFlowState State = Flow.GetState();
-	const bool bShowsGlobe = (State == EGTFlowState::Choose || State == EGTFlowState::Drop || AltitudeM > 30000.0);
+	// [Gemini GEM-R2] Keep the globe active during pre-load Brief (Choose -> Brief -> Drop) so the right half showcases Earth cleanly.
+	const bool bShowsGlobe = (State == EGTFlowState::Choose || (State == EGTFlowState::Brief && !bMissionLoadedForSession) || State == EGTFlowState::Drop || AltitudeM > 30000.0);
 	if (bShowsGlobe && Camera) { GlobeScene->Apply(AltitudeM, Camera->GetComponentLocation(), Camera, Preload.HasViews() || (LoadGate.IsActive() && !LoadGate.IsReady())); }   // terrain keeps the map SSE while a preload runs (it loaded 2x slower at the globe's SSE 4)
 	else { GlobeScene->Release(Camera); }
+}
+
+void AGTFlowDirector::UpdateCesiumCredits(float DeltaSeconds)
+{
+	// Jake, 2026-11-29: "during mission and after i see cesium ion credits at bottom of screen. please hide this". Cesium for Unreal draws its credit band with a UMG widget
+	// owned by the credit system (its header is private to the plugin, so the widget is reached through reflection). Hidden from the takeoff beat to the Recap; the
+	// menu screens (Wall, Choose, Drop, Brief) keep it. The widget's own visibility is restored when the loop comes back to a menu.
+	CreditsCheckTimer -= DeltaSeconds;
+	if (CreditsCheckTimer > 0.0f) { return; }
+	CreditsCheckTimer = 0.25f;
+	UWorld* World = GetWorld();
+	if (!World) { return; }
+	const EGTFlowState State = Flow.GetState();
+	const bool bHide = State == EGTFlowState::Launch || State == EGTFlowState::Fly || State == EGTFlowState::Acquire || State == EGTFlowState::Scan
+		|| State == EGTFlowState::Debrief || State == EGTFlowState::Recap;
+	static const FObjectProperty* WidgetProperty = CastField<FObjectProperty>(ACesiumCreditSystem::StaticClass()->FindPropertyByName(TEXT("CreditsWidget")));
+	if (!WidgetProperty) { return; }
+	for (TActorIterator<ACesiumCreditSystem> It(World); It; ++It)
+	{
+		UUserWidget* Widget = Cast<UUserWidget>(WidgetProperty->GetObjectPropertyValue_InContainer(*It));
+		if (!Widget) { continue; }
+		if (!bCreditsVisibilityKnown && Widget->GetVisibility() != ESlateVisibility::Collapsed)
+		{
+			CreditsOriginalVisibility = static_cast<uint8>(Widget->GetVisibility());
+			bCreditsVisibilityKnown = true;
+		}
+		const ESlateVisibility Want = bHide ? ESlateVisibility::Collapsed : static_cast<ESlateVisibility>(CreditsOriginalVisibility);
+		if (Widget->GetVisibility() != Want) { Widget->SetVisibility(Want); }
+	}
 }
 
 void AGTFlowDirector::UpdateFloorVisibility()
@@ -1332,7 +1941,8 @@ void AGTFlowDirector::UpdateCompoundColours(float DeltaSeconds)
 	const bool bScan = Flow.GetState() == EGTFlowState::Scan;
 	// While the captured scene is on screen the boxes are a translucent ghost in the Scan and the Debrief (the lens colours, the pick and the component cue sit on it), hidden in every
 	// other state, and solid whenever no scene shows. Every change re-applies the colours, so the ghost always wears the current ones.
-	const EGTBodyMode Mode = !bSplatShowing ? EGTBodyMode::Solid : (bScan || Flow.GetState() == EGTFlowState::Debrief) ? EGTBodyMode::Ghost : EGTBodyMode::Hidden;
+	const bool bSceneShown = bSplatShowing || bSceneTarget;   // a splat that is on screen, or a real building that is always in the map
+	const EGTBodyMode Mode = !bSceneShown ? EGTBodyMode::Solid : (bScan || Flow.GetState() == EGTFlowState::Debrief) ? EGTBodyMode::Ghost : EGTBodyMode::Hidden;
 	const bool bModeChanged = Compound->SetBodyMode(Mode);
 	if (bModeChanged)
 	{
@@ -1365,6 +1975,7 @@ void AGTFlowDirector::FillLive()
 	L.ParSeconds = M.Spec.ParSeconds;
 	L.SpeedMps = R.GetSpeedMps();
 	L.SpeedFraction = R.GetSpeedFraction();
+	{ const FGTBoostState B = R.GetBoost(); L.bBoostEnabled = B.bEnabled; L.BoostEnergy = B.Energy; L.bBoostLocked = B.bLocked; L.bBoostActive = B.bActive; }   // boost bar (2026-11-28, boost session)
 	L.AltitudeM = R.GetAltitudeM();
 	double Agl = 0.0;
 	L.bAglKnown = R.GetAglM(Agl);
@@ -1392,6 +2003,37 @@ void AGTFlowDirector::FillLive()
 	L.ContactCount = R.GetContacts();
 	L.bAssistOn = Pawn->IsAssistOn();
 	L.AssistMode = GTAssistModeName(R.GetAssistMode());
+	// The live score and the gate / combo pops (2026-12-02, Jake: the HUD showed no score, no "+points" and a hidden combo; Scoring/GTScoreFeed.h).
+	// ScorePoints is what GTScoreRun would add up from the in-flight terms: gates, close-and-hidden, minus the exposure penalty, floored at zero.
+	{
+		const FGTGateTracker& G = R.GetGateTracker();
+		const FGTCloseHiddenTracker& Ch = R.GetCloseHidden();
+		FGTScoreFeedInput In;
+		In.NowSeconds = R.GetElapsedSeconds();
+		In.GatesPassed = G.Passed;
+		In.GatesMissed = G.Missed;
+		In.Streak = G.Streak;
+		In.Multiplier = G.GetCurrentMultiplier();
+		FGTGateEvent LastEvent;
+		if (G.GetLastEvent(LastEvent) && LastEvent.bPassed)
+		{
+			In.LastGatePoints = LastEvent.Points;
+			In.bLastGateBullseye = LastEvent.bBullseye;
+			In.LastGateMultiplier = LastEvent.Multiplier;
+		}
+		ScoreFeed.Update(In);
+		L.ScorePops = ScoreFeed.Active(In.NowSeconds);
+		L.LastGateMultiplier = In.LastGateMultiplier;
+		L.ScoreLinePoints = std::max(0, G.LinePoints);
+		// The radar terms (close-and-hidden, the exposure penalty) only count when the radar rules are on (gt.Flow.RadarRules; Jake 2026-12-02: the radar / seen
+		// obstacle is no longer part of the game, so the live score is the gates alone).
+		const bool bRadar = GTRadarRules();
+		L.ScoreClosePoints = bRadar ? std::min(std::max(0, Ch.Points), GTCloseHiddenConstants::MaxPoints) : 0;
+		L.ScoreExposurePenalty = bRadar ? static_cast<int>(std::lround(GTScoringConstants::ExposurePenaltyPerSecond * E.ExposureSeconds)) : 0;
+		L.ScorePoints = std::max(0, L.ScoreLinePoints + L.ScoreClosePoints - L.ScoreExposurePenalty);
+		L.bCloseHiddenNow = bRadar && bRunning && Ch.bCloseNow;
+		L.CloseHiddenMultiplier = Ch.GetMultiplier();
+	}
 	{
 		const FGTGateTracker& G = R.GetGateTracker();
 		L.bGates = G.HasGates();
@@ -1411,35 +2053,130 @@ void AGTFlowDirector::FillLive()
 		else { L.LastGateEvent = 0; L.LastGateEventAgeSeconds = 0.0; L.LastGatePoints = 0; L.bLastGateBullseye = false; }
 		const int Next = G.GetNextOpen();
 		L.NextGateDistanceM = Next >= 0 && static_cast<size_t>(Next) < R.GetGates().size() ? (R.GetGates()[static_cast<size_t>(Next)].CentreM - R.GetPositionM()).Size() : 0.0;
+		// [Gemini GEM-UI] Build camera basis & actual viewport aspect once so NextGateNdc and FpmNdc project accurately on 16:9, 16:10, and 21:9 displays.
+		double ViewAspect = 16.0 / 9.0;
+		if (const UCameraComponent* CamComp = Pawn->GetCameraComponent(); CamComp && CamComp->bConstrainAspectRatio && CamComp->AspectRatio > 0.1f)
+		{
+			ViewAspect = static_cast<double>(CamComp->AspectRatio);
+		}
+		else if (UWorld* VpWorld = GetWorld())
+		{
+			if (UGameViewportClient* Gvc = VpWorld->GetGameViewport())
+			{
+				FVector2D VpSize(0.0, 0.0);
+				Gvc->GetViewportSize(VpSize);
+				if (VpSize.X > 1.0 && VpSize.Y > 1.0) { ViewAspect = VpSize.X / VpSize.Y; }
+			}
+		}
+		constexpr double DesignAspect = 16.0 / 9.0;
+		const FGTChaseCameraPose& Cam = Pawn->GetLastCameraPose();
+		const FGTVec3& CamFwd = Cam.ForwardDir;
+		const FGTVec3& CamUpHint = Cam.UpDir;
+		// UpDir is only a hint (not perpendicular to Forward): build the real camera basis, or a pitched-down camera misplaces projected markers.
+		FGTVec3 CamRight(CamFwd.Y * CamUpHint.Z - CamFwd.Z * CamUpHint.Y, CamFwd.Z * CamUpHint.X - CamFwd.X * CamUpHint.Z, CamFwd.X * CamUpHint.Y - CamFwd.Y * CamUpHint.X);
+		const double RightLen = std::sqrt(CamRight.X * CamRight.X + CamRight.Y * CamRight.Y + CamRight.Z * CamRight.Z);
+		if (RightLen > 1.0e-6) { CamRight = FGTVec3(CamRight.X / RightLen, CamRight.Y / RightLen, CamRight.Z / RightLen); }
+		const FGTVec3 CamTrueUp(CamRight.Y * CamFwd.Z - CamRight.Z * CamFwd.Y, CamRight.Z * CamFwd.X - CamRight.X * CamFwd.Z, CamRight.X * CamFwd.Y - CamRight.Y * CamFwd.X);
+		const double TanH = std::tan(0.5 * Cam.FovDegrees * 3.14159265358979 / 180.0);
+		const double DesignScaleX = ViewAspect >= DesignAspect ? (ViewAspect / DesignAspect) : 1.0;
+		const double DesignScaleY = ViewAspect < DesignAspect ? (DesignAspect / ViewAspect) : 1.0;
+		auto ProjectToDesignNdc = [&](const FGTVec3& WorldPt, double& OutNdcX, double& OutNdcY, double& OutDepth, double& OutSide, double& OutUp)
+		{
+			const FGTVec3 Rel = WorldPt - Cam.PositionM;
+			OutDepth = Rel.X * CamFwd.X + Rel.Y * CamFwd.Y + Rel.Z * CamFwd.Z;
+			OutSide = Rel.X * CamRight.X + Rel.Y * CamRight.Y + Rel.Z * CamRight.Z;
+			OutUp = Rel.X * CamTrueUp.X + Rel.Y * CamTrueUp.Y + Rel.Z * CamTrueUp.Z;
+			if (OutDepth > 1.0 && TanH > 1.0e-6)
+			{
+				const double VpNdcX = (OutSide / OutDepth) / TanH;
+				const double VpNdcY = (OutUp / OutDepth) * ViewAspect / TanH;
+				OutNdcX = VpNdcX * DesignScaleX;
+				OutNdcY = VpNdcY * DesignScaleY;
+			}
+			else
+			{
+				OutNdcX = OutSide >= 0.0 ? 2.0 : -2.0;
+				OutNdcY = OutUp >= 0.0 ? 0.6 : -0.6;
+			}
+		};
 		// Where the next gate's centre is on the screen (the chase camera looks down, so the ring is often above the frame): the HUD draws an edge marker.
 		L.bNextGateMarker = false; L.NextGateNdcX = 0.0; L.NextGateNdcY = 0.0;
 		if (Next >= 0 && static_cast<size_t>(Next) < R.GetGates().size())
 		{
-			const FGTChaseCameraPose& Cam = Pawn->GetLastCameraPose();
-			const FGTVec3 Rel = R.GetGates()[static_cast<size_t>(Next)].CentreM - Cam.PositionM;
-			const FGTVec3& F = Cam.ForwardDir;
-			const FGTVec3& U = Cam.UpDir;
-			// UpDir is only a hint (not perpendicular to Forward): build the real camera basis, or a pitched-down camera misplaces the ring.
-			FGTVec3 Right(F.Y * U.Z - F.Z * U.Y, F.Z * U.X - F.X * U.Z, F.X * U.Y - F.Y * U.X);
-			const double RightLen = std::sqrt(Right.X * Right.X + Right.Y * Right.Y + Right.Z * Right.Z);
-			if (RightLen > 1.0e-6) { Right = FGTVec3(Right.X / RightLen, Right.Y / RightLen, Right.Z / RightLen); }
-			const FGTVec3 TrueUp(Right.Y * F.Z - Right.Z * F.Y, Right.Z * F.X - Right.X * F.Z, Right.X * F.Y - Right.Y * F.X);
-			const double Depth = Rel.X * F.X + Rel.Y * F.Y + Rel.Z * F.Z;
-			const double Side = Rel.X * Right.X + Rel.Y * Right.Y + Rel.Z * Right.Z;
-			const double Up = Rel.X * TrueUp.X + Rel.Y * TrueUp.Y + Rel.Z * TrueUp.Z;
-			const double TanH = std::tan(0.5 * Cam.FovDegrees * 3.14159265358979 / 180.0);
+			double GateNdcX = 0.0, GateNdcY = 0.0, Depth = 0.0, Side = 0.0, Up = 0.0;
+			ProjectToDesignNdc(R.GetGates()[static_cast<size_t>(Next)].CentreM, GateNdcX, GateNdcY, Depth, Side, Up);
+			L.NextGateNdcX = GateNdcX;
+			L.NextGateNdcY = GateNdcY;
 			if (Depth <= 1.0)
 			{
-				L.NextGateNdcX = Side >= 0.0 ? 2.0 : -2.0; L.NextGateNdcY = Up >= 0.0 ? 0.6 : -0.6; L.bNextGateMarker = true;
+				L.bNextGateMarker = true;
 			}
 			else
 			{
-				L.NextGateNdcX = (Side / Depth) / TanH;
-				L.NextGateNdcY = (Up / Depth) / (TanH * (9.0 / 16.0));
 				// Marker when the centre is near the edge OR when the ring (its radius, plus a margin) would be cropped by the frame.
-				const double RadiusNdcX = (R.GetGates()[static_cast<size_t>(Next)].RadiusM / Depth) / TanH;
-				const double RadiusNdcY = (R.GetGates()[static_cast<size_t>(Next)].RadiusM / Depth) / (TanH * (9.0 / 16.0));
+				const double RadiusNdcX = ((R.GetGates()[static_cast<size_t>(Next)].RadiusM / Depth) / TanH) * DesignScaleX;
+				const double RadiusNdcY = ((R.GetGates()[static_cast<size_t>(Next)].RadiusM / Depth) * ViewAspect / TanH) * DesignScaleY;
 				L.bNextGateMarker = std::fabs(L.NextGateNdcX) + RadiusNdcX > 0.9 || std::fabs(L.NextGateNdcY) + RadiusNdcY > 0.85;
+			}
+		}
+		// [Gemini GEM-UI] Project velocity-vector point (AircraftPos + VelDir * 500 m) to 0..1 screen coords for fixed-wing Flight Path Vector (FPV).
+		L.bFpmValid = false;
+		L.FpmNdcX = 0.5f;
+		L.FpmNdcY = 0.5f;
+		const FGTVec3 VelVec = R.GetVelocityMps();
+		const double SpeedNow = VelVec.Size();
+		if (bRunning && R.GetOutcome() != EGTRunOutcome::Crashed && SpeedNow > 2.0)
+		{
+			const FGTVec3 AimPt = R.GetPositionM() + (VelVec / SpeedNow) * 500.0;
+			double FpmX = 0.0, FpmY = 0.0, FpmDepth = 0.0, FpmSide = 0.0, FpmUp = 0.0;
+			ProjectToDesignNdc(AimPt, FpmX, FpmY, FpmDepth, FpmSide, FpmUp);
+			if (FpmDepth > 1.0)
+			{
+				const float ScreenX = static_cast<float>(0.5 + 0.5 * FpmX);
+				const float ScreenY = static_cast<float>(0.5 - 0.5 * FpmY);
+				if (ScreenX >= 0.05f && ScreenX <= 0.95f && ScreenY >= 0.08f && ScreenY <= 0.92f)
+				{
+					L.FpmNdcX = ScreenX;
+					L.FpmNdcY = ScreenY;
+					L.bFpmValid = true;
+				}
+			}
+		}
+		// First-person HUD (2026-11-30): where the true horizon is in this camera, in design pixels, and how many pixels one degree of elevation is.
+		L.bHorizonValid = false;
+		{
+			const double FlatLen = std::sqrt(CamFwd.X * CamFwd.X + CamFwd.Y * CamFwd.Y);
+			if (FlatLen > 0.05)
+			{
+				const FGTVec3 Flat(CamFwd.X / FlatLen, CamFwd.Y / FlatLen, 0.0);
+				constexpr double FarM = 20000.0;
+				auto ToDesignPx = [&](const FGTVec3& Dir, double& OutX, double& OutY) -> bool
+				{
+					double Nx = 0.0, Ny = 0.0, D = 0.0, Sd = 0.0, Up = 0.0;
+					ProjectToDesignNdc(Cam.PositionM + Dir * FarM, Nx, Ny, D, Sd, Up);
+					OutX = (0.5 + 0.5 * Nx) * 1920.0;
+					OutY = (0.5 - 0.5 * Ny) * 1080.0;
+					return D > 1.0;
+				};
+				const double Turn = 10.0 * 3.14159265358979 / 180.0;
+				const FGTVec3 Right(Flat.X * std::cos(Turn) + Flat.Y * std::sin(Turn), -Flat.X * std::sin(Turn) + Flat.Y * std::cos(Turn), 0.0);   // 10 deg clockwise (east of north)
+				const FGTVec3 Raised(Flat.X * std::cos(Turn), Flat.Y * std::cos(Turn), std::sin(Turn));
+				double Hx = 0.0, Hy = 0.0, Rx = 0.0, Ry = 0.0, Ux = 0.0, Uy = 0.0;
+				if (ToDesignPx(Flat, Hx, Hy) && ToDesignPx(Right, Rx, Ry) && ToDesignPx(Raised, Ux, Uy))
+				{
+					const double Dx = Rx - Hx, Dy = Ry - Hy;
+					const double DLen = std::sqrt(Dx * Dx + Dy * Dy);
+					const double PxPer10 = std::sqrt((Ux - Hx) * (Ux - Hx) + (Uy - Hy) * (Uy - Hy));
+					if (DLen > 1.0 && PxPer10 > 1.0)
+					{
+						L.HorizonX = static_cast<float>(Hx);
+						L.HorizonY = static_cast<float>(Hy);
+						L.HorizonDirX = static_cast<float>(Dx / DLen);
+						L.HorizonDirY = static_cast<float>(Dy / DLen);
+						L.PitchPxPerDeg = static_cast<float>(PxPer10 / 10.0);
+						L.bHorizonValid = true;
+					}
+				}
 			}
 		}
 		// Per-gate state for the pips and the radar warning's help (gt-hud 2026-11-10).
@@ -1491,14 +2228,27 @@ void AGTFlowDirector::FillLive()
 	double Heading = GT::RadToDeg(R.GetTrackRadians());
 	Heading = std::fmod(std::fmod(Heading, 360.0) + 360.0, 360.0);
 	L.HeadingDegrees = Heading;
+	// [Gemini GEM-UI] Ace Combat attitude, G-load, and vertical speed telemetry.
+	{
+		const FGTQuat Att = R.GetModel().Attitude;
+		const FGTVec3 BodyFwd = Att.GetForwardVector();
+		const FGTVec3 BodyLeft = Att.GetSideVector();
+		const FGTVec3 BodyUp = Att.GetUpVector();
+		L.PitchDegrees = GT::RadToDeg(std::asin(GT::Clamp(BodyFwd.Z, -1.0, 1.0)));
+		L.RollDegrees = GT::RadToDeg(std::atan2(BodyLeft.Z, BodyUp.Z));
+		L.LoadFactorG = R.GetLoadFactor();
+		L.VerticalSpeedMps = R.GetVelocityMps().Z;
+	}
+	L.bFirstPerson = Pawn->IsFirstPerson();
 	L.Prompts.clear();
+	// [Gemini GEM-UI] Sync Fly prompts with new Xbox control scheme (LS flies/moves, RS looks/turns, LB/RB rudder or glance, RT/LT boost/brake or up/down).
 	if (GTGetAircraftSpec(M.Spec.Aircraft).IsFixedWing())
 	{
-		L.Prompts = {"Steer and climb: left stick", "Faster: right trigger", "Slower: left trigger"};   // 2026-11-10 scheme (FlyPrompts draws the pills)
+		L.Prompts = {"Steer & climb: left stick", "Look around: right stick", "Rudder: LB RB", "Boost, brake: RT LT"};
 	}
 	else
 	{
-		L.Prompts = {"Move and strafe: left stick", "Turn: right stick", "Up and down: right and left trigger"};
+		L.Prompts = {"Move & strafe: left stick", "Turn & look: right stick", "Up & down: RT LT", "Glance: LB RB"};
 	}
 }
 
@@ -1511,7 +2261,11 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	UpdateInputScript(DeltaSeconds);   // before every raw-input read of this frame
 	ConfigureCursor(Controller, DeltaSeconds);
+	const bool bQuitWasOpen = bQuitConfirmOpen;
+	const bool bSettingsWasOpen = bSettingsOpen;
 	UpdateQuit(Controller, DeltaSeconds);
+	const bool bSettingsOpenedByEsc = bSettingsOpen && !bSettingsWasOpen;
+	const bool bQuitToggledThisFrame = (bQuitConfirmOpen != bQuitWasOpen);
 
 	FGTFlowHostStatus Host;
 	Host.bMissionReady = bMissionLoadedForSession && bHavePawn && Pawn->HasMission();
@@ -1532,10 +2286,74 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		static const bool bFixedAcqSeed = FParse::Value(FCommandLine::Get(), TEXT("GTAcqSeed="), FixedAcqSeed);
 		Host.AcquisitionSeed = bFixedAcqSeed ? static_cast<uint64>(FixedAcqSeed) : GTAcqMix(FPlatformTime::Cycles64() ^ (static_cast<uint64>(Flow.GetSerial()) << 32));
 	}
-	const FGTFlowEvents Events = Flow.Tick(Dt, PollInput(Controller, Dt), Host);
+	FGTFlowInput FrameInput = PollInput(Controller, Dt);
+	// [Gemini GEM-30] While the Esc quit confirmation modal is open (or just closed by Esc this frame), intercept Confirm/Back and suppress flow input underneath.
+	if (bQuitConfirmOpen)
+	{
+		if (!bQuitToggledThisFrame)
+		{
+			if (FrameInput.bConfirm) { RequestExit(TEXT("Esc confirmed")); }
+			else if (FrameInput.bBack) { bQuitConfirmOpen = false; }
+		}
+		FrameInput = FGTFlowInput();
+	}
+	else if (bQuitToggledThisFrame)
+	{
+		FrameInput.bBack = false;
+	}
+	// Settings menu: Tab or Start opens it on the menu screens (development builds); while open it takes every input and the loop sees none.
+	// B, Esc (UpdateQuit ignores Esc while it is open), Tab or Start close it.
+	if (bSettingsOpen)
+	{
+		if (bSettingsOpenedByEsc) { FrameInput.bBack = false; }   // the Esc that opened the menu must not also close it
+		RunSettingsInput(FrameInput);
+		FrameInput = FGTFlowInput();
+	}
+	else if (FrameInput.bOpenSettings && SettingsMenuAllowed())
+	{
+		OpenSettings();
+		FrameInput = FGTFlowInput();
+	}
+	else
+	{
+		if (FrameInput.bOpenSettings)
+		{
+			UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW settings menu not opened: state %s, kiosk %d, autopilot %d, quit modal %d, loading %d, attract %d"), UTF8_TO_TCHAR(GTFlowStateName(Flow.GetState())),
+				Settings.bKiosk ? 1 : 0, Settings.bFlowAutopilot ? 1 : 0, bQuitConfirmOpen ? 1 : 0, Snapshot.Loading.bActive ? 1 : 0, Snapshot.bAttractDemo ? 1 : 0);
+		}
+		FrameInput.bOpenSettings = false;
+	}
+	if (Flow.GetState() == EGTFlowState::Acquire && FrameInput.AcqPressMask != 0)
+	{
+		// Every acquisition press with the slot it is judged against (Jake's 2026-11-28 play-test: a press during the preview used to be dropped silently).
+		FGTFlowSnapshot AcqSnap;
+		Flow.FillSnapshot(AcqSnap);
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW acquisition press mask 0x%02x in %d, slot %d of 4 (%d correct so far)"), FrameInput.AcqPressMask, static_cast<int32>(AcqSnap.Acquisition.State), AcqSnap.Acquisition.Attempted + 1, AcqSnap.Acquisition.Entered);
+	}
+	// Keep the idle autoplay timeout synced with the settings (console variable can change it live) in every screen.
+	Flow.Config.IdleAttractSeconds = GTResolveIdleAttractSeconds(Settings);
+	// [Gemini GEM-35] Y on gamepad or V on keyboard toggles 1st/3rd person view during Fly & Launch.
+	if (!bQuitConfirmOpen && bHavePawn && FrameInput.bToggleCamera && (Flow.GetState() == EGTFlowState::Fly || Flow.GetState() == EGTFlowState::Launch))
+	{
+		Pawn->ToggleFirstPerson();
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW camera view toggled: %s"), Pawn->IsFirstPerson() ? TEXT("1st person") : TEXT("3rd person"));
+	}
+	const FGTFlowEvents Events = Flow.Tick(Dt, FrameInput, Host);
 
 	if (Events.bNewSession) { BeginSession(); }
 	if (Events.bLoadMission) { LoadMissionForSelection(); }
+	// [Gemini GEM-R2] Fill Brief metadata immediately from the selected Choose entry before mission loading begins.
+	if (Events.bStateChanged && Events.To == EGTFlowState::Brief && !Events.bFlyAgain)
+	{
+		PopulateBriefPreviewFromSelection();
+	}
+	// [Gemini GEM-UI] If a human interrupted an idle attract demo straight to Choose, cancel any active load gate / preload immediately.
+	if (Events.bSkipBoardRecord && Events.bStateChanged && Events.To == EGTFlowState::Choose)
+	{
+		LoadGate.End();
+		LoadRevealSeconds = -1.0;
+		Preload.Clear(GetWorld());
+	}
 	UpdateLoadGate(DeltaSeconds, Events);
 	if (Events.bStartRun && bHavePawn)
 	{
@@ -1543,7 +2361,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		bRunAborted = false;
 		Pawn->LaunchRun();
 		if (bSessionActive) { Log.MarkFlightStart(); }
-		if (Settings.bFlowAutopilot && Pawn->HasMission())
+		if ((Settings.bFlowAutopilot || Flow.IsAttractDemo()) && Pawn->HasMission())
 		{
 			const FGTMissionSpec& Spec = Pawn->GetMission()->Spec;
 			FGTRoutePilotConfig PilotConfig;
@@ -1560,11 +2378,23 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	}
 	if (Events.bFlyAgain && bHavePawn)
 	{
+		// [Gemini GEM-UI] Give crash retries a fresh SessionId/ShortCode via BeginSession() while keeping the loaded mission intact.
+		const bool bHadMission = bMissionLoadedForSession;
+		const bool bKeepFpv = Pawn->IsFirstPerson();
+		BeginSession();
+		Pawn->SetFirstPerson(bKeepFpv);
+		bMissionLoadedForSession = bHadMission;
+		if (Pawn->HasMission())
+		{
+			const FGTGreyboxMission& M = *Pawn->GetMission();
+			Log.SetMission(M.MissionId, GTAircraftName(M.Spec.Aircraft), M.bSynthetic);
+		}
 		// Fly again after a crash: the same mission from the start, no Wall, no Choose, no Drop. The Brief shows the start; Brief -> Fly calls LaunchRun.
 		Pawn->ResetRun();
 		bResultCaptured = false;
 		bRunAborted = false;
-		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW fly again after a crash: run reset, back to the Brief."));
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW fly again after a crash: fresh session %s (code %s), run reset, back to the Brief."),
+			UTF8_TO_TCHAR(Log.GetSessionId().c_str()), UTF8_TO_TCHAR(Log.GetShortCode().c_str()));
 	}
 	if (Events.bStateChanged && Events.From == EGTFlowState::Fly)
 	{
@@ -1604,8 +2434,21 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		if (Snapshot.ErrorText.empty()) { Snapshot.ErrorText = "The mission could not be loaded."; }
 		UE_LOG(LogGroundTruth, Error, TEXT("Flow: %s"), UTF8_TO_TCHAR(Snapshot.ErrorText.c_str()));
 	}
-	if (Events.bStateChanged && Events.From == EGTFlowState::Debrief && Events.To == EGTFlowState::Recap) { RecordBoardRow(); }
-	if (Events.bEndSession) { EndSession(true); ++AutopilotVisitsDone; }
+	// [Gemini GEM-UI] Record flights.tsv (and leaderboard.tsv on Complete) when reaching Recap, including crashed flights, but never on attract demos.
+	if (Events.bStateChanged && Events.From == EGTFlowState::Debrief && Events.To == EGTFlowState::Recap)
+	{
+		if (!bAttractSession && !Flow.IsAttractDemo() && !Flow.ShouldSkipBoardRecord() && !Events.bSkipBoardRecord)
+		{
+			RecordBoardRow();
+		}
+	}
+	if (Events.bEndSession)
+	{
+		const bool bWriteCapLog = !bAttractSession && !Events.bSkipBoardRecord;
+		EndSession(bWriteCapLog);
+		bAttractSession = false;
+		++AutopilotVisitsDone;
+	}
 	if (Events.bStateChanged)
 	{
 		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW state %s -> %s (serial %u, elapsed %.1f s, session %s, mission %s)"), UTF8_TO_TCHAR(GTFlowStateName(Events.From)), UTF8_TO_TCHAR(GTFlowStateName(Events.To)),
@@ -1622,6 +2465,10 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	Flow.FillSnapshot(Snapshot);
 	Snapshot.bKioskMode = Settings.bKiosk;
 	Snapshot.bShowQuitHint = !Settings.bKiosk;   // a subtle "Esc to quit" hint in development mode only
+	Snapshot.bQuitConfirmOpen = bQuitConfirmOpen;
+	Snapshot.bSettingsOpen = bSettingsOpen;
+	Snapshot.SettingsCursor = SettingsCursor;
+	Snapshot.PlayerSettings = GTPlayerSettings();
 	for (size_t I = 0; I < Snapshot.Aircraft.size(); ++I) { Snapshot.Aircraft[I].bSelected = static_cast<int>(I) == Flow.GetSelectedIndex(); }
 	FillGlobePins();
 	FillLive();
@@ -1650,6 +2497,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	}
 	UpdateCompoundColours(Dt);
 	UpdateFloorVisibility();
+	UpdateCesiumCredits(Dt);
 
 	// Capability entries and ids (cheap, but only rebuilt twice a second and on a state change).
 	CapabilityRefreshTimer += Dt;
@@ -1662,6 +2510,16 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		Snapshot.ShortCode = Log.GetShortCode();
 	}
 	UpdateUnattended(DeltaSeconds, Events);
+	if (WallCapture)
+	{
+		FString MissionId, AircraftName;
+		if (bHavePawn && Pawn->HasMission())
+		{
+			MissionId = UTF8_TO_TCHAR(Pawn->GetMission()->MissionId.c_str());
+			AircraftName = UTF8_TO_TCHAR(GTAircraftName(Pawn->GetMission()->Spec.Aircraft));
+		}
+		WallCapture->Update(Snapshot, bHavePawn ? Pawn.Get() : nullptr, MissionId, AircraftName);
+	}
 }
 
 void AGTFlowDirector::BeginInputScript()
@@ -1759,6 +2617,7 @@ void AGTFlowDirector::UpdateUnattended(float RealDt, const FGTFlowEvents& Events
 			if ((!Shots || Shots->IsIdle()) && QuitGraceSeconds > 1.0)
 			{
 				if (Shots && !bShotsFinished) { bShotsFinished = true; Shots->Finish(!bTooLong && !Events.bError, bTooLong ? TEXT("timed out") : TEXT("")); }
+				if (WallCapture) { WallCapture->Finish(bTooLong ? TEXT("timed out") : TEXT("visit complete")); }
 				UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW quitting."));
 				FPlatformMisc::RequestExit(false);
 				bQuitPending = false;

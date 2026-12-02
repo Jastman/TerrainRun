@@ -1,0 +1,270 @@
+{
+ "mission": "real_lantern_manhattan",
+ "frame": {
+  "height_m": -18.456,
+  "lat": 40.758,
+  "lon": -73.988,
+  "note": "ENU tangent frame of the GLB meshes; place the mesh with a globe anchor at this point"
+ },
+ "half_m": 2048.0,
+ "px": 4096,
+ "outlines": 10466,
+ "parts": 8409,
+ "counts": {
+  "landmark": 57,
+  "type0": 4143,
+  "low": 5785,
+  "type1": 3216,
+  "type5": 1603,
+  "mid": 2675,
+  "civic": 118,
+  "apartments mid": 218,
+  "type2": 330,
+  "setback skyscraper": 83,
+  "type6": 883,
+  "setback tower": 298,
+  "apartments tower": 298,
+  "type3": 147,
+  "apartments low": 374,
+  "religious": 55,
+  "office tower": 450,
+  "skyscraper": 55,
+  "type4": 64,
+  "type7": 80
+ },
+ "landmarks_matched": [
+  [
+   "10 Hudson Yards",
+   "landmark:hudson yards"
+  ],
+  [
+   "11 Grand Central East",
+   "landmark:grand central"
+  ],
+  [
+   "12 Penn Plaza",
+   "landmark:penn plaza"
+  ],
+  [
+   "15 Hudson Yards",
+   "landmark:hudson yards"
+  ],
+  [
+   "220 Central Park South",
+   "landmark:220 central park south"
+  ],
+  [
+   "30 Hudson Yards",
+   "landmark:hudson yards"
+  ],
+  [
+   "30 Rockefeller Plaza",
+   "landmark:30 rockefeller"
+  ],
+  [
+   "35 Hudson Yards",
+   "landmark:hudson yards"
+  ],
+  [
+   "4 Times Square",
+   "landmark:4 times square"
+  ],
+  [
+   "432 Park Avenue",
+   "landmark:432 park"
+  ],
+  [
+   "50 Hudson Yards",
+   "landmark:hudson yards"
+  ],
+  [
+   "55 Hudson Yards",
+   "landmark:hudson yards"
+  ],
+  [
+   "590 Madison Avenue",
+   "landmark:590 madison"
+  ],
+  [
+   "Bank of America",
+   "landmark:bank of america"
+  ],
+  [
+   "Bank of America Tower",
+   "landmark:bank of america"
+  ],
+  [
+   "Bertelsmann Building",
+   "landmark:bertelsmann"
+  ],
+  [
+   "CAA - Chrysler",
+   "landmark:chrysler"
+  ],
+  [
+   "CBS Building",
+   "landmark:cbs building"
+  ],
+  [
+   "Carnegie Hall",
+   "landmark:carnegie hall"
+  ],
+  [
+   "Carnegie Hall Tower",
+   "landmark:carnegie hall"
+  ],
+  [
+   "Carnegie hall",
+   "landmark:carnegie hall"
+  ],
+  [
+   "Central Park Tower",
+   "landmark:central park tower"
+  ],
+  [
+   "Chrysler Building",
+   "landmark:chrysler"
+  ],
+  [
+   "Citigroup Center",
+   "landmark:citigroup center"
+  ],
+  [
+   "Deutsche Bank Center",
+   "landmark:deutsche bank center"
+  ],
+  [
+   "Empire State Building",
+   "landmark:empire state"
+  ],
+  [
+   "Five Manhattan West",
+   "landmark:manhattan west"
+  ],
+  [
+   "Four Manhattan West",
+   "landmark:manhattan west"
+  ],
+  [
+   "General Electric Building",
+   "landmark:general electric building"
+  ],
+  [
+   "Grand Central Plaza",
+   "landmark:grand central"
+  ],
+  [
+   "Grand Central Terminal",
+   "landmark:grand central"
+  ],
+  [
+   "Hearst Tower",
+   "landmark:hearst"
+  ],
+  [
+   "Hudson Yards",
+   "landmark:hudson yards"
+  ],
+  [
+   "Hudson Yards Operations Center",
+   "landmark:hudson yards"
+  ],
+  [
+   "Hudson Yards Tavern",
+   "landmark:hudson yards"
+  ],
+  [
+   "International Building",
+   "landmark:international building"
+  ],
+  [
+   "Macy's",
+   "landmark:macy"
+  ],
+  [
+   "Manhattan Jeep Chrysler Dodge Ram",
+   "landmark:chrysler"
+  ],
+  [
+   "MetLife Building",
+   "landmark:metlife"
+  ],
+  [
+   "New Yorker by Lotte Hotels",
+   "landmark:new yorker"
+  ],
+  [
+   "One Grand Central Place",
+   "landmark:grand central"
+  ],
+  [
+   "One Manhattan West",
+   "landmark:manhattan west"
+  ],
+  [
+   "One Vanderbilt",
+   "landmark:one vanderbilt"
+  ],
+  [
+   "One Worldwide Plaza",
+   "landmark:worldwide plaza"
+  ],
+  [
+   "One57",
+   "landmark:one57"
+  ],
+  [
+   "Park Lane New York",
+   "landmark:park lane"
+  ],
+  [
+   "Pendry Manhattan West",
+   "landmark:manhattan west"
+  ],
+  [
+   "Radio City Apartments",
+   "landmark:radio city"
+  ],
+  [
+   "Radio City Music Hall",
+   "landmark:radio city"
+  ],
+  [
+   "Radio City Post Office",
+   "landmark:radio city"
+  ],
+  [
+   "Seagram Building",
+   "landmark:seagram"
+  ],
+  [
+   "Steinway Hall",
+   "landmark:steinway"
+  ],
+  [
+   "The Spiral",
+   "landmark:the spiral"
+  ],
+  [
+   "Trump Tower",
+   "landmark:trump tower"
+  ],
+  [
+   "Two Manhattan West",
+   "landmark:manhattan west"
+  ],
+  [
+   "Waldorf Astoria New York",
+   "landmark:waldorf"
+  ],
+  [
+   "Westgate New York Grand Central Hotel",
+   "landmark:grand central"
+  ]
+ ],
+ "png": "real_lantern_manhattan_facade_style.png",
+ "png_sha256": "b71a1d1c41e4ec446d671b62f0ccae7c030724309b69a6c309cf27f9088a00bf",
+ "encoding": "A = 1 + 32 * type + seed (0 = none); RGB = linear wall / glass / metal colour; row 0 north, column 0 west, centred on the frame origin",
+ "attribution": "(c) OpenStreetMap contributors (ODbL 1.0)",
+ "illustrative": true
+}

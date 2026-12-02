@@ -45,13 +45,16 @@ struct FGTMissionSpec
 	FGTLockConfig Lock;
 	/** The height assist is on by default (the plan's forgiving-success aid); false forces EGTAssistMode::Off whatever AssistMode says. */
 	bool bTerrainAssist = true;
-	/** Which height assist (GTAircraft.h): Auto = the aircraft's default (PETREL Guard, LANTERN and HALCYON Hug). */
+	/** Which height assist (GTAircraft.h): Auto = the aircraft's default (Off for all three since 2026-11-28; Guard and Hug by setting). */
 	EGTAssistMode AssistMode = EGTAssistMode::Auto;
 	/** Crashes (2026-11-10, FLIGHT.md "Crashes"): the aircraft's hull (FGTAircraftSpec::GetHullRadiusM) hitting the ground raster or a corridor wall ends the run
 	 *  with EGTRunOutcome::Crashed. False (the default, the older tests and tools): the old arcade bounce, never a teleport. The game sets it from gt.Flight.Crash (on). */
 	bool bCrashOnImpact = false;
 	/** A LIGHT pull-up while a terrain impact is predicted inside the last second of the warning (never for a wall; off by default; gt.Flight.PullUp). */
 	bool bLightPullUp = false;
+	/** Boost energy overrides (gt.Flight.BoostSeconds / gt.Flight.BoostRefillSeconds). <= 0 = use the aircraft's FGTAircraftSpec values. */
+	double BoostSecondsOverride = 0.0;
+	double BoostRefillSecondsOverride = 0.0;
 	/** Optional gates on the best line (Scoring/GTGates.h), in route order, centres in this mission's frame. Empty: no gates, no line term. */
 	std::vector<FGTGate> Gates;
 	/** Track sample interval in fixed ticks (12 ticks = 10 Hz). */

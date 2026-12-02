@@ -16,7 +16,7 @@
 #   PLAY_INPUT_SCRIPT=<file>  the scripted gamepad pilot (2026-11-10, gt-input): timed pad buttons, keys, stick and trigger values from the file are laid
 #                     over the real devices (the visitor's own input path), with named screenshots; the file's quit line ends the game. Example:
 #                     PLAY_INPUT_SCRIPT=Scripts/input_gamepad_check.txt Scripts/play_petrel.sh   (format: Flow/GTInputScript.h)
-# It refuses to launch under 22 GiB free disk or with a Cesium request-cache WAL over 2 GB, and always passes -FOBDisableRequestCache.
+# It warns under 10 GiB free disk, refuses with a Cesium request-cache WAL over 2 GB, and always passes -FOBDisableRequestCache.
 # It wraps Scripts/world_run_flow.sh, which refuses to start while another Unreal editor, game or build is running, checks that the module is built
 # and that Config/missions.json validates, and reads the Cesium ion token into its own environment only (never printed). Fictional aircraft,
 # illustrative radar.
@@ -59,13 +59,13 @@ Switch the assist: relaunch with  Scripts/play_petrel.sh $MISSION Guard  (or Hug
   gt.Flight.Crash 0 brings back the old bounce, gt.Flight.PullUp 1 a light pull-up before a predicted terrain impact)
 EOF
 
-# Disk guard (orchestrator rule, 2026-11-09): refuse under 22 GiB free or when the Cesium request-cache WAL is over 2 GB; never delete a cache
+# Disk guard (orchestrator rule, 2026-11-09): refuse when the Cesium request-cache WAL is over 2 GB; never delete a cache
 # file. Every launch passes -FOBDisableRequestCache (the patched Cesium plugin then skips the request cache for this process).
 FREE_GIB="$(df -g "$HERE/.." | awk 'NR==2 {print $4}')"
 WAL="$HERE/../cesium-request-cache.sqlite-wal"
 WAL_BYTES=0
 if [ -f "$WAL" ]; then WAL_BYTES="$(stat -f %z "$WAL")"; fi
-if [ "${FREE_GIB:-0}" -lt 22 ]; then echo "Refusing: only ${FREE_GIB} GiB free (the limit is 22 GiB)."; exit 3; fi
+if [ "${FREE_GIB:-0}" -lt 10 ]; then echo "Warning: only ${FREE_GIB} GiB free; delete old Saved/Packaged, StagedBuilds and logs (Jake 2026-11-28: no disk minimum, just build)."; fi
 if [ "$WAL_BYTES" -gt 2000000000 ]; then echo "Refusing: cesium-request-cache.sqlite-wal is $((WAL_BYTES / 1000000)) MB (the limit is 2 GB). Do not delete it; ask the orchestrator."; exit 3; fi
 
 EXTRA=("-GTAssist=$ASSIST" -GTNoKiosk -FOBDisableRequestCache)

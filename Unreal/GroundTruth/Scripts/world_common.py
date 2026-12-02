@@ -439,9 +439,12 @@ def check_mesh_axes(mesh, mission):
                                % ("XY"[axis], extent[axis], size_cm, report))
     cap = mission["floor"].get("floor_display_cap_agl_m")
     if cap is not None:   # clamped display mesh: its height range is the surface range plus up to the cap, so only bound it
-        if not (0.3 * zrange_cm <= extent[2] <= zrange_cm + 100.0 * cap + 1500.0):
+        # The capped mesh's height is the surface relief plus at most the cap, NOT the true floor range (a street-level radar behind a skyline has a floor
+        # that peaks kilometres up, Glass Canyon 2026-11-29: 5.8 km vs a 0.57 km mesh), so the lower bound is the smaller of 30 percent of the range and one cap.
+        lower = min(0.3 * zrange_cm, 100.0 * cap)
+        if not (lower <= extent[2] <= zrange_cm + 100.0 * cap + 1500.0):
             raise RuntimeError("display floor mesh vertical extent is %.0f cm, outside %.0f to %.0f cm (up axis problem?). Measured: %s"
-                               % (extent[2], 0.3 * zrange_cm, zrange_cm + 100.0 * cap + 1500.0, report))
+                               % (extent[2], lower, zrange_cm + 100.0 * cap + 1500.0, report))
     elif abs(extent[2] - zrange_cm) > 0.2 * zrange_cm + 1500.0:
         raise RuntimeError("floor mesh vertical extent is %.0f cm, expected about %.0f cm (up axis problem?). Measured: %s" % (extent[2], zrange_cm, report))
     return report

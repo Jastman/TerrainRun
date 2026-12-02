@@ -31,11 +31,23 @@ PROFILES = {
         "spacing_m": (45.0, 100.0), "first_min_m": 40.0, "first_max_m": 110.0, "last_gap_m": 50.0, "last_gap_max_m": 120.0, "min_agl_m": 5.0,
         "max_agl_m": 30.0, "counts": (8, 7, 9, 6, 10), "height_step_m": 1.0, "ground_clear_m": 4.0, "hide_floor_m": 12.0,
         "offsets_m": tuple(float(o) for o in range(-20, 21, 4))}},
+    # Street canyon (TR-01 GLASS CANYON, 2026-11-29): a 630 m run down Church Street with 8 to 15 m of free half width and walls that rise straight from it, so the
+    # ring is 6 m (not the 9 m of an open mesa top: a 9 m ring plus any slalom offset reaches a wall) and the gates sit low, where the radar floor leaves room.
+    "lantern_street": {"radius_m": 6.0, "start_agl_m": 9.0, "count_range": (6, 10), "kw": {
+        "spacing_m": (45.0, 100.0), "first_min_m": 40.0, "first_max_m": 110.0, "last_gap_m": 50.0, "last_gap_max_m": 120.0, "min_agl_m": 5.0,
+        "max_agl_m": 18.0, "counts": (7, 8, 6, 9, 10), "height_step_m": 1.0, "ground_clear_m": 4.0, "hide_floor_m": 20.0,
+        "offsets_m": tuple(float(o) for o in range(-12, 13, 2))}},
+    # High street canyon (TR-01 GLASS CANYON Midtown, 2026-12-01): about 1 km at 120 m (35 storeys) between the Rockefeller Center towers, above the
+    # mid-rise roofs; the gates sit between 110 and 135 m, the ring is 8 m (avenues are 30 m wall to wall, streets 18 m, the towers set back above that).
+    "lantern_high": {"radius_m": 8.0, "start_agl_m": 120.0, "count_range": (6, 10), "kw": {
+        "spacing_m": (60.0, 130.0), "first_min_m": 50.0, "first_max_m": 120.0, "last_gap_m": 60.0, "last_gap_max_m": 140.0, "min_agl_m": 110.0,
+        "max_agl_m": 135.0, "counts": (8, 7, 9, 6, 10), "height_step_m": 1.0, "ground_clear_m": 8.0, "hide_floor_m": 125.0,
+        "offsets_m": tuple(float(o) for o in range(-8, 9, 2))}},
 }
 
 
 def design_from_baked(mission_dir, mission_id, speed=None, count=None, start_agl=22.0, slalom_fraction=None, keep_stations_from=None,
-                      min_offset_m=10.0, max_bank_deg=38.0, profile=None):
+                      min_offset_m=10.0, max_bank_deg=38.0, profile=None, max_offset_m=None, max_agl_m=None):
     d = Path(mission_dir)
     hdr = json.loads((d / ("%s_floor.json" % mission_id)).read_text())
     cor = json.loads((d / ("%s_corridor.json" % mission_id)).read_text())
@@ -55,10 +67,12 @@ def design_from_baked(mission_dir, mission_id, speed=None, count=None, start_agl
         # SLALOM (2026-11-10): alternate the gates left and right of the centreline, each offset up to `slalom_fraction` of the half corridor width on its
         # side at the gate height (never closer than min_offset_m to the centre); each gate is still hidden by the margin and the line is still reachable.
         kw.update({"slalom": {"fraction": float(slalom_fraction), "half_fn": gates.corridor_half_fn(cor), "min_offset_m": float(min_offset_m), "max_bank_deg": float(max_bank_deg)},
-              "offsets_m": kw.get("offsets_m") or gates.offsets_for_slalom()})
+              "offsets_m": kw.get("offsets_m") or gates.offsets_for_slalom(float(max_offset_m) if max_offset_m else 60.0)})
         if keep_stations_from:
             old = json.loads(Path(keep_stations_from).read_text())
             kw["fixed_stations_m"] = [g["s_m"] for g in old["gates"]]
+    if max_agl_m:
+        kw["max_agl_m"] = float(max_agl_m)           # WINDOWS-FIX 2026-11-29: keep the gates low enough for the stock autopilot (PETREL Waimea: 40 m)
     res = gates.design_gates(rt, ground_fn, floor_fn, limits, count=count, radius_m=radius, start_agl_m=start_agl, **kw)
     # Round-trip through the compact spec (what the mission config stores), so the sidecar is exactly what a rebuild from the config writes.
     spec = gates.spec_from_result(res, limits, radius_m=radius, start_agl_m=start_agl)
@@ -93,18 +107,20 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--speed", type=float)
     ap.add_argument("--count", type=int)
-    ap.add_argument("--profile", choices=sorted(PROFILES), help="design parameters for a slow multirotor in a short slot (lantern)")
+    ap.add_argument("--profile", choices=sorted(PROFILES), help="design parameters for a slow multirotor in a short slot (lantern) or a street canyon (lantern_street)")
     ap.add_argument("--fixture", action="store_true")
     ap.add_argument("--slalom", type=float, metavar="FRACTION", help="alternate the gates left and right; each offset up to FRACTION (0.6) of the half corridor width on its side")
     ap.add_argument("--keep-stations", metavar="GATES_JSON", help="with --slalom: keep the gate stations (s_m) of this existing sidecar; only offsets and heights change")
     ap.add_argument("--min-offset", type=float, default=10.0, help="with --slalom: the smallest offset from the centreline, metres (default 10)")
     ap.add_argument("--max-bank", type=float, default=38.0, help="with --slalom: the largest bank of the best line through the gates, degrees (default 38; the aircraft's limit is 48.7)")
+    ap.add_argument("--max-offset", type=float, help="with --slalom: the largest offset from the centreline, metres (default 60)")
+    ap.add_argument("--max-agl", type=float, help="the highest gate centre above ground, metres (default 70)")
     ap.add_argument("--patch-header", action="store_true", help="also rewrite the gates block, files_sha256.gates and content_hash of the mission header "
                     "(<id>_floor.json in --mission-dir); nothing else in the bake changes")
     ap.add_argument("--update-config", metavar="MISSION_CONFIG_JSON", help="also write the gate list into this mission config's `gates` block, so a rebuild reproduces the sidecar")
     a = ap.parse_args(argv)
     doc, limits, hdr, spec = design_from_baked(a.mission_dir, a.mission_id, a.speed, a.count, slalom_fraction=a.slalom, keep_stations_from=a.keep_stations,
-                                               min_offset_m=a.min_offset, max_bank_deg=a.max_bank, profile=a.profile)
+                                               min_offset_m=a.min_offset, max_bank_deg=a.max_bank, profile=a.profile, max_offset_m=a.max_offset, max_agl_m=a.max_agl)
     if a.fixture:
         doc = dict(doc, fixture=True, fixture_note=(
             "TEST FIXTURE for gate logic in the game (gt-flow2). The route is the existing %s mission, which is a gentle reach, not a "

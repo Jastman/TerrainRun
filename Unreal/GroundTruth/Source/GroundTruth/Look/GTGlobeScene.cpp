@@ -12,6 +12,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GroundTruth.h"
+#include "HAL/IConsoleManager.h"
+#include "Look/GTFlyLookSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Math/RandomStream.h"
 #include "Misc/CommandLine.h"
@@ -23,15 +25,44 @@ namespace
 	constexpr double kGroundKm = 30.0;    // at or below: the map as it is lit for the mission
 	constexpr double kSpaceKm = 300.0;    // at or above: the full space look
 	constexpr double kSpaceEv100 = 13.0;  // fixed exposure in space (stills, 2026-11-13); the map's own value is auto exposure
-	constexpr double kSpaceAerialScale = 0.4;
+	// 2026-11-29 (Jake: "squares visible on mission globe"): 0.4 until now. The dark lattice over the ocean is the SkyAtmosphere aerial-perspective haze breaking at the terrain tile
+	// corners; it is gone at 0 (and only fainter at 0.1 or 0.2), and the globe then reads as a crisp blue marble with a thin bright rim. The map's own value is restored on the way down.
+	constexpr double kSpaceAerialScale = 0.0;
 	constexpr double kSpaceAtmGroundKm = 12.0;
 	constexpr double kStarNits = 22000.0;
 
+	// 2026-11-29 (Jake: "squares visible on mission globe"): experiment switches for the far-ocean tile lattice, so settings can be tried from the command line (-ExecCmds="gt.Globe.AtmGroundKm 40")
+	// without a rebuild. Negative = the built-in value below.
+	TAutoConsoleVariable<float> GTGlobeCVarAtmGround(TEXT("gt.Globe.AtmGroundKm"), -1.0f, TEXT("Globe: CesiumSunSky CircumscribedGroundHeight (km) in the space view; negative = built-in."), ECVF_Default);
+	TAutoConsoleVariable<float> GTGlobeCVarAerial(TEXT("gt.Globe.AerialScale"), -1.0f, TEXT("Globe: CesiumSunSky AerialPerspectiveViewDistanceScale in the space view; negative = built-in."), ECVF_Default);
+
 	double SmoothStep01(double T) { T = FMath::Clamp(T, 0.0, 1.0); return T * T * (3.0 - 2.0 * T); }
+
+	// [Gemini GEM-LOOK] Cache CesiumSunSky FProperty* lookups once per UClass instead of calling FindPropertyByName every tick.
+	FProperty* FindSunSkyPropertyCached(const TCHAR* Name)
+	{
+		UClass* SunSkyClass = ACesiumSunSky::StaticClass();
+		static UClass* CachedClass = nullptr;
+		static TMap<FName, FProperty*> PropCache;
+		if (CachedClass != SunSkyClass)
+		{
+			PropCache.Reset();
+			CachedClass = SunSkyClass;
+		}
+		const FName Key(Name);
+		if (FProperty** Found = PropCache.Find(Key))
+		{
+			return *Found;
+		}
+		FProperty* FoundProp = SunSkyClass ? SunSkyClass->FindPropertyByName(Key) : nullptr;
+		PropCache.Add(Key, FoundProp);
+		return FoundProp;
+	}
 
 	double GetSunSkyNumber(ACesiumSunSky* Sky, const TCHAR* Name, double Fallback)
 	{
-		FProperty* P = ACesiumSunSky::StaticClass()->FindPropertyByName(FName(Name));
+		if (!Sky) { return Fallback; }
+		FProperty* P = FindSunSkyPropertyCached(Name);
 		if (const FDoubleProperty* D = CastField<FDoubleProperty>(P)) { return D->GetPropertyValue_InContainer(Sky); }
 		if (const FFloatProperty* F = CastField<FFloatProperty>(P)) { return F->GetPropertyValue_InContainer(Sky); }
 		return Fallback;
@@ -56,7 +87,7 @@ double AGTGlobeSceneActor::SpaceFactor(double AltitudeM)
 void AGTGlobeSceneActor::SetSunSkyNumber(const TCHAR* Name, double Value)
 {
 	if (!SunSky) { return; }
-	FProperty* P = ACesiumSunSky::StaticClass()->FindPropertyByName(FName(Name));
+	FProperty* P = FindSunSkyPropertyCached(Name);
 	if (const FDoubleProperty* D = CastField<FDoubleProperty>(P)) { D->SetPropertyValue_InContainer(SunSky.Get(), Value); }
 	else if (const FFloatProperty* F = CastField<FFloatProperty>(P)) { F->SetPropertyValue_InContainer(SunSky.Get(), static_cast<float>(Value)); }
 	else { UE_LOG(LogGroundTruth, Warning, TEXT("Globe: CesiumSunSky has no number property %s"), Name); }
@@ -138,15 +169,31 @@ void AGTGlobeSceneActor::Apply(double AltitudeM, const FVector& EyeWorldCm, UCam
 	const double S = SpaceFactor(AltitudeM);
 	SetActorLocation(EyeWorldCm);   // the star shell follows the eye, so the stars never parallax
 	if (Stars) { Stars->SetVisibility(S > 0.02); }
-	if (S == LastSpace && bApplied && bHoldMapSse == bLastHoldSse) { return; }
+	// [Gemini GEM-LOOK] Ensure camera post-process blend weight stays 1.0f while the space EV100 lock is active.
+	if (Camera && S > 0.01) { Camera->PostProcessBlendWeight = 1.0f; }
+	const double SpaceAtmKm = GTGlobeCVarAtmGround.GetValueOnGameThread() >= 0.0f ? static_cast<double>(GTGlobeCVarAtmGround.GetValueOnGameThread()) : kSpaceAtmGroundKm;
+	const double SpaceAerial = GTGlobeCVarAerial.GetValueOnGameThread() >= 0.0f ? static_cast<double>(GTGlobeCVarAerial.GetValueOnGameThread()) : kSpaceAerialScale;
+	const bool bCvarChanged = (SpaceAtmKm != LastSpaceAtmKm) || (SpaceAerial != LastSpaceAerial);
+	if (S == LastSpace && bApplied && bHoldMapSse == bLastHoldSse && !bCvarChanged) { return; }
+	const double PrevSpace = LastSpace;
+	LastSpaceAtmKm = SpaceAtmKm;
+	LastSpaceAerial = SpaceAerial;
 	LastSpace = S;
 	bLastHoldSse = bHoldMapSse;
 	bApplied = true;
 
+	// [Gemini GEM-LOOK] Honour active mission fog/atmosphere/exposure targets from UGTFlyLookSubsystem instead of stale startup defaults.
+	const UGTFlyLookSubsystem* Look = GetWorld() ? GetWorld()->GetSubsystem<UGTFlyLookSubsystem>() : nullptr;
+	const float TargetFogDensity = Look ? Look->GetDesiredFogDensity(MapFogDensity) : MapFogDensity;
+	const float TargetSecondFogDensity = Look ? Look->GetDesiredSecondFogDensity(0.0f) : 0.0f;
+	const double TargetAerialScale = Look ? static_cast<double>(Look->GetDesiredAerialPerspectiveScale(static_cast<float>(MapAerialScale))) : MapAerialScale;
+	const double TargetExposureBias = Look ? static_cast<double>(Look->GetDesiredExposureBias(-0.15f)) : -0.15;
+
 	if (StarMat) { StarMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.85f, 0.92f, 1.0f) * static_cast<float>(kStarNits * S)); }
 	if (Fog && Fog->GetComponent())
 	{
-		Fog->GetComponent()->SetFogDensity(MapFogDensity * static_cast<float>(1.0 - S));
+		Fog->GetComponent()->SetFogDensity(TargetFogDensity * static_cast<float>(1.0 - S));
+		Fog->GetComponent()->SetSecondFogDensity(TargetSecondFogDensity * static_cast<float>(1.0 - S));
 		Fog->SetActorHiddenInGame(S > 0.999);   // fog under the camera made space blue and blew out the terminator
 	}
 	for (int32 I = 0; I < Tilesets.Num(); ++I)
@@ -157,21 +204,35 @@ void AGTGlobeSceneActor::Apply(double AltitudeM, const FVector& EyeWorldCm, UCam
 			if (bGlobeNoFogCull) { T->EnableFogCulling = false; }
 		}
 	}
-	SetSunSkyNumber(TEXT("CircumscribedGroundHeight"), FMath::Lerp(MapAtmGroundKm, kSpaceAtmGroundKm, S));   // kills the dark blob grid on the far ocean
-	SetSunSkyNumber(TEXT("AerialPerspectiveViewDistanceScale"), FMath::Lerp(MapAerialScale, kSpaceAerialScale, S));
-	UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW globe S %.3f alt %.0f km (atm ground %.1f km, AP %.2f)"), S, AltitudeM / 1000.0, GetSunSkyNumber(SunSky, TEXT("CircumscribedGroundHeight"), -1.0), GetSunSkyNumber(SunSky, TEXT("AerialPerspectiveViewDistanceScale"), -1.0));
+	const double AppliedAtmKm = FMath::Lerp(MapAtmGroundKm, SpaceAtmKm, S);
+	const double AppliedAerial = FMath::Lerp(TargetAerialScale, SpaceAerial, S);
+	SetSunSkyNumber(TEXT("CircumscribedGroundHeight"), AppliedAtmKm);   // kills the dark blob grid on the far ocean
+	SetSunSkyNumber(TEXT("AerialPerspectiveViewDistanceScale"), AppliedAerial);
+
+	// [Gemini GEM-LOOK] Log only on meaningful S milestones or CVar changes instead of every Drop tick.
+	static TWeakObjectPtr<const AGTGlobeSceneActor> LastLoggedActor;
+	static double LastLoggedS = -1.0;
+	const bool bFirstForActor = LastLoggedActor.Get() != this || PrevSpace < 0.0;
+	const bool bHitEndpoint = (S >= 0.999 && LastLoggedS < 0.999) || (S <= 0.001 && LastLoggedS > 0.001);
+	if (bFirstForActor || bCvarChanged || bHitEndpoint || FMath::Abs(S - LastLoggedS) >= 0.15)
+	{
+		LastLoggedActor = this;
+		LastLoggedS = S;
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW globe S %.3f alt %.0f km (atm ground %.1f km, AP %.2f)"), S, AltitudeM / 1000.0, AppliedAtmKm, AppliedAerial);
+	}
 	if (Camera)
 	{
 		FPostProcessSettings& P = Camera->PostProcessSettings;
 		if (S > 0.01)
 		{
 			// The auto-exposure range narrows onto one value as S rises, so there is no hunting in space and no pop on the way down.
+			Camera->PostProcessBlendWeight = 1.0f;
 			P.bOverride_AutoExposureMinBrightness = true;
 			P.bOverride_AutoExposureMaxBrightness = true;
 			P.bOverride_AutoExposureBias = true;
 			P.AutoExposureMinBrightness = static_cast<float>(FMath::Lerp(-10.0, kSpaceEv100, S));
 			P.AutoExposureMaxBrightness = static_cast<float>(FMath::Lerp(20.0, kSpaceEv100, S));
-			P.AutoExposureBias = static_cast<float>(FMath::Lerp(0.3, 0.0, S));
+			P.AutoExposureBias = static_cast<float>(FMath::Lerp(TargetExposureBias, 0.0, S));
 		}
 		else
 		{
@@ -187,10 +248,15 @@ void AGTGlobeSceneActor::Release(UCameraComponent* Camera)
 	if (!bSetUp || !bApplied) { return; }
 	bApplied = false;
 	LastSpace = -1.0;
+	const UGTFlyLookSubsystem* Look = GetWorld() ? GetWorld()->GetSubsystem<UGTFlyLookSubsystem>() : nullptr;
+	const float TargetFogDensity = Look ? Look->GetDesiredFogDensity(MapFogDensity) : MapFogDensity;
+	const float TargetSecondFogDensity = Look ? Look->GetDesiredSecondFogDensity(0.0f) : 0.0f;
+	const double TargetAerialScale = Look ? static_cast<double>(Look->GetDesiredAerialPerspectiveScale(static_cast<float>(MapAerialScale))) : MapAerialScale;
 	if (Stars) { Stars->SetVisibility(false); }
 	if (Fog && Fog->GetComponent())
 	{
-		Fog->GetComponent()->SetFogDensity(MapFogDensity);
+		Fog->GetComponent()->SetFogDensity(TargetFogDensity);
+		Fog->GetComponent()->SetSecondFogDensity(TargetSecondFogDensity);
 		Fog->SetActorHiddenInGame(false);
 	}
 	for (int32 I = 0; I < Tilesets.Num(); ++I)
@@ -198,7 +264,7 @@ void AGTGlobeSceneActor::Release(UCameraComponent* Camera)
 		if (ACesium3DTileset* T = Tilesets[I].Get()) { T->SetMaximumScreenSpaceError(MapSse[I]); }
 	}
 	SetSunSkyNumber(TEXT("CircumscribedGroundHeight"), MapAtmGroundKm);
-	SetSunSkyNumber(TEXT("AerialPerspectiveViewDistanceScale"), MapAerialScale);
+	SetSunSkyNumber(TEXT("AerialPerspectiveViewDistanceScale"), TargetAerialScale);
 	if (Camera)
 	{
 		FPostProcessSettings& P = Camera->PostProcessSettings;

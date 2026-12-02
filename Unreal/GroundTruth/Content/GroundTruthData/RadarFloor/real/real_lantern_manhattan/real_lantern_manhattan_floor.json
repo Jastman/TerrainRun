@@ -18,44 +18,44 @@
   "note": "Required wherever this terrain or the floor derived from it is shown (WS12).",
   "text": "Cesium ion. Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia. \u00a9 OpenStreetMap contributors (ODbL 1.0, https://www.openstreetmap.org/copyright)"
  },
- "content_hash": "6aa53c695e9e1f359cfd6c40ed4652cb77fe6510ed40648b3048b4a3e8460a2f",
+ "content_hash": "4650de5124fa46cf63af5ace99156cbd7a40a85c1133965dc60e04a750d12222",
  "corridor": {
   "enclosure_ratio": {
-   "median": 4.5,
-   "p10": 1.11
+   "median": 0.29,
+   "p10": 0.0
   },
   "file": "real_lantern_manhattan_corridor.json",
-  "half_width_min_m_at_nominal": 5.0,
+  "half_width_min_m_at_nominal": 15.0,
   "levels_agl_m": [
-   3.0,
-   9.0,
-   20.0
+   100.0,
+   120.0,
+   140.0
   ],
-  "nominal_agl_m": 20.0,
-  "open_side_share": 0.04,
+  "nominal_agl_m": 120.0,
+  "open_side_share": 0.52,
   "schema": "groundtruth.corridor/1",
   "station_m": 5.0,
-  "stations": 114,
-  "tightest_bend_radius_m": 23.6,
+  "stations": 205,
+  "tightest_bend_radius_m": 21.8,
   "wall_height_left_m": {
-   "median": 103.6,
+   "median": 30.4,
    "min": 0.0,
-   "p10": 7.6
+   "p10": 0.0
   },
   "wall_height_right_m": {
-   "median": 107.8,
-   "min": 39.4,
-   "p10": 64.6
+   "median": 29.0,
+   "min": 0.0,
+   "p10": 0.0
   },
   "warning_distance_m_at_cruise": {
-   "alert_1.2s": 14.4,
-   "near_miss_0.5s": 6.0,
-   "warn_2.4s": 28.8
+   "alert_1.2s": 12.0,
+   "near_miss_0.5s": 5.0,
+   "warn_2.4s": 24.0
   },
   "width_total_m_at_nominal": {
-   "median": 22.5,
-   "min": 12.5,
-   "p10": 15.0
+   "median": 145.0,
+   "min": 40.0,
+   "p10": 47.5
   }
  },
  "curvature": {
@@ -78,121 +78,363 @@
  "files": {
   "corridor": "real_lantern_manhattan_corridor.json",
   "floor": "real_lantern_manhattan_floor.fobhgt",
+  "gates": "real_lantern_manhattan_gates.json",
   "ground": "real_lantern_manhattan_ground.fobhgt",
   "mesh_lod0": "real_lantern_manhattan_floor_lod0.glb",
   "mesh_lod1": "real_lantern_manhattan_floor_lod1.glb",
   "route_profile": "real_lantern_manhattan_route_profile.csv"
  },
  "files_sha256": {
-  "corridor": "ab2191d2023e2e4eeed09f494c6d3838393ab1dee43b2eb7cce9cfa0e6d789d0",
-  "floor": "817bbcd6887069582c6fb2f7a38451ad6004833a0f19ef5048176d036ffc0ac3",
-  "ground": "29d1821ff45b0c3992bfd81ecefc696dd39afcd46409eeaf084d7c553911d11f",
-  "mesh_lod0": "ef1768afbdebf9f6c1c44ebda61e7dc5d9d5ba43c70a169d83f275498a113fae",
-  "mesh_lod1": "a7dcec775b283a474bbe001296a733dd6c4b94ebcf349c7b6cca1cca1d2f2436",
-  "route_profile": "27123c67249c1b5d4fc92754ea2a9f56ae1fb6d5fbccbc39d49239ec58b08d83"
+  "corridor": "c0b9ec93feb19e469338cf0483c47d8f05e0bc6becc6c4b9c317b7f8365c58eb",
+  "floor": "fdb2f5746bbafa1dac6a73f00a9bd6e00b9df497c3976a9efc174900100c7be0",
+  "gates": "163e58a98ae2839628561b50224a90e26dbb56e1541e371d81b2408609ce4378",
+  "ground": "797c2c143c0deebd28ca817f61aa91577d0a64f2d0365afee8874b594b3c46b9",
+  "mesh_lod0": "f7f2ef8040f7d1aadd59956fa9376eed67d2a590b56048b0996eca8280aadd7b",
+  "mesh_lod1": "d4c3b8f57e7deb3de94eee32be70a935fa4aceb1b96485257e37e7ce18a302ba",
+  "route_profile": "f0b788b36a6f1ca0fdce23f10f1acd84ff99e56fab0d95c2c8bd003a93eb4226"
+ },
+ "gates": {
+  "count": 8,
+  "cruise_speed_mps": 10.0,
+  "file": "real_lantern_manhattan_gates.json",
+  "gates": [
+   {
+    "bank_to_next_deg": 5.0,
+    "feature": "exposed entry",
+    "floor_agl_m": 492.6,
+    "forward_unit": [
+     -0.4837,
+     -0.8752,
+     0.0042
+    ],
+    "ground_m": -12.61,
+    "height_abs_m": 97.39,
+    "height_agl_m": 110.0,
+    "hidden_margin_m": 382.6,
+    "id": 1,
+    "lat": 40.7624554,
+    "lon": -73.9784589,
+    "offset_m": -8.0,
+    "position_enu_m": [
+     805.63,
+     494.82,
+     115.78
+    ],
+    "radar_margin_m": -382.6,
+    "radius_m": 8.0,
+    "s_m": 70.0
+   },
+   {
+    "bank_to_next_deg": 3.3,
+    "feature": "exposed exit",
+    "floor_agl_m": 219.4,
+    "forward_unit": [
+     -0.4836,
+     -0.8753,
+     -0.0025
+    ],
+    "ground_m": -12.83,
+    "height_abs_m": 97.17,
+    "height_agl_m": 110.0,
+    "hidden_margin_m": 109.4,
+    "id": 2,
+    "lat": 40.7616976,
+    "lon": -73.9792264,
+    "offset_m": 8.0,
+    "position_enu_m": [
+     740.84,
+     410.66,
+     115.57
+    ],
+    "radar_margin_m": -109.4,
+    "radius_m": 8.0,
+    "s_m": 175.0
+   },
+   {
+    "bank_to_next_deg": 18.0,
+    "feature": "flow",
+    "floor_agl_m": 244.8,
+    "forward_unit": [
+     -0.4839,
+     -0.8751,
+     -0.0015
+    ],
+    "ground_m": -13.08,
+    "height_abs_m": 96.92,
+    "height_agl_m": 110.0,
+    "hidden_margin_m": 134.8,
+    "id": 3,
+    "lat": 40.7606036,
+    "lon": -73.9798058,
+    "offset_m": -8.0,
+    "position_enu_m": [
+     691.92,
+     289.16,
+     115.33
+    ],
+    "radar_margin_m": -134.8,
+    "radius_m": 8.0,
+    "s_m": 305.0
+   },
+   {
+    "bank_to_next_deg": 2.3,
+    "feature": "flow",
+    "floor_agl_m": 274.3,
+    "forward_unit": [
+     -0.9082,
+     0.4185,
+     -0.0003
+    ],
+    "ground_m": -13.63,
+    "height_abs_m": 96.37,
+    "height_agl_m": 110.0,
+    "hidden_margin_m": 164.3,
+    "id": 4,
+    "lat": 40.7601291,
+    "lon": -73.9807934,
+    "offset_m": 6.0,
+    "position_enu_m": [
+     608.53,
+     236.46,
+     114.79
+    ],
+    "radar_margin_m": -164.3,
+    "radius_m": 8.0,
+    "s_m": 435.0
+   },
+   {
+    "bank_to_next_deg": 25.7,
+    "feature": "flow",
+    "floor_agl_m": 553.4,
+    "forward_unit": [
+     -0.8763,
+     0.4818,
+     0.0033
+    ],
+    "ground_m": -14.96,
+    "height_abs_m": 95.04,
+    "height_agl_m": 110.0,
+    "hidden_margin_m": 443.4,
+    "id": 5,
+    "lat": 40.7605809,
+    "lon": -73.9822179,
+    "offset_m": -8.0,
+    "position_enu_m": [
+     488.24,
+     286.63,
+     113.47
+    ],
+    "radar_margin_m": -443.4,
+    "radius_m": 8.0,
+    "s_m": 565.0
+   },
+   {
+    "bank_to_next_deg": 23.3,
+    "feature": "flow",
+    "floor_agl_m": 185.4,
+    "forward_unit": [
+     -0.6134,
+     -0.7898,
+     -0.001
+    ],
+    "ground_m": -14.29,
+    "height_abs_m": 95.71,
+    "height_agl_m": 110.0,
+    "hidden_margin_m": 75.4,
+    "id": 6,
+    "lat": 40.7609204,
+    "lon": -73.9834564,
+    "offset_m": 6.0,
+    "position_enu_m": [
+     383.66,
+     324.32,
+     114.14
+    ],
+    "radar_margin_m": -75.4,
+    "radius_m": 8.0,
+    "s_m": 695.0
+   },
+   {
+    "bank_to_next_deg": 2.9,
+    "feature": "flow",
+    "floor_agl_m": 621.9,
+    "forward_unit": [
+     0.8747,
+     -0.4847,
+     -0.002
+    ],
+    "ground_m": -14.58,
+    "height_abs_m": 95.42,
+    "height_agl_m": 110.0,
+    "hidden_margin_m": 511.9,
+    "id": 7,
+    "lat": 40.7601765,
+    "lon": -73.9828793,
+    "offset_m": -6.0,
+    "position_enu_m": [
+     432.4,
+     241.72,
+     113.85
+    ],
+    "radar_margin_m": -511.9,
+    "radius_m": 8.0,
+    "s_m": 825.0
+   },
+   {
+    "bank_to_next_deg": 6.9,
+    "feature": "flow",
+    "floor_agl_m": 297.7,
+    "forward_unit": [
+     0.8747,
+     -0.4844,
+     0.0177
+    ],
+    "ground_m": -16.15,
+    "height_abs_m": 93.85,
+    "height_agl_m": 110.0,
+    "hidden_margin_m": 187.7,
+    "id": 8,
+    "lat": 40.7594993,
+    "lon": -73.9816128,
+    "offset_m": 8.0,
+    "position_enu_m": [
+     539.35,
+     166.52,
+     112.28
+    ],
+    "radar_margin_m": -187.7,
+    "radius_m": 8.0,
+    "s_m": 955.0
+   }
+  ],
+  "line": {
+   "agl_min_m": 77.6,
+   "bank_max_deg": 25.7,
+   "climb_rate_max_mps": 1.88,
+   "exposed_samples": 0,
+   "length_m": 967.0,
+   "note": "the Hermite line is a constructive proof that the gates are reachable, not the flown path",
+   "radar_margin_max_m": -0.9,
+   "start_agl_m": 120.0,
+   "time_s_at_cruise": 96.7,
+   "turn_rate_max_dps": 27.0
+  },
+  "note": "Identical to the sidecar file; frame and field definitions are in the sidecar.",
+  "pass_test": "A path segment From->To passes a gate (centre C, radius_m R) when the closest approach of the segment to C is within R: T = clamp(dot(C-From, To-From) / |To-From|^2, 0, 1); pass iff |From + T (To-From) - C| <= R (3-D, mesh ENU metres). The old project's SegmentPassesGate (FOBApp_DroneFlightModel.cpp). A fast segment that straddles the gate counts. Gates are taken in order; missing one never ends the run.",
+  "radius_m": 8.0,
+  "requirements": {
+   "count": "5 to 7",
+   "hidden_margin_min_m": 4.0,
+   "reachable": "a Hermite line through the gate centres with the gate tangents keeps bank under 31.0 deg (limit 35.0 deg minus the design margin), turn rate under 80 deg/s and climb under 3.4 m/s at 10 m/s, stays at least 3 m above ground and under the radar floor",
+   "spacing_m": [
+    150,
+    300
+   ]
+  },
+  "schema": "groundtruth.gates/1"
  },
  "generator": {
   "name": "groundtruth radar_floor",
   "version": "1.0.0"
  },
  "grid": {
-  "cell_m_east": 2.4997,
-  "cell_m_north": 2.5,
-  "columns": 601,
-  "east": -74.00242578993851,
+  "cell_m_east": 4.9987,
+  "cell_m_north": 5.0,
+  "columns": 761,
+  "east": -73.96550515764213,
   "format": "FOBHGT1",
-  "north": 40.71425382046261,
+  "north": 40.7751095283246,
   "registration": "node (samples sit at the grid nodes; row 0 = north, column 0 = west)",
-  "requested_box_m": 1500.0,
-  "requested_cell_m": 2.5,
-  "rows": 601,
-  "south": 40.7007461795374,
-  "west": -74.0201742100615
+  "requested_box_m": 3800.0,
+  "requested_cell_m": 5.0,
+  "rows": 761,
+  "south": 40.74089047167541,
+  "west": -74.01049484235787
  },
  "illustrative": true,
  "label": "ILLUSTRATIVE. Terrain-masking floor for a generic fictional radar; not a real radar model and not validated sensor coverage.",
  "mesh_attributes": {
   "COLOR_0.G": "1 where floor AGL <= 0.5 m (contact with ground)",
   "COLOR_0.R": "floor AGL / agl_ref_m, clamped 0..1",
-  "agl_ref_m": 60.0,
+  "agl_ref_m": 120.0,
   "axis_mapping": "glTF (x, y, z) = (east, up, -north), metres, origin = mesh_origin"
  },
  "mesh_origin": {
-  "height_m": -22.78,
-  "lat": 40.7075,
-  "lon": -74.0113,
+  "height_m": -18.456,
+  "lat": 40.758,
+  "lon": -73.988,
   "note": "ENU tangent frame of the GLB meshes; place the mesh with a globe anchor at this point"
  },
  "meshes": {
   "lod0": {
    "file": "real_lantern_manhattan_floor_lod0.glb",
    "stride": 2,
-   "triangles": 180000,
-   "vertex_cols": 301,
-   "vertex_rows": 301,
-   "vertices": 90601
+   "triangles": 288800,
+   "vertex_cols": 381,
+   "vertex_rows": 381,
+   "vertices": 145161
   },
   "lod1": {
    "file": "real_lantern_manhattan_floor_lod1.glb",
    "stride": 8,
-   "triangles": 11250,
-   "vertex_cols": 76,
-   "vertex_rows": 76,
-   "vertices": 5776
+   "triangles": 18050,
+   "vertex_cols": 96,
+   "vertex_rows": 96,
+   "vertices": 9216
   }
  },
  "method": {
   "algorithm": "per-cell line-of-sight march (horizon sweep) over a rectilinear ENU raster; one ray per target node, no azimuth gaps",
   "floor_clamped_to_ground": true,
-  "ray_step_m": 1.25,
-  "work_cell_m": 2.5
+  "ray_step_m": 2.5,
+  "work_cell_m": 5.0
  },
  "mission_id": "real_lantern_manhattan",
  "mission_points": {
   "goal": {
    "enu_from_mesh_origin_m": [
-    -65.83,
-    -91.17,
-    -1.98
+    598.51,
+    142.94,
+    4.68
    ],
-   "ground_m": -24.76,
-   "lat": 40.706679,
-   "lon": -74.012079,
-   "note": "end of the route, in the street"
+   "ground_m": -13.74,
+   "lat": 40.759287,
+   "lon": -73.980912,
+   "note": "6th Avenue at West 49th Street, across the avenue from 30 Rockefeller Plaza (the scan target)"
   },
   "relay": {
    "enu_from_mesh_origin_m": [
-    -65.83,
-    -91.17,
-    -1.98
+    598.51,
+    142.94,
+    4.68
    ],
-   "ground_m": -24.76,
-   "lat": 40.706679,
-   "lon": -74.012079,
-   "note": "street level at the route end; the relay is a marker in the street, check clearance against the picture"
+   "ground_m": -13.74,
+   "lat": 40.759287,
+   "lon": -73.980912,
+   "note": "6th Avenue at West 49th Street, facing 30 Rockefeller Plaza"
   },
   "start": {
    "enu_from_mesh_origin_m": [
-    27.72,
-    -345.69,
-    -7.3
+    832.45,
+    559.96,
+    4.64
    ],
-   "ground_m": -30.07,
-   "lat": 40.704387,
-   "lon": -74.010972,
-   "note": "hidden start in the street canyon"
+   "ground_m": -13.74,
+   "lat": 40.763042,
+   "lon": -73.978141,
+   "note": "6th Avenue at West 55th Street, 120 m up, looking south down the avenue; Central Park and the radar behind"
   }
  },
  "radar": {
-  "antenna_absolute_m": 114.387,
-  "antenna_height_m": 5.0,
+  "antenna_absolute_m": 14.212,
+  "antenna_height_m": 25.0,
   "enu_from_mesh_origin_m": [
-   -159.984,
-   -500.057
+   1050.011,
+   1399.966
   ],
-  "ground_elevation_m": 109.387,
-  "lat": 40.702997,
-  "lon": -74.013193,
+  "ground_elevation_m": -10.788,
+  "lat": 40.770606,
+  "lon": -73.975563,
   "max_range_m": null,
   "note": "generic fictional radar; max_range_m is metadata for gameplay and is not applied to the floor"
  },
@@ -207,500 +449,859 @@
   }
  },
  "route": {
-  "agl_m": 20.0,
-  "assumptions": "ILLUSTRATIVE. Flight altitude is an assumed terrain-hug profile (20 m above the highest ground within 100 m, smoothed), not the flight model; agl_m is owned by gt-flight.",
-  "cruise_speed_mps": 12.0,
-  "exposed_fraction_at_agl": 0.2105,
+  "agl_m": 120.0,
+  "assumptions": "ILLUSTRATIVE. Flight altitude is an assumed terrain-hug profile (120 m above the highest ground within 100 m, smoothed), not the flight model; agl_m is owned by gt-flight.",
+  "cruise_speed_mps": 10.0,
+  "exposed_fraction_at_agl": 0.0927,
   "exposed_runs": [
    [
-    195.0,
-    120.0
+    70.0,
+    95.0
    ]
   ],
-  "forced_exposure_fraction": 0.2105,
-  "forced_exposure_stretches_floor_within_4m_of_ground": [
-   [
-    195.0,
-    120.0
-   ]
-  ],
+  "forced_exposure_fraction": 0.0,
+  "forced_exposure_stretches_floor_within_4m_of_ground": [],
   "fraction_over_water_like_cells_under_6m": 1.0,
   "ground_m": {
-   "max": -24.76,
-   "min": -30.83
+   "max": -12.67,
+   "min": -16.25
   },
-  "lateral_clearance_m": 8.0,
-  "length_m": 564.4,
+  "lateral_clearance_m": 9.0,
+  "length_m": 1018.2,
   "masked_runs": [
    [
     0.0,
-    195.0
+    70.0
    ],
    [
-    315.0,
-    255.0
+    165.0,
+    860.0
    ]
   ],
-  "max_flight_grade": 0.014,
-  "min_bend_radius_m": 35.5,
-  "min_wall_clearance_m": -100.6,
-  "par_time_s_at_cruise": 47.0,
+  "max_flight_grade": 0.005,
+  "min_bend_radius_m": 35.4,
+  "min_wall_clearance_m": 46.0,
+  "par_time_s_at_cruise": 101.8,
   "polyline_lonlat": [
    [
-    -74.010972,
-    40.704387
+    -73.978141,
+    40.763042
    ],
    [
-    -74.011028,
-    40.704372
+    -73.97817,
+    40.763003
    ],
    [
-    -74.011084,
-    40.704358
+    -73.978198,
+    40.762963
    ],
    [
-    -74.011141,
-    40.704345
+    -73.978227,
+    40.762924
    ],
    [
-    -74.011198,
-    40.704333
+    -73.978256,
+    40.762884
    ],
    [
-    -74.011255,
-    40.704323
+    -73.978284,
+    40.762845
    ],
    [
-    -74.011313,
-    40.704314
+    -73.978313,
+    40.762805
    ],
    [
-    -74.011371,
-    40.704305
+    -73.978342,
+    40.762766
    ],
    [
-    -74.011428,
-    40.704293
+    -73.97837,
+    40.762727
    ],
    [
-    -74.011483,
-    40.704276
+    -73.978399,
+    40.762687
    ],
    [
-    -74.011529,
-    40.704248
+    -73.978428,
+    40.762648
    ],
    [
-    -74.011561,
-    40.70421
+    -73.978456,
+    40.762608
    ],
    [
-    -74.011578,
-    40.704167
+    -73.978485,
+    40.762569
    ],
    [
-    -74.011589,
-    40.704123
+    -73.978513,
+    40.762529
    ],
    [
-    -74.01161,
-    40.70408
+    -73.978542,
+    40.76249
    ],
    [
-    -74.011652,
-    40.704049
+    -73.978571,
+    40.762451
    ],
    [
-    -74.01171,
-    40.704038
+    -73.978599,
+    40.762411
    ],
    [
-    -74.011769,
-    40.704037
+    -73.978628,
+    40.762372
    ],
    [
-    -74.011828,
-    40.704039
+    -73.978657,
+    40.762333
    ],
    [
-    -74.011887,
-    40.704041
+    -73.978685,
+    40.762293
    ],
    [
-    -74.011946,
-    40.704043
+    -73.978714,
+    40.762254
    ],
    [
-    -74.012005,
-    40.704045
+    -73.978743,
+    40.762215
    ],
    [
-    -74.012064,
-    40.704046
+    -73.978771,
+    40.762175
    ],
    [
-    -74.012123,
-    40.704046
+    -73.9788,
+    40.762136
    ],
    [
-    -74.012183,
-    40.704047
+    -73.978829,
+    40.762096
    ],
    [
-    -74.012242,
-    40.704047
+    -73.978857,
+    40.762057
    ],
    [
-    -74.012301,
-    40.704048
+    -73.978886,
+    40.762017
    ],
    [
-    -74.01236,
-    40.704049
+    -73.978915,
+    40.761978
    ],
    [
-    -74.012419,
-    40.70405
+    -73.978943,
+    40.761939
    ],
    [
-    -74.012478,
-    40.704051
+    -73.978972,
+    40.761899
    ],
    [
-    -74.012537,
-    40.704053
+    -73.979,
+    40.76186
    ],
    [
-    -74.012597,
-    40.704054
+    -73.979029,
+    40.76182
    ],
    [
-    -74.012656,
-    40.704055
+    -73.979058,
+    40.761781
    ],
    [
-    -74.012715,
-    40.704056
+    -73.979086,
+    40.761742
    ],
    [
-    -74.012774,
-    40.704056
+    -73.979115,
+    40.761702
    ],
    [
-    -74.012833,
-    40.704056
+    -73.979143,
+    40.761663
    ],
    [
-    -74.012892,
-    40.704056
+    -73.979172,
+    40.761623
    ],
    [
-    -74.012952,
-    40.704054
+    -73.979201,
+    40.761584
    ],
    [
-    -74.013011,
-    40.704054
+    -73.97923,
+    40.761545
    ],
    [
-    -74.013069,
-    40.704059
+    -73.979258,
+    40.761505
    ],
    [
-    -74.013125,
-    40.704073
+    -73.979287,
+    40.761466
    ],
    [
-    -74.013169,
-    40.704103
+    -73.979316,
+    40.761426
    ],
    [
-    -74.013194,
-    40.704144
+    -73.979344,
+    40.761387
    ],
    [
-    -74.013204,
-    40.704188
+    -73.979373,
+    40.761348
    ],
    [
-    -74.01321,
-    40.704233
+    -73.979402,
+    40.761308
    ],
    [
-    -74.013215,
-    40.704278
+    -73.97943,
+    40.761269
    ],
    [
-    -74.013222,
-    40.704323
+    -73.979459,
+    40.761229
    ],
    [
-    -74.013231,
-    40.704367
+    -73.979488,
+    40.76119
    ],
    [
-    -74.013243,
-    40.704411
+    -73.979516,
+    40.76115
    ],
    [
-    -74.013256,
-    40.704455
+    -73.979545,
+    40.761111
    ],
    [
-    -74.013272,
-    40.704499
+    -73.979573,
+    40.761072
    ],
    [
-    -74.013287,
-    40.704542
+    -73.979602,
+    40.761032
    ],
    [
-    -74.013301,
-    40.704586
+    -73.979631,
+    40.760993
    ],
    [
-    -74.013313,
-    40.70463
+    -73.97966,
+    40.760954
    ],
    [
-    -74.013321,
-    40.704674
+    -73.979688,
+    40.760914
    ],
    [
-    -74.013327,
-    40.704719
+    -73.979716,
+    40.760875
    ],
    [
-    -74.013333,
-    40.704764
+    -73.979745,
+    40.760835
    ],
    [
-    -74.013337,
-    40.704809
+    -73.979774,
+    40.760796
    ],
    [
-    -74.013339,
-    40.704854
+    -73.979803,
+    40.760757
    ],
    [
-    -74.013336,
-    40.704899
+    -73.979831,
+    40.760717
    ],
    [
-    -74.013326,
-    40.704943
+    -73.97986,
+    40.760678
    ],
    [
-    -74.013299,
-    40.704983
+    -73.979889,
+    40.760638
    ],
    [
-    -74.013253,
-    40.705011
+    -73.979917,
+    40.760599
    ],
    [
-    -74.013197,
-    40.705024
+    -73.979946,
+    40.760559
    ],
    [
-    -74.013138,
-    40.705027
+    -73.979975,
+    40.76052
    ],
    [
-    -74.013079,
-    40.705027
+    -73.980003,
+    40.760481
    ],
    [
-    -74.013019,
-    40.705025
+    -73.980032,
+    40.760441
    ],
    [
-    -74.01296,
-    40.705023
+    -73.980061,
+    40.760402
    ],
    [
-    -74.012901,
-    40.70502
+    -73.980089,
+    40.760362
    ],
    [
-    -74.012842,
-    40.705018
+    -73.980118,
+    40.760323
    ],
    [
-    -74.012783,
-    40.705016
+    -73.980146,
+    40.760284
    ],
    [
-    -74.012724,
-    40.705018
+    -73.980175,
+    40.760244
    ],
    [
-    -74.012666,
-    40.705027
+    -73.980204,
+    40.760205
    ],
    [
-    -74.012617,
-    40.705051
+    -73.980233,
+    40.760166
    ],
    [
-    -74.012579,
-    40.705086
+    -73.980261,
+    40.760126
    ],
    [
-    -74.012553,
-    40.705126
+    -73.980289,
+    40.760087
    ],
    [
-    -74.012533,
-    40.705169
+    -73.980318,
+    40.760047
    ],
    [
-    -74.012515,
-    40.705211
+    -73.980347,
+    40.760008
    ],
    [
-    -74.012497,
-    40.705254
+    -73.980376,
+    40.759969
    ],
    [
-    -74.012478,
-    40.705297
+    -73.980404,
+    40.759929
    ],
    [
-    -74.01246,
-    40.70534
+    -73.98046,
+    40.759928
    ],
    [
-    -74.012441,
-    40.705382
+    -73.980512,
+    40.75995
    ],
    [
-    -74.012421,
-    40.705425
+    -73.980564,
+    40.759972
    ],
    [
-    -74.012402,
-    40.705467
+    -73.980616,
+    40.759993
    ],
    [
-    -74.012382,
-    40.70551
+    -73.980667,
+    40.760015
    ],
    [
-    -74.012362,
-    40.705552
+    -73.980719,
+    40.760037
    ],
    [
-    -74.012342,
-    40.705595
+    -73.980771,
+    40.760058
    ],
    [
-    -74.012322,
-    40.705637
+    -73.980823,
+    40.76008
    ],
    [
-    -74.012301,
-    40.705679
+    -73.980875,
+    40.760102
    ],
    [
-    -74.012281,
-    40.705721
+    -73.980927,
+    40.760124
    ],
    [
-    -74.01226,
-    40.705763
+    -73.980979,
+    40.760145
    ],
    [
-    -74.012238,
-    40.705805
+    -73.98103,
+    40.760167
    ],
    [
-    -74.012215,
-    40.705847
+    -73.981082,
+    40.760189
    ],
    [
-    -74.012191,
-    40.705888
+    -73.981135,
+    40.76021
    ],
    [
-    -74.012166,
-    40.705929
+    -73.981186,
+    40.760232
    ],
    [
-    -74.01214,
-    40.705969
+    -73.981238,
+    40.760254
    ],
    [
-    -74.012115,
-    40.70601
+    -73.98129,
+    40.760275
    ],
    [
-    -74.012091,
-    40.706051
+    -73.981342,
+    40.760297
    ],
    [
-    -74.012068,
-    40.706093
+    -73.981394,
+    40.760319
    ],
    [
-    -74.012047,
-    40.706135
+    -73.981446,
+    40.76034
    ],
    [
-    -74.012029,
-    40.706178
+    -73.981498,
+    40.760362
    ],
    [
-    -74.012011,
-    40.706221
+    -73.981549,
+    40.760384
    ],
    [
-    -74.011995,
-    40.706264
+    -73.981601,
+    40.760406
    ],
    [
-    -74.011978,
-    40.706307
+    -73.981653,
+    40.760427
    ],
    [
-    -74.011959,
-    40.70635
+    -73.981705,
+    40.760449
    ],
    [
-    -74.011939,
-    40.706392
+    -73.981757,
+    40.760471
    ],
    [
-    -74.011919,
-    40.706434
+    -73.981809,
+    40.760492
    ],
    [
-    -74.011902,
-    40.706478
+    -73.981861,
+    40.760514
    ],
    [
-    -74.011896,
-    40.706522
+    -73.981913,
+    40.760536
    ],
    [
-    -74.01191,
-    40.706566
+    -73.981965,
+    40.760557
    ],
    [
-    -74.011941,
-    40.706604
+    -73.982016,
+    40.760579
    ],
    [
-    -74.011985,
-    40.706634
+    -73.982068,
+    40.760601
    ],
    [
-    -74.012034,
-    40.706659
+    -73.98212,
+    40.760622
    ],
    [
-    -74.012079,
-    40.706679
+    -73.982172,
+    40.760644
+   ],
+   [
+    -73.982224,
+    40.760666
+   ],
+   [
+    -73.982276,
+    40.760688
+   ],
+   [
+    -73.982328,
+    40.760709
+   ],
+   [
+    -73.98238,
+    40.760731
+   ],
+   [
+    -73.982431,
+    40.760753
+   ],
+   [
+    -73.982484,
+    40.760774
+   ],
+   [
+    -73.982535,
+    40.760796
+   ],
+   [
+    -73.982587,
+    40.760818
+   ],
+   [
+    -73.982639,
+    40.760839
+   ],
+   [
+    -73.982691,
+    40.760861
+   ],
+   [
+    -73.982743,
+    40.760883
+   ],
+   [
+    -73.982795,
+    40.760904
+   ],
+   [
+    -73.982847,
+    40.760926
+   ],
+   [
+    -73.982898,
+    40.760948
+   ],
+   [
+    -73.98295,
+    40.76097
+   ],
+   [
+    -73.983002,
+    40.760991
+   ],
+   [
+    -73.983054,
+    40.761013
+   ],
+   [
+    -73.983106,
+    40.761035
+   ],
+   [
+    -73.983158,
+    40.761056
+   ],
+   [
+    -73.98321,
+    40.761078
+   ],
+   [
+    -73.983256,
+    40.761084
+   ],
+   [
+    -73.983286,
+    40.761045
+   ],
+   [
+    -73.983315,
+    40.761006
+   ],
+   [
+    -73.983343,
+    40.760966
+   ],
+   [
+    -73.983372,
+    40.760927
+   ],
+   [
+    -73.9834,
+    40.760887
+   ],
+   [
+    -73.983429,
+    40.760848
+   ],
+   [
+    -73.983457,
+    40.760808
+   ],
+   [
+    -73.983486,
+    40.760769
+   ],
+   [
+    -73.983514,
+    40.760729
+   ],
+   [
+    -73.983543,
+    40.76069
+   ],
+   [
+    -73.983571,
+    40.76065
+   ],
+   [
+    -73.9836,
+    40.760611
+   ],
+   [
+    -73.983628,
+    40.760571
+   ],
+   [
+    -73.983657,
+    40.760532
+   ],
+   [
+    -73.983685,
+    40.760492
+   ],
+   [
+    -73.98369,
+    40.760458
+   ],
+   [
+    -73.983639,
+    40.760435
+   ],
+   [
+    -73.983587,
+    40.760413
+   ],
+   [
+    -73.983535,
+    40.760391
+   ],
+   [
+    -73.983484,
+    40.760369
+   ],
+   [
+    -73.983432,
+    40.760348
+   ],
+   [
+    -73.98338,
+    40.760326
+   ],
+   [
+    -73.983328,
+    40.760304
+   ],
+   [
+    -73.983276,
+    40.760282
+   ],
+   [
+    -73.983225,
+    40.76026
+   ],
+   [
+    -73.983173,
+    40.760238
+   ],
+   [
+    -73.983121,
+    40.760217
+   ],
+   [
+    -73.983069,
+    40.760195
+   ],
+   [
+    -73.983017,
+    40.760173
+   ],
+   [
+    -73.982965,
+    40.760151
+   ],
+   [
+    -73.982914,
+    40.760129
+   ],
+   [
+    -73.982862,
+    40.760108
+   ],
+   [
+    -73.98281,
+    40.760086
+   ],
+   [
+    -73.982758,
+    40.760064
+   ],
+   [
+    -73.982706,
+    40.760042
+   ],
+   [
+    -73.982655,
+    40.76002
+   ],
+   [
+    -73.982603,
+    40.759999
+   ],
+   [
+    -73.982551,
+    40.759977
+   ],
+   [
+    -73.982499,
+    40.759955
+   ],
+   [
+    -73.982447,
+    40.759933
+   ],
+   [
+    -73.982396,
+    40.759911
+   ],
+   [
+    -73.982344,
+    40.759889
+   ],
+   [
+    -73.982292,
+    40.759868
+   ],
+   [
+    -73.98224,
+    40.759846
+   ],
+   [
+    -73.982188,
+    40.759824
+   ],
+   [
+    -73.982137,
+    40.759802
+   ],
+   [
+    -73.982085,
+    40.75978
+   ],
+   [
+    -73.982033,
+    40.759759
+   ],
+   [
+    -73.981981,
+    40.759737
+   ],
+   [
+    -73.981929,
+    40.759715
+   ],
+   [
+    -73.981878,
+    40.759693
+   ],
+   [
+    -73.981826,
+    40.759671
+   ],
+   [
+    -73.981774,
+    40.75965
+   ],
+   [
+    -73.981722,
+    40.759628
+   ],
+   [
+    -73.98167,
+    40.759606
+   ],
+   [
+    -73.981619,
+    40.759584
+   ],
+   [
+    -73.981567,
+    40.759562
+   ],
+   [
+    -73.981515,
+    40.75954
+   ],
+   [
+    -73.981463,
+    40.759519
+   ],
+   [
+    -73.981411,
+    40.759497
+   ],
+   [
+    -73.98136,
+    40.759475
+   ],
+   [
+    -73.981308,
+    40.759453
+   ],
+   [
+    -73.981256,
+    40.759431
+   ],
+   [
+    -73.981204,
+    40.75941
+   ],
+   [
+    -73.981152,
+    40.759388
+   ],
+   [
+    -73.981101,
+    40.759366
+   ],
+   [
+    -73.981049,
+    40.759344
+   ],
+   [
+    -73.980997,
+    40.759322
+   ],
+   [
+    -73.980945,
+    40.759301
+   ],
+   [
+    -73.980912,
+    40.759287
    ]
   ],
   "profile_file": "real_lantern_manhattan_route_profile.csv",
@@ -709,20 +1310,20 @@
  },
  "schema": "groundtruth.radar_floor/1",
  "stats": {
-  "cells_counted": 361201,
-  "exposed_at_ground_fraction": 0.059,
+  "cells_counted": 579121,
+  "exposed_at_ground_fraction": 0.0625,
   "floor_abs_m": {
-   "max": 551.947,
-   "min": -36.144
+   "max": 2797.999,
+   "min": -23.4
   },
   "floor_agl_m": {
-   "max": 583.532,
-   "mean": 189.577,
-   "p95": 358.38
+   "max": 2831.946,
+   "mean": 479.537,
+   "p95": 1247.473
   },
   "ground_abs_m": {
-   "max": 505.82,
-   "min": -49.096
+   "max": 450.652,
+   "min": -59.138
   }
  },
  "terrain_source": {
@@ -740,15 +1341,15 @@
     "html": "<span>\u00a9 OpenStreetMap contributors (ODbL 1.0, https://www.openstreetmap.org/copyright)</span>"
    }
   ],
-  "file": "manhattan_surface_1700m_2p5m.fobhgt",
+  "file": "nyc_mid_north_surface_4000m_5m.fobhgt",
   "kind": "fobhgt1",
-  "level": 16,
+  "level": 15,
   "note": "",
-  "sha256": "838d1636e848218e36ed692f5b1b4f2637b0c71281401763637b3694a011c6f9",
+  "sha256": "d4b6ca810d8ac0b3f729fa3e22cdb8775e9fdaee84c99a61bb731a59b7ed1bf2",
   "source": "Cesium World Terrain (Cesium ion asset 1, quantized-mesh) with OpenStreetMap building heights (max of terrain and building top)",
   "source_note": "Derived raster only. Terrain tiles and OSM data are not kept beyond the compact footprint file. Show the attribution wherever this surface or the floor is shown. ILLUSTRATIVE: heights of buildings without a height or levels tag are assumed (18.0 m).",
-  "source_sidecar_sha256": "dae8aa64f746d88cead5bebaa051ce3e2d75381b40c7c5e01ccc1ad9d4fc802f",
-  "tiles": 63,
+  "source_sidecar_sha256": "4e2943bf7a03e9fc38ecf30a533c662bdc33e70e6b98ab7a030edf97819da1db",
+  "tiles": 80,
   "vertical_datum": "WGS84 ellipsoidal metres: terrain as downloaded; building top = terrain at the footprint (mean) + OSM height above ground"
  }
 }

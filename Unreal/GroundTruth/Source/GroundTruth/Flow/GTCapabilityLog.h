@@ -8,7 +8,7 @@
 //   3D Tiles  rendered when at least one tile was loaded during the session (peak loaded tiles > 0). Bytes are only quoted if measured.
 //   Vector    rendered when an overlay was ready and at least one feature was on screen for a cumulative 2 s. None exists yet, so it is
 //             never rendered in this build, and it is always "technology preview".
-//   Splats    NEVER in this build (parked). There is deliberately no recording call for them here.
+//   Splats    rendered when the splat target was really on screen for a cumulative 2 s (the director's showing signal; 2026-11-28).
 //   Styling   Cesium metadata styling: rendered only when a Cesium style class ran on at least one tile and read at least one property.
 //             The placeholder compound is coloured by this project's own code from the floor query, NOT by a Cesium style class, so it is
 //             recorded separately (Placeholder) and never makes the Cesium styling card appear.
@@ -46,6 +46,30 @@ struct FGTCapabilityEvidence
 	bool bPropertyRead = false;
 	double StyleFirstSeconds = -1.0;
 	double StyleLastSeconds = 0.0;
+	// Imagery: a Cesium raster overlay (ion/Bing) draped on a streaming tileset that has tiles on screen
+	int ImageryOverlaysPeak = 0;
+	double ImageryFirstSeconds = -1.0;
+	double ImageryLastSeconds = 0.0;
+	// Cesium sun and sky (ACesiumSunSky) present in the level during the session
+	bool bSunSkySeen = false;
+	double SunSolarTimeHours = 0.0;
+	double SunSkyFirstSeconds = -1.0;
+	double SunSkyLastSeconds = 0.0;
+	// Cesium georeference (WGS84 to Unreal placement) resolved while tiles were on screen
+	bool bGeorefSeen = false;
+	double GeorefLatitudeDeg = 0.0;
+	double GeorefLongitudeDeg = 0.0;
+	double GeorefFirstSeconds = -1.0;
+	double GeorefLastSeconds = 0.0;
+	// Gaussian splats: the captured scan streamed from Cesium ion was really on screen (the splat actor's showing signal)
+	double SplatOnScreenSeconds = 0.0;
+	double SplatFirstSeconds = -1.0;
+	double SplatLastSeconds = 0.0;
+	// Terrain clipping: a UCesiumPolygonRasterOverlay hole in Cesium World Terrain under the scan, while the scan was on screen
+	double ClipOnScreenSeconds = 0.0;
+	double ClipRadiusM = 0.0;
+	double ClipFirstSeconds = -1.0;
+	double ClipLastSeconds = 0.0;
 	// Placeholder compound colouring (not Cesium styling)
 	int PlaceholderStructuresColoured = 0;
 	int PlaceholderLensChanges = 0;
@@ -60,6 +84,10 @@ struct FGTCapabilityEvidence
 	double WallWarningSeconds = 0.0;
 	double CloseHiddenSeconds = 0.0;
 	int ClosePoints = 0;
+	// TARGET ACQUISITION at the relay (game result, not a Cesium capability): correct slots of 4 (partial credit) and the points they earned
+	bool bAcquisitionAttempted = false;
+	int AcquisitionCorrect = 0;
+	int AcquisitionPoints = 0;
 };
 
 inline std::string GTMakeSessionId(uint64_t Seed)
@@ -117,6 +145,48 @@ public:
 		Evidence.TilesLastSeconds = SessionSeconds;
 		if (LoadedNow > Evidence.TilesLoadedPeak) { Evidence.TilesLoadedPeak = LoadedNow; }
 	}
+	/** Call only when tiles are on screen: how many Cesium raster overlays are active on the streaming tilesets. */
+	void RecordImagery(int ActiveOverlays)
+	{
+		if (ActiveOverlays <= 0) { return; }
+		if (ActiveOverlays > Evidence.ImageryOverlaysPeak) { Evidence.ImageryOverlaysPeak = ActiveOverlays; }
+		if (Evidence.ImageryFirstSeconds < 0.0) { Evidence.ImageryFirstSeconds = SessionSeconds; }
+		Evidence.ImageryLastSeconds = SessionSeconds;
+	}
+	/** Call when an ACesiumSunSky actor exists in the level (visible, not hidden). */
+	void RecordSunSky(double SolarTimeHours)
+	{
+		Evidence.bSunSkySeen = true;
+		Evidence.SunSolarTimeHours = SolarTimeHours;
+		if (Evidence.SunSkyFirstSeconds < 0.0) { Evidence.SunSkyFirstSeconds = SessionSeconds; }
+		Evidence.SunSkyLastSeconds = SessionSeconds;
+	}
+	/** Call when the level's ACesiumGeoreference resolved and tiles are on screen. */
+	void RecordGeoreference(double LatitudeDeg, double LongitudeDeg)
+	{
+		Evidence.bGeorefSeen = true;
+		Evidence.GeorefLatitudeDeg = LatitudeDeg;
+		Evidence.GeorefLongitudeDeg = LongitudeDeg;
+		if (Evidence.GeorefFirstSeconds < 0.0) { Evidence.GeorefFirstSeconds = SessionSeconds; }
+		Evidence.GeorefLastSeconds = SessionSeconds;
+	}
+	/** One frame/tick of splat evidence: bShowing is true only while the splat target is really on screen (out of range or failed load = false). */
+	void RecordSplatFrame(double DeltaSeconds, bool bShowing)
+	{
+		if (!bShowing || DeltaSeconds <= 0.0) { return; }
+		Evidence.SplatOnScreenSeconds += DeltaSeconds;
+		if (Evidence.SplatFirstSeconds < 0.0) { Evidence.SplatFirstSeconds = SessionSeconds; }
+		Evidence.SplatLastSeconds = SessionSeconds;
+	}
+	/** While the scan is on screen: the radius of the live polygon-overlay clip in the terrain (0 = no clip exists). */
+	void RecordTerrainClipFrame(double DeltaSeconds, double ClipRadiusM)
+	{
+		if (ClipRadiusM <= 0.0 || DeltaSeconds <= 0.0) { return; }
+		Evidence.ClipOnScreenSeconds += DeltaSeconds;
+		Evidence.ClipRadiusM = ClipRadiusM;
+		if (Evidence.ClipFirstSeconds < 0.0) { Evidence.ClipFirstSeconds = SessionSeconds; }
+		Evidence.ClipLastSeconds = SessionSeconds;
+	}
 	void RecordBytesStreamed(int64_t Bytes) { Evidence.BytesStreamed = Bytes; Evidence.bBytesMeasured = true; }
 
 	/** Vector overlay evidence for one frame: whether it is ready and how many features are on screen. (No vector layer exists yet.) */
@@ -160,9 +230,16 @@ public:
 		Evidence.WallWarningSeconds = WarningSeconds; Evidence.CloseHiddenSeconds = CloseHiddenSeconds; Evidence.ClosePoints = ClosePoints;
 	}
 
+	/** The TARGET ACQUISITION result (Jake, 2026-11-28: partial credit counts here too). Evidence for the log only, never a card. */
+	void RecordAcquisition(bool bAttempted, int Correct, int Points) { Evidence.bAcquisitionAttempted = bAttempted; Evidence.AcquisitionCorrect = bAttempted ? Correct : 0; Evidence.AcquisitionPoints = bAttempted ? Points : 0; }
+
 	bool TilesRendered() const { return Evidence.TilesLoadedPeak > 0; }
 	bool VectorRendered() const { return Evidence.bVectorOverlayReady && Evidence.VectorFeaturesOnScreenPeak > 0 && Evidence.VectorOnScreenSeconds >= 2.0; }
-	bool SplatsRendered() const { return false; }   // never in this build
+	bool SplatsRendered() const { return Evidence.SplatOnScreenSeconds >= 2.0; }   // on screen for a cumulative 2 s, like vector
+	bool ImageryRendered() const { return Evidence.ImageryOverlaysPeak > 0; }
+	bool SunSkyRendered() const { return Evidence.bSunSkySeen; }
+	bool GeorefRendered() const { return Evidence.bGeorefSeen; }
+	bool ClippingRendered() const { return Evidence.ClipOnScreenSeconds >= 2.0; }
 	bool StylingRendered() const { return Evidence.bStyleClassRan && Evidence.bPropertyRead; }
 
 	/** The four capability entries in the order the visitor meets them (storyboard 06B). */
@@ -172,7 +249,7 @@ public:
 		FGTCapabilityEntry Tiles;
 		Tiles.Id = "tiles";
 		Tiles.Name = "Streaming 3D Tiles";
-		Tiles.Sentence = "One dataset streamed live as you moved. Nothing was built by hand for this place.";
+		Tiles.Sentence = "The whole place streamed live as you flew.";
 		Tiles.bRendered = TilesRendered();
 		if (Tiles.bRendered)
 		{
@@ -186,7 +263,7 @@ public:
 		FGTCapabilityEntry Vector;
 		Vector.Id = "vector";
 		Vector.Name = "Vector tiles";
-		Vector.Sentence = "Map features were vector data draped on the terrain and styled live.";
+		Vector.Sentence = "Map data draped on the terrain.";
 		Vector.bTechnologyPreview = true;
 		Vector.bRendered = VectorRendered();
 		if (Vector.bRendered)
@@ -199,16 +276,22 @@ public:
 
 		FGTCapabilityEntry Splats;
 		Splats.Id = "splats";
-		Splats.Name = "Gaussian splats with level of detail";
-		Splats.Sentence = "The relay site as a photoreal scan that sharpens as you close in.";
+		Splats.Name = "Gaussian splats";
+		Splats.Sentence = "A photoreal scan that sharpens as you close in.";
 		Splats.bRendered = SplatsRendered();
-		Splats.Detail = "not in this build";
+		if (Splats.bRendered)
+		{
+			Splats.Detail = "captured scan streamed from Cesium ion, " + std::to_string(static_cast<int>(Evidence.SplatOnScreenSeconds)) + " s on screen";
+			Splats.FirstSeenSeconds = Evidence.SplatFirstSeconds;
+			Splats.LastSeenSeconds = Evidence.SplatLastSeconds;
+		}
+		else { Splats.Detail = "not in this flight"; }
 		Out.push_back(Splats);
 
 		FGTCapabilityEntry Styling;
 		Styling.Id = "styling";
-		Styling.Name = "Blueprint metadata styling";
-		Styling.Sentence = "Every structure carried data, and a style class coloured it by what it is and by what the radar can see.";
+		Styling.Name = "Metadata styling";
+		Styling.Sentence = "Structures coloured by their data.";
 		Styling.bRendered = StylingRendered();
 		if (Styling.bRendered)
 		{
@@ -221,6 +304,60 @@ public:
 			Styling.Detail = "no Cesium style class in this build";
 		}
 		Out.push_back(Styling);
+
+		// Real Cesium capabilities that run in every flight, each gated on its own recorded evidence (never on the mission name).
+		FGTCapabilityEntry Imagery;
+		Imagery.Id = "imagery";
+		Imagery.Name = "Satellite imagery";
+		Imagery.Sentence = "Real imagery draped over the terrain.";
+		Imagery.bRendered = ImageryRendered();
+		if (Imagery.bRendered)
+		{
+			Imagery.Detail = std::to_string(Evidence.ImageryOverlaysPeak) + (Evidence.ImageryOverlaysPeak == 1 ? " imagery overlay" : " imagery overlays") + " on the terrain tileset";
+			Imagery.FirstSeenSeconds = Evidence.ImageryFirstSeconds;
+			Imagery.LastSeenSeconds = Evidence.ImageryLastSeconds;
+		}
+		Out.push_back(Imagery);
+
+		FGTCapabilityEntry Sun;
+		Sun.Id = "sunsky";
+		Sun.Name = "Cesium for Unreal";
+		Sun.Sentence = "The real world, streamed live into Unreal Engine.";
+		Sun.bRendered = SunSkyRendered();
+		if (Sun.bRendered)
+		{
+			char B[48]; std::snprintf(B, sizeof(B), "solar time %.1f h at the site", Evidence.SunSolarTimeHours);
+			Sun.Detail = B;
+			Sun.FirstSeenSeconds = Evidence.SunSkyFirstSeconds;
+			Sun.LastSeenSeconds = Evidence.SunSkyLastSeconds;
+		}
+		Out.push_back(Sun);
+
+		FGTCapabilityEntry Geo;
+		Geo.Id = "georef";
+		Geo.Name = "True-to-earth position";
+		Geo.Sentence = "Flown on real-world coordinates.";
+		Geo.bRendered = GeorefRendered();
+		if (Geo.bRendered)
+		{
+			char B[64]; std::snprintf(B, sizeof(B), "origin %.4f, %.4f", Evidence.GeorefLatitudeDeg, Evidence.GeorefLongitudeDeg);
+			Geo.Detail = B;
+			Geo.FirstSeenSeconds = Evidence.GeorefFirstSeconds;
+			Geo.LastSeenSeconds = Evidence.GeorefLastSeconds;
+		}
+		Out.push_back(Geo);
+		FGTCapabilityEntry Clip;
+		Clip.Id = "clipping";
+		Clip.Name = "Terrain clipping";
+		Clip.Sentence = "A hole cut in the terrain to show the scan.";
+		Clip.bRendered = ClippingRendered();
+		if (Clip.bRendered)
+		{
+			Clip.Detail = std::to_string(static_cast<int>(Evidence.ClipRadiusM)) + " m radius clip under the scan";
+			Clip.FirstSeenSeconds = Evidence.ClipFirstSeconds;
+			Clip.LastSeenSeconds = Evidence.ClipLastSeconds;
+		}
+		Out.push_back(Clip);
 		for (FGTCapabilityEntry& E : Out) { ApplyFlightWindow(E); }
 		return Out;
 	}
@@ -261,7 +398,8 @@ public:
 			std::to_string(Evidence.PlaceholderStructuresColoured) + ",\"lens_changes\":" + std::to_string(Evidence.PlaceholderLensChanges) + ",\"picks\":" + std::to_string(Evidence.PlaceholderPicks) + "},\"project_corridor\":{\"note\":\"the project's own corridor data (centreline, width and wall height profiles from the radar-floor generator), never Google geometry; not a Cesium capability and never a card\",\"loaded\":" +
 			(Evidence.bCorridorLoaded ? "true" : "false") + ",\"wall_assist\":" + (Evidence.bWallAssistOn ? "true" : "false") + ",\"length_m\":" + Num(Evidence.CorridorLengthM) + ",\"near_misses\":" + std::to_string(Evidence.WallNearMisses) +
 			",\"wall_contacts\":" + std::to_string(Evidence.WallContacts) + ",\"min_clearance_m\":" + Num(Evidence.MinWallClearanceM) + ",\"warning_seconds\":" + Num(Evidence.WallWarningSeconds) +
-			",\"close_hidden_seconds\":" + Num(Evidence.CloseHiddenSeconds) + ",\"close_points\":" + std::to_string(Evidence.ClosePoints) + "}}";
+			",\"close_hidden_seconds\":" + Num(Evidence.CloseHiddenSeconds) + ",\"close_points\":" + std::to_string(Evidence.ClosePoints) + "},\"acquisition\":{\"attempted\":" + (Evidence.bAcquisitionAttempted ? "true" : "false") +
+			",\"correct_of_4\":" + std::to_string(Evidence.AcquisitionCorrect) + ",\"points\":" + std::to_string(Evidence.AcquisitionPoints) + "}}";
 		return J;
 	}
 

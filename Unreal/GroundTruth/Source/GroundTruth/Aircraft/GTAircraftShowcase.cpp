@@ -4,6 +4,7 @@
 
 #include "Aircraft/GTAircraftVisual.h"
 #include "Camera/CameraActor.h"
+#include "Cesium3DTileset.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
@@ -83,7 +84,10 @@ void AGTAircraftShowcaseDirector::BeginPlay()
 	FString IdList;
 	FParse::Value(Cmd, TEXT("GTAvisIds="), IdList);
 	FParse::Value(Cmd, TEXT("GTAvisSettle="), SettleSeconds);
+	FParse::Value(Cmd, TEXT("GTAvisZoom="), ZoomFactor);
+	ZoomFactor = FMath::Clamp(ZoomFactor, 0.5, 4.0);
 	bKeepOpen = FParse::Param(Cmd, TEXT("GTAvisKeepOpen"));
+	FParse::Value(Cmd, TEXT("GTAvisView="), OnlyView);
 	RunStamp = FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S"));
 	if (IdList.IsEmpty())
 	{
@@ -115,6 +119,9 @@ FString AGTAircraftShowcaseDirector::OutputDir() const
 void AGTAircraftShowcaseDirector::BuildScene()
 {
 	UWorld* World = GetWorld();
+	// 2026-11-29: on a mission map the world origin sits on the terrain, so the Cesium tiles poke through the backdrop sphere once they stream in (only the first
+	// picture, taken before they loaded, was clean). The showcase is neutral: hide every tileset.
+	for (TActorIterator<ACesium3DTileset> TileIt(World); TileIt; ++TileIt) { TileIt->SetActorHiddenInGame(true); }
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
@@ -147,11 +154,39 @@ void AGTAircraftShowcaseDirector::BuildScene()
 		Warnings.Add(TEXT("M_GT_AircraftBackdrop missing: the backdrop uses the engine basic-shape material (lit), the picture will be darker"));
 		BackdropMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	}
-	Backdrop = MakeStatic(TEXT("/Engine/BasicShapes/Sphere.Sphere"), FVector(400.0), BackdropMat, FLinearColor(0.42f, 0.44f, 0.47f), 0.9);   // 200 m radius
+	FLinearColor BackdropColour(0.42f, 0.44f, 0.47f);
+	FString BackdropHex;   // -GTAvisBackdrop=RRGGBB (sRGB): a backdrop colour that no part of the aircraft shares, for keying a cut-out portrait
+	const bool bColourBackdrop = FParse::Value(FCommandLine::Get(), TEXT("GTAvisBackdrop="), BackdropHex) && BackdropHex.Len() == 6;
+	if (bColourBackdrop) { BackdropColour = FLinearColor::FromSRGBColor(FColor::FromHex(BackdropHex)); }
+	double BackdropLum = 0.9;   // emissive scale of the unlit backdrop: the camera exposure decides how bright that looks (-GTAvisBackdropLum)
+	FParse::Value(FCommandLine::Get(), TEXT("GTAvisBackdropLum="), BackdropLum);
+	Backdrop = MakeStatic(TEXT("/Engine/BasicShapes/Sphere.Sphere"), FVector(400.0), BackdropMat, BackdropColour, BackdropLum);   // 200 m radius
 	if (Backdrop) { Backdrop->GetStaticMeshComponent()->SetCastShadow(false); }
 	UMaterialInterface* FloorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	Floor = MakeStatic(TEXT("/Engine/BasicShapes/Plane.Plane"), FVector(400.0), FloorMat, FLinearColor(0.22f, 0.23f, 0.25f), 1.0);           // 400 m square
 	if (Floor) { Floor->GetStaticMeshComponent()->SetReceivesDecals(false); }
+	if (Floor && FParse::Param(FCommandLine::Get(), TEXT("GTAvisNoFloor"))) { Floor->SetActorHiddenInGame(true); }   // portraits: nothing but the aircraft on the backdrop
+
+	// 2026-11-29: the studio sphere above does not show in the packaged game. With the floor hidden the camera sees the map's own sky and sun, not the sphere; the "grey
+	// backdrop" of the first renders was the 400 m floor plane filling the frame. For cut-out portraits (-GTAvisBackdrop) a flat unlit plane facing the camera is placed
+	// behind the aircraft each shot instead (PrepareShot). It is kept out of the indirect lighting, the sky captures and the reflections so it does not tint the aircraft.
+	if (bColourBackdrop)
+	{
+		if (Backdrop) { Backdrop->SetActorHiddenInGame(true); }
+		BackdropPlane = MakeStatic(TEXT("/Engine/BasicShapes/Plane.Plane"), FVector(100.0), BackdropMat, BackdropColour, BackdropLum);
+		if (BackdropPlane)
+		{
+			UStaticMeshComponent* PlaneComp = BackdropPlane->GetStaticMeshComponent();
+			PlaneComp->SetCastShadow(false);
+			PlaneComp->SetReceivesDecals(false);
+			PlaneComp->bAffectDynamicIndirectLighting = false;
+			PlaneComp->bVisibleInRealTimeSkyCaptures = false;
+			PlaneComp->bVisibleInReflectionCaptures = false;
+			PlaneComp->MarkRenderStateDirty();
+		}
+	}
+	UE_LOG(LogGTAircraftShowcase, Display, TEXT("GTAVIS scene: backdrop sphere=%s floor=%s plane=%s colour=(%.3f,%.3f,%.3f) lum=%.2f material=%s"), Backdrop ? TEXT("yes") : TEXT("NO"), Floor ? TEXT("yes") : TEXT("NO"),
+		BackdropPlane ? TEXT("yes") : TEXT("no"), BackdropColour.R, BackdropColour.G, BackdropColour.B, BackdropLum, BackdropMat ? *BackdropMat->GetName() : TEXT("none"));
 
 	if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(ADirectionalLight::StaticClass(), FVector::ZeroVector, FRotator(-42.0, 35.0, 0.0), Params))
 	{
@@ -181,6 +216,14 @@ void AGTAircraftShowcaseDirector::BuildScene()
 		C->PostProcessSettings.bOverride_AutoExposureSpeedDown = true;
 		C->PostProcessSettings.AutoExposureSpeedDown = 20.0f;
 		C->PostProcessBlendWeight = 1.0f;
+		double ExposureEv = 0.0;   // -GTAvisExposure=<EV100>: fixed exposure, so the sunlit aircraft is not blown out by whatever the sky or the backdrop meters at
+		if (FParse::Value(FCommandLine::Get(), TEXT("GTAvisExposure="), ExposureEv))
+		{
+			C->PostProcessSettings.bOverride_AutoExposureMethod = true;
+			C->PostProcessSettings.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
+			C->PostProcessSettings.bOverride_AutoExposureBias = true;
+			C->PostProcessSettings.AutoExposureBias = static_cast<float>(ExposureEv);
+		}
 	}
 	for (const EGTAircraftId Id : Ids)
 	{
@@ -213,6 +256,10 @@ void AGTAircraftShowcaseDirector::BuildScene()
 void AGTAircraftShowcaseDirector::BuildShotList()
 {
 	Shots.Reset();
+	auto AddShot = [this](const FShot& Shot)
+	{
+		if (OnlyView.IsEmpty() || OnlyView.Equals(Shot.View, ESearchCase::IgnoreCase)) { Shots.Add(Shot); }   // -GTAvisView=<view>: only that picture
+	};
 	for (const EGTAircraftId Id : Ids)
 	{
 		const AGTAircraftShowcaseHolder* Holder = GetHolder(Id);
@@ -224,26 +271,26 @@ void AGTAircraftShowcaseDirector::BuildShotList()
 			S.Id = Id;
 			S.View = View;
 			S.bPropsRunning = false;
-			Shots.Add(S);
+			AddShot(S);
 		}
 		if (Holder->Visual->GetRotorCount() > 0)
 		{
 			FShot Stopped;
 			Stopped.Id = Id;
 			Stopped.View = TEXT("prop_stopped");
-			Shots.Add(Stopped);
+			AddShot(Stopped);
 			FShot Fast;
 			Fast.Id = Id;
 			Fast.View = TEXT("prop_fast");
 			Fast.SpeedFraction = 1.0;
 			Fast.bPropsRunning = true;
-			Shots.Add(Fast);
+			AddShot(Fast);
 			FShot Wide;
 			Wide.Id = Id;
 			Wide.View = TEXT("3q_fast");
 			Wide.SpeedFraction = 1.0;
 			Wide.bPropsRunning = true;
-			Shots.Add(Wide);
+			AddShot(Wide);
 		}
 	}
 	if (Ids.Num() > 1)
@@ -252,7 +299,7 @@ void AGTAircraftShowcaseDirector::BuildShotList()
 		Lineup.Id = Ids[0];
 		Lineup.View = TEXT("lineup");
 		Lineup.FovDeg = 50.0;
-		Shots.Add(Lineup);
+		AddShot(Lineup);
 	}
 }
 
@@ -329,8 +376,17 @@ void AGTAircraftShowcaseDirector::PrepareShot(const FShot& Shot)
 		Dir = FVector(1.0, 0.0, 0.12).GetSafeNormal();
 		Distance = FMath::Max(1500.0, 0.62 * TotalSpanCm / FMath::Tan(FMath::DegreesToRadians(0.5 * Shot.FovDeg)));
 	}
+	Distance *= bLineup ? 1.0 : ZoomFactor;
 	const FVector Position = Target + Dir * Distance;
 	const FVector Forward = (Target - Position).GetSafeNormal();
+	if (BackdropPlane)
+	{
+		// A flat colour wall square to the camera, well behind the aircraft and wide enough for any aspect ratio at this field of view.
+		const double PlaneDist = Distance + BackdropPlaneCm;
+		const double Width = 2.0 * PlaneDist * FMath::Tan(FMath::DegreesToRadians(0.5 * Shot.FovDeg)) * 1.7;
+		BackdropPlane->SetActorLocationAndRotation(Position + Forward * PlaneDist, FRotationMatrix::MakeFromZ(-Forward).Rotator());
+		BackdropPlane->SetActorScale3D(FVector(Width / 100.0, Width / 100.0, 1.0));
+	}
 	if (Camera)
 	{
 		Camera->SetActorLocationAndRotation(Position, FRotationMatrix::MakeFromXZ(Forward, Up).Rotator());

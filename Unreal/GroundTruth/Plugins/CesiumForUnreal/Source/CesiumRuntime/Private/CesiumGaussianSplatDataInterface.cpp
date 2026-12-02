@@ -9,6 +9,8 @@
 #include "Containers/Map.h"
 #include "CoreMinimal.h"
 #include "Engine/Engine.h"
+#include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 #include "HLSLTypeAliases.h"
 #include "Misc/FileHelper.h"
 #include "NiagaraCommon.h"
@@ -26,6 +28,14 @@
 #include <glm/mat4x4.hpp>
 
 const FString ComputeSplatFunctionName = TEXT("ComputeSplat");
+
+// WINDOWS-FIX 2026-12-02: a pale capture (the Byurakan radio telescope) reads washed out against the valley; this scales every splat's colour. The game sets it per
+// target while that target's splat is on screen and puts it back to 1 afterwards.
+static TAutoConsoleVariable<float> CVarCesiumSplatColorScale(
+    TEXT("cesium.Splat.ColorScale"),
+    1.0f,
+    TEXT("Multiplier on the rgb of every Gaussian splat (1 = as captured)."),
+    ECVF_RenderThreadSafe);
 
 FNiagaraDataInterfaceProxyCesiumGaussianSplats::
     ~FNiagaraDataInterfaceProxyCesiumGaussianSplats() {
@@ -139,7 +149,11 @@ void updateTileTransforms(
         inverseTileMatrix[2][3],
         inverseTileMatrix[3][3]);
 
-    float visibility = pComponent->IsVisible() ? 1.0f : 0.0f;
+    // [Gemini GEM-OPS] Honor hidden-in-game & owning actor hidden state so prewarmed/inactive splat LODs don't render stacked.
+    const AActor* pOwner = pComponent->GetOwner();
+    const bool bHidden =
+        pComponent->bHiddenInGame || (pOwner && pOwner->IsHidden());
+    float visibility = (pComponent->IsVisible() && !bHidden) ? 1.0f : 0.0f;
     pBufferData[Offset + 8] = FVector4f(
         static_cast<float>(tileScale.X),
         static_cast<float>(tileScale.Y),
@@ -395,6 +409,10 @@ void UCesiumGaussianSplatDataInterface::GetParameterDefinitionHLSL(
       TEXT("Buffer<float4> %s%s;\n"),
       *ParamInfo.DataInterfaceHLSLSymbol,
       TEXT("_SHNonZeroCoeffs"));
+  OutHLSL.Appendf(
+      TEXT("float %s%s;\n"),
+      *ParamInfo.DataInterfaceHLSLSymbol,
+      TEXT("_ColorScale"));
 }
 
 bool UCesiumGaussianSplatDataInterface::GetFunctionHLSL(
@@ -446,6 +464,9 @@ bool UCesiumGaussianSplatDataInterface::GetFunctionHLSL(
              ParamInfo.DataInterfaceHLSLSymbol + TEXT("_Orientations"))},
         {TEXT("ColorsBuffer"),
          FStringFormatArg(ParamInfo.DataInterfaceHLSLSymbol + TEXT("_Colors"))},
+        {TEXT("ColorScale"),
+         FStringFormatArg(
+             ParamInfo.DataInterfaceHLSLSymbol + TEXT("_ColorScale"))},
         {TEXT("PositionsBuffer"),
          FStringFormatArg(
              ParamInfo.DataInterfaceHLSLSymbol + TEXT("_Positions"))}};
@@ -532,6 +553,7 @@ void UCesiumGaussianSplatDataInterface::SetShaderParameters(
       DIProxy.SHNonZeroCoeffsBuffer.SRV);
   Params->SplatSHDegrees =
       FNiagaraRenderer::GetSrvOrDefaultUInt(DIProxy.SplatSHDegreesBuffer.SRV);
+  Params->ColorScale = CVarCesiumSplatColorScale.GetValueOnRenderThread();
 }
 
 void UCesiumGaussianSplatDataInterface::PostInitProperties() {

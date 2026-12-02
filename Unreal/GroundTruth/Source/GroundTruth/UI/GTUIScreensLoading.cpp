@@ -53,14 +53,15 @@ namespace
 	}
 
 	/** The three steps follow the SHOWN bar in thirds (never the raw load stage), so the words, the markers and the bar always move together and only forward. */
-	const TCHAR* GTUIStepText(int32 Step, bool bLaunch, float Shown)
+	// [Gemini GEM-UI] Show "Preparing atmosphere" on non-Manhattan missions; keep "Loading buildings" for real_lantern_manhattan.
+	const TCHAR* GTUIStepText(int32 Step, bool bLaunch, bool bHasBuildings, float Shown)
 	{
 		if (Shown >= 0.999f) { return TEXT("Ready"); }
 		if (Step == 0 && Shown < 0.04f) { return bLaunch ? TEXT("Starting up") : TEXT("Preparing the route"); }
 		switch (Step)
 		{
 		case 0: return TEXT("Streaming terrain");
-		case 1: return TEXT("Loading buildings");
+		case 1: return bHasBuildings ? TEXT("Loading buildings") : TEXT("Preparing atmosphere");
 		default: return TEXT("Sharpening the detail");
 		}
 	}
@@ -87,9 +88,23 @@ void FGTUIScreenKit::Loading()
 	P.ClearGroup();
 	P.SetGroup(Backdrop, 0.0f);
 	P.FullBleedGradient(Hex(0x0B1624), Night);
-	P.Gradient(FVector2f(0.0f, 380.0f), FVector2f(kDesignWidth, 420.0f), WithAlpha(Cyan, 0.0f), WithAlpha(Cyan, 0.035f), true);
-	GTUIDrawContours(P, T, 1.0f);
-	P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(1180.0f, 1080.0f), WithAlpha(Night, 0.55f), WithAlpha(Night, 0.0f), false);   // keeps the left column legible over the lines
+	// A mission load shows a still of that mission's Cesium terrain (UI/Loading/<mission_id>.png); the app start, or a mission without a still, shows the hero render.
+	const FGTUILogo* Still = (!L.bLaunch && !L.MissionId.empty()) ? C.Logos.FindLoadingStill(U(L.MissionId)) : nullptr;
+	const FGTUILogo& Hero = Still ? *Still : C.Logos.WallHero;
+	if (Hero.IsValid())
+	{
+		// WINDOWS-FIX: the backdrop covers the whole window (no bars), under the same scrims as the Wall.
+		// [Gemini GEM-UI] Full-bleed scrims cover ultrawide/16:10 margins seamlessly.
+		P.ImageCover(Hero.Brush.Get(), Hero.Aspect, White);
+		P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1000.0f, 1080.0f), WithAlpha(Night, 0.62f), WithAlpha(Night, 0.0f), false);
+		P.FullBleedGradient(FVector2f(0.0f, 640.0f), FVector2f(1920.0f, 440.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.78f), true);
+	}
+	else
+	{
+		P.FullBleedGradient(FVector2f(0.0f, 380.0f), FVector2f(kDesignWidth, 420.0f), WithAlpha(Cyan, 0.0f), WithAlpha(Cyan, 0.035f), true);
+		GTUIDrawContours(P, T, 1.0f);
+		P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1180.0f, 1080.0f), WithAlpha(Night, 0.55f), WithAlpha(Night, 0.0f), false);   // keeps the left column legible over the lines
+	}
 
 	// Content rises in once, staggered; during the reveal it only fades with the cover.
 	auto Rise = [&](float Delay)
@@ -126,6 +141,7 @@ void FGTUIScreenKit::Loading()
 	const float RevealFill = EaseOutCubic(Clamp01(Reveal / 0.4f));
 	const float Shown = Clamp01(FMath::Lerp(GTUIUnit(L.Progress), 1.0f, RevealFill));
 	const bool bAllDone = Shown >= 0.999f;
+	const bool bHasBuildings = (L.MissionId == "real_lantern_manhattan");
 	const int32 Cur = FMath::Clamp(FMath::FloorToInt(Shown * 3.0f), 0, 2);
 	{
 		// The stage words ease in and out as the bar crosses each third (no hard swap); the last one stays and gives way to "Ready".
@@ -133,7 +149,7 @@ void FGTUIScreenKit::Loading()
 		const float In = SmoothStep(Clamp01(Frac / 0.16f));
 		const float Out = (Cur == 2 || bAllDone) ? 1.0f : SmoothStep(Clamp01((1.0f - Frac) / 0.16f));
 		const float WordA = bAllDone ? 1.0f : FMath::Min(In, Out);
-		P.Label(FString(GTUIStepText(Cur, L.bLaunch, Shown)).ToUpper(), FVector2f(GTUILoadBarX, GTUILoadBarY - 52.0f + 7.0f * (1.0f - WordA)), WithAlpha(Label, WordA));
+		P.Label(FString(GTUIStepText(Cur, L.bLaunch, bHasBuildings, Shown)).ToUpper(), FVector2f(GTUILoadBarX, GTUILoadBarY - 52.0f + 7.0f * (1.0f - WordA)), WithAlpha(Label, WordA));
 	}
 	P.Text(FString::Printf(TEXT("%d%%"), FMath::Clamp(FMath::FloorToInt(Shown * 100.0f + 0.001f), 0, 100)), EGTUIFont::Mono, 28.0f,
 		FVector2f(GTUILoadBarX + GTUILoadBarW, GTUILoadBarY - 56.0f), White, EGTUIAlign::Right, 0.04f);
@@ -148,7 +164,8 @@ void FGTUIScreenKit::Loading()
 	// Three steps under the bar: done, current (breathing ring) and still to come.
 	Rise(0.40f);
 	{
-		const TCHAR* Steps[3] = { TEXT("Terrain"), TEXT("Buildings"), TEXT("Detail") };
+		// [Gemini GEM-UI] Show "Atmosphere" on non-Manhattan missions; keep "Buildings" on Manhattan.
+		const TCHAR* Steps[3] = { TEXT("Terrain"), bHasBuildings ? TEXT("Buildings") : TEXT("Atmosphere"), TEXT("Detail") };
 		float Xs = GTUILoadBarX;
 		const float Ys = GTUILoadBarY + 44.0f;
 		for (int32 I = 0; I < 3; ++I)
@@ -196,11 +213,12 @@ void FGTUIScreenKit::Launch()
 	// Light scrims only: the live view (the aircraft on the line, the camera settling behind it) is the picture.
 	{
 		// The Brief's 0.45 wash fades out over the first 0.8 s of Launch (2D Brief, 2026-11-19).
+		// [Gemini GEM-UI] Full-bleed wash and scrims cover ultrawide/16:10 margins seamlessly.
 		const float T = 1.0f - FMath::Clamp(static_cast<float>(S.StateSeconds) / 0.8f, 0.0f, 1.0f);
-		if (T > 0.0f) { P.Rect(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 1080.0f), WithAlpha(Night, 0.45f * T * T * (3.0f - 2.0f * T))); }
+		if (T > 0.0f) { P.FullBleed(WithAlpha(Night, 0.45f * T * T * (3.0f - 2.0f * T))); }
 	}
-	P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 280.0f), WithAlpha(Night, 0.60f), WithAlpha(Night, 0.0f), true);
-	P.Gradient(FVector2f(0.0f, 720.0f), FVector2f(1920.0f, 360.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.72f), true);
+	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 280.0f), WithAlpha(Night, 0.60f), WithAlpha(Night, 0.0f), true);
+	P.FullBleedGradient(FVector2f(0.0f, 720.0f), FVector2f(1920.0f, 360.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.72f), true);
 
 	Enter(0);
 	const FString Aircraft = S.Mission.bValid ? U(S.Mission.AircraftName) : FString();
@@ -265,7 +283,8 @@ void FGTUIScreenKit::Launch()
 		}
 		P.Poly(Arc, Amber, 7.0f, false);
 	}
-	const float DigitPx = 330.0f * Pulse;
+	// [Gemini GEM-UI] Quantize 3-2-1 pulse font size to 8 px steps so Slate doesn't rasterize ~100 giant glyphs right before Fly.
+	const float DigitPx = FMath::RoundToFloat((330.0f * Pulse) / 8.0f) * 8.0f;
 	P.Text(FString::FromInt(FMath::Clamp(Q.Count, 1, 9)), EGTUIFont::Display, DigitPx, FVector2f(Centre.X, Centre.Y - 0.62f * DigitPx), White, EGTUIAlign::Center, 0.0f, true);
 	P.ClearGroup();
 

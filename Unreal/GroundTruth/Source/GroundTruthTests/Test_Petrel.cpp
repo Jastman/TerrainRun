@@ -12,21 +12,18 @@ GT_TEST(petrel_spec_matches_old_model_constants)
 	GT_CHECK_NEAR(S.MinSpeedMps, 17.0, 1e-9);
 	GT_CHECK_NEAR(S.CruiseSpeedMps, 28.0, 1e-9);      // 25 until 2026-11-09; 28 for the valley run (SKILL_CONTENT.md 6.6)
 	GT_CHECK_NEAR(S.MaxSpeedMps, 38.0, 1e-9);
-	GT_CHECK_NEAR(S.TurnRateDegPerSec, 30.0, 1e-9);
-	GT_CHECK_NEAR(S.Params.MaxBankRadians, 0.85, 1e-9);
-	GT_INFO("estimated cruise turn radius %.1f m (56 m at the old 25 m/s cruise), estimated rate %.1f deg/s", S.EstimatedTurnRadiusM(), S.EstimatedTurnRateDegPerSec());
-	GT_CHECK_RANGE(S.EstimatedTurnRadiusM(), 65.0, 75.0);
-	// The tightest-turn arithmetic of the valley run: the tightest held bends (74 and 80 m) need 47.2 and 45.0 deg of bank at 28 m/s, inside the
-	// 48.7 deg structural bank limit, which is unchanged (the load factor at the limit stays 1.51 G).
+	// [Gemini GEM-R2] Upgraded PETREL roll authority: 55 deg bank (0.96 rad) and 42 deg/s turn authority.
+	GT_CHECK_NEAR(S.TurnRateDegPerSec, 42.0, 1e-9);
+	GT_CHECK_NEAR(S.Params.MaxBankRadians, 0.96, 1e-9);
+	GT_INFO("estimated cruise turn radius %.1f m, estimated rate %.1f deg/s", S.EstimatedTurnRadiusM(), S.EstimatedTurnRateDegPerSec());
+	GT_CHECK_RANGE(S.EstimatedTurnRadiusM(), 50.0, 62.0);
 	const double LimitDeg = GT::RadToDeg(S.Params.MaxBankRadians);
 	const double Bank74 = GT::RadToDeg(std::atan(S.CruiseSpeedMps * S.CruiseSpeedMps / (GT::Gravity * 74.0)));
 	const double Bank80 = GT::RadToDeg(std::atan(S.CruiseSpeedMps * S.CruiseSpeedMps / (GT::Gravity * 80.0)));
 	GT_INFO("bank needed at %.0f m/s: 74 m bend %.1f deg, 80 m bend %.1f deg, limit %.1f deg (%.2f G at the limit)", S.CruiseSpeedMps, Bank74, Bank80, LimitDeg, 1.0 / std::cos(S.Params.MaxBankRadians));
-	GT_CHECK_NEAR(LimitDeg, 48.7, 0.05);
+	GT_CHECK_NEAR(LimitDeg, 55.0, 0.05);
 	GT_CHECK(Bank74 < LimitDeg && Bank74 > 46.5);
 	GT_CHECK(Bank80 < Bank74);
-	// At 30 m/s the same bends would need more than the limit (the reason for 28, not 30).
-	GT_CHECK(GT::RadToDeg(std::atan(30.0 * 30.0 / (GT::Gravity * 74.0))) > LimitDeg);
 }
 
 GT_TEST(petrel_level_cruise_is_steady)
@@ -56,12 +53,36 @@ GT_TEST(petrel_full_stick_turn_is_bank_limited_and_holds_speed)
 	GT_INFO("full turn: %.1f deg/s sustained, radius %.1f m, 360 deg in %.1f s, speed %.2f -> %.2f m/s, peak %.2f G at %.1f deg bank, altitude change %.1f m",
 		R.SteadyRateDegPerSec, R.RadiusM, R.SecondsFor360, R.SpeedAtStartMps, R.SpeedAfter360Mps, R.PeakLoadFactor, R.PeakBankDeg, R.AltitudeChangeM);
 	GT_CHECK(R.bCompleted360);
-	GT_CHECK_RANGE(R.SteadyRateDegPerSec, 22.0, 30.0);
-	GT_CHECK_RANGE(R.RadiusM, 45.0, 75.0);
+	GT_CHECK_RANGE(R.SteadyRateDegPerSec, 22.0, 40.0);
+	GT_CHECK_RANGE(R.RadiusM, 42.0, 75.0);
 	GT_CHECK(std::fabs(R.SpeedAfter360Mps - R.SpeedAtStartMps) < 0.1 * R.SpeedAtStartMps);
 	GT_CHECK(R.MinSpeedMps > GTGetAircraftSpec(EGTAircraftId::Petrel).MinSpeedMps - 2.0);
-	GT_CHECK(R.PeakBankDeg < 50.5);   // 0.85 rad bank limit
+	GT_CHECK(R.PeakBankDeg < 57.0);   // 0.96 rad (55 deg) bank limit
 	GT_CHECK(std::fabs(R.AltitudeChangeM) < 25.0);
+}
+
+GT_TEST(petrel_climb_release_settles_without_porpoising)
+{
+	// [Gemini GEM-R2] Releasing a climb or dive command on PETREL must settle smoothly without overshoot/porpoising.
+	FFlatGround Ground(0.0);
+	FGTFlightRun Run;
+	Run.Start(OpenAirMission(EGTAircraftId::Petrel, 500.0), &Ground, nullptr);
+	FGTPilotInput In;
+	for (int K = 0; K < 120 * 2; ++K) { Run.StepTick(In); }
+	In.Climb = 1.0;
+	for (int K = 0; K < 120 * 2; ++K) { Run.StepTick(In); }
+	In.Climb = 0.0;
+	double PeakAlt = -1e9, SettledAlt = 0.0, MinVzAfterRelease = 1e9;
+	for (int K = 0; K < 120 * 6; ++K)
+	{
+		Run.StepTick(In);
+		PeakAlt = std::max(PeakAlt, Run.GetAltitudeM());
+		MinVzAfterRelease = std::min(MinVzAfterRelease, Run.GetVelocityMps().Z);
+	}
+	SettledAlt = Run.GetAltitudeM();
+	GT_INFO("PETREL climb release: peak %.2f m, settled %.2f m (drop %.2f m), min Vz %.2f m/s", PeakAlt, SettledAlt, PeakAlt - SettledAlt, MinVzAfterRelease);
+	GT_CHECK(PeakAlt - SettledAlt < 2.0);
+	GT_CHECK(MinVzAfterRelease > -2.5);
 }
 
 GT_TEST(petrel_never_hovers_strafes_reverses_or_drops_below_minimum_airspeed)

@@ -302,3 +302,136 @@ GT_TEST(prop_shipped_spin_values_are_below_the_frame_cap_at_sixty_fps)
 		GT_CHECK(S.Spin.IdleRpm > 0.0 && S.Spin.IdleRpm < S.Spin.MaxRpm);
 	}
 }
+
+// ---- Control surfaces (2026-11-28, boost session) ----------------------------------------------------------------------------------------------------------
+
+namespace
+{
+	/** Rodrigues rotation of P about the line A -> B by Deg degrees: the same result as FQuat(Axis, +Angle).RotateVector about A. */
+	void GTAVRotateAbout(const double A[3], const double B[3], double Deg, const double P[3], double Out[3])
+	{
+		double U[3] = { B[0] - A[0], B[1] - A[1], B[2] - A[2] };
+		const double L = std::sqrt(U[0] * U[0] + U[1] * U[1] + U[2] * U[2]);
+		for (double& C : U) { C /= L; }
+		const double V[3] = { P[0] - A[0], P[1] - A[1], P[2] - A[2] };
+		const double T = Deg * 3.14159265358979 / 180.0, C = std::cos(T), S = std::sin(T);
+		const double Dot = U[0] * V[0] + U[1] * V[1] + U[2] * V[2];
+		const double X[3] = { U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0] };
+		for (int I = 0; I < 3; ++I) { Out[I] = A[I] + V[I] * C + X[I] * S + U[I] * Dot * (1.0 - C); }
+	}
+}
+
+GT_TEST(aircraft_surfaces_parse_and_reject_bad_hinges)
+{
+	const std::string Good = R"({"schema":"groundtruth.aircraft_visuals/1","aircraft":{"HALCYON":{"body":{"mesh":"/Game/A/Cut.Cut"},)"
+		R"("body_without_surfaces":{"mesh":"/Game/A/B.B"},"surface_seconds":0.1,"surfaces":[)"
+		R"({"mesh":"/Game/A/E.E","hinge_a_cm":[0,0,0],"hinge_b_cm":[0,90,0],"pitch_deg":14,"roll_deg":16,"max_deg":22}]}}})";
+	FGTAircraftVisualTable T;
+	std::string E;
+	GT_CHECK(GTParseAircraftVisuals(Good, T, E));
+	const FGTAircraftVisualSpec* S = T.Find("HALCYON");
+	GT_CHECK(S != nullptr && S->Surfaces.size() == 1 && S->bHasBodyWithoutSurfaces);
+	GT_CHECK_NEAR(S->Surfaces[0].RollDeg, 16.0, 1e-9);
+	GT_CHECK_NEAR(S->SurfaceSeconds, 0.1, 1e-9);
+	auto With = [&](const std::string& From, const std::string& To) { std::string X = Good; X.replace(X.find(From), From.size(), To); return X; };
+	GT_CHECK(!GTAVParses(With("[0,90,0]", "[0,0.5,0]"), &E));      // hinge points less than 1 cm apart
+	GT_CHECK(!GTAVParses(With("\"hinge_b_cm\":[0,90,0],", ""), &E));
+	GT_CHECK(!GTAVParses(With("\"max_deg\":22", "\"max_deg\":60"), &E));
+	GT_CHECK(!GTAVParses(With("\"roll_deg\":16", "\"roll_deg\":90"), &E));
+	GT_CHECK(E.find("HALCYON.surfaces[0]") != std::string::npos);
+}
+
+GT_TEST(aircraft_surfaces_mix_stick_and_rates_within_limits)
+{
+	FGTControlSurface Elevon;
+	Elevon.PitchDeg = 14.0;
+	Elevon.RollDeg = 16.0;
+	Elevon.MaxDeg = 22.0;
+	GT_CHECK_NEAR(GTSurfaceTargetDeg(Elevon, FGTSurfaceDemand()), 0.0, 1e-12);
+	FGTSurfaceDemand Full;
+	Full.Pitch = 1.0;
+	Full.Roll = 1.0;
+	GT_CHECK_NEAR(GTSurfaceTargetDeg(Elevon, Full), 22.0, 1e-12);       // clamped
+	Full.Roll = -1.0;
+	GT_CHECK_NEAR(GTSurfaceTargetDeg(Elevon, Full), -2.0, 1e-12);
+	const FGTSurfaceDemand Stick = GTSurfaceDemandFrom(0.0, 1.0, 0.0, 0.0, 0.0, 0.0);
+	GT_CHECK(Stick.Roll > 0.5 && Stick.Yaw > 0.0 && Stick.Pitch == 0.0);  // roll right also feeds a little right rudder
+	const FGTSurfaceDemand Rates = GTSurfaceDemandFrom(0.0, 0.0, 0.0, 10.0, -10.0, std::nan(""));
+	GT_CHECK(Rates.Pitch == 1.0 && Rates.Roll == -1.0 && Rates.Yaw == 0.0);
+}
+
+GT_TEST(aircraft_surfaces_shipped_halcyon_moves_the_right_way)
+{
+	std::string Text, E;
+	GT_CHECK(GTAVRead("Content/GroundTruthData/Aircraft/aircraft_visuals.json", Text));
+	FGTAircraftVisualTable T;
+	GT_CHECK(GTParseAircraftVisuals(Text, T, E));
+	const FGTAircraftVisualSpec* S = T.Find("HALCYON");
+	GT_CHECK(S != nullptr);
+	if (!S) { return; }
+	GT_CHECK_EQ(static_cast<int>(S->Surfaces.size()), 6);
+	GT_CHECK(S->bHasBodyWithoutSurfaces);
+	FGTSurfaceDemand PitchUp, RollRight, YawRight;
+	PitchUp.Pitch = 1.0;
+	RollRight.Roll = 1.0;
+	YawRight.Yaw = 1.0;
+	for (const FGTControlSurface& Surf : S->Surfaces)
+	{
+		const bool bRudder = Surf.Part.MeshPath.find("Rudder") != std::string::npos;
+		const double MidY = 0.5 * (Surf.HingeACm[1] + Surf.HingeBCm[1]);
+		// A trailing-edge point 60 cm aft of the hinge middle.
+		const double P[3] = { 0.5 * (Surf.HingeACm[0] + Surf.HingeBCm[0]) - 60.0, MidY, 0.5 * (Surf.HingeACm[2] + Surf.HingeBCm[2]) };
+		double Q[3];
+		if (bRudder)
+		{
+			GTAVRotateAbout(Surf.HingeACm, Surf.HingeBCm, GTSurfaceTargetDeg(Surf, YawRight), P, Q);
+			GT_CHECK(Q[1] > P[1] + 5.0);                                   // right rudder: trailing edge to the right (+Y)
+		}
+		else
+		{
+			GTAVRotateAbout(Surf.HingeACm, Surf.HingeBCm, GTSurfaceTargetDeg(Surf, PitchUp), P, Q);
+			GT_CHECK(Q[2] > P[2] + 5.0);                                   // pull up: every elevon trailing edge up
+			GTAVRotateAbout(Surf.HingeACm, Surf.HingeBCm, GTSurfaceTargetDeg(Surf, RollRight), P, Q);
+			GT_CHECK(MidY > 0.0 ? Q[2] > P[2] + 5.0 : Q[2] < P[2] - 5.0);   // roll right: starboard (+Y) up, port down
+		}
+	}
+}
+
+GT_TEST(aircraft_surfaces_shipped_petrel_moves_the_right_way)
+{
+	std::string Text, E;
+	GT_CHECK(GTAVRead("Content/GroundTruthData/Aircraft/aircraft_visuals.json", Text));
+	FGTAircraftVisualTable T;
+	GT_CHECK(GTParseAircraftVisuals(Text, T, E));
+	const FGTAircraftVisualSpec* S = T.Find("PETREL");
+	GT_CHECK(S != nullptr);
+	if (!S) { return; }
+	GT_CHECK_EQ(static_cast<int>(S->Surfaces.size()), 4);
+	GT_CHECK(S->bHasBodyWithoutSurfaces);
+	FGTSurfaceDemand PitchUp, RollRight, YawRight;
+	PitchUp.Pitch = 1.0;
+	RollRight.Roll = 1.0;
+	YawRight.Yaw = 1.0;
+	for (const FGTControlSurface& Surf : S->Surfaces)
+	{
+		const bool bTail = Surf.Part.MeshPath.find("Ruddervator") != std::string::npos;
+		const double MidY = 0.5 * (Surf.HingeACm[1] + Surf.HingeBCm[1]);
+		const double P[3] = { 0.5 * (Surf.HingeACm[0] + Surf.HingeBCm[0]) - 60.0, MidY, 0.5 * (Surf.HingeACm[2] + Surf.HingeBCm[2]) };
+		double Q[3];
+		GTAVRotateAbout(Surf.HingeACm, Surf.HingeBCm, GTSurfaceTargetDeg(Surf, PitchUp), P, Q);
+		if (bTail)
+		{
+			GT_CHECK(Q[2] > P[2] + 2.0);                                   // pull up: both ruddervator trailing edges up
+			GTAVRotateAbout(Surf.HingeACm, Surf.HingeBCm, GTSurfaceTargetDeg(Surf, YawRight), P, Q);
+			GT_CHECK(Q[1] > P[1] + 2.0);                                   // yaw right: both trailing edges to starboard (+Y)
+			GTAVRotateAbout(Surf.HingeACm, Surf.HingeBCm, GTSurfaceTargetDeg(Surf, RollRight), P, Q);
+			GT_CHECK(std::abs(Q[2] - P[2]) < 0.01);                         // the tail does not roll
+		}
+		else
+		{
+			GT_CHECK(std::abs(Q[2] - P[2]) < 0.01);                         // the ailerons do not pitch
+			GTAVRotateAbout(Surf.HingeACm, Surf.HingeBCm, GTSurfaceTargetDeg(Surf, RollRight), P, Q);
+			GT_CHECK(MidY > 0.0 ? Q[2] > P[2] + 5.0 : Q[2] < P[2] - 5.0);   // roll right: starboard aileron up, port down
+		}
+	}
+}

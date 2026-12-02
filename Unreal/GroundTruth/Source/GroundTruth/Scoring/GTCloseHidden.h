@@ -28,6 +28,13 @@ struct FGTCloseHiddenTracker
 
 	void Reset() { *this = FGTCloseHiddenTracker(); }
 
+	/** The multiplier the current streak pays (1 at the start; the HUD shows it while bCloseNow). */
+	double GetMultiplier() const
+	{
+		return std::min(GTCloseHiddenConstants::MaxMultiplier,
+			1.0 + GTCloseHiddenConstants::MultiplierPerStep * std::floor(StreakSeconds / GTCloseHiddenConstants::StreakStepSeconds));
+	}
+
 	/**
 	 * One fixed tick. NearestWallSeconds: seconds of travel to the nearest blocking wall (infinity without a corridor). HiddenMarginM: floor minus
 	 * aircraft (positive = hidden), meaningful when bFloorKnown. CeilingCloseM: how far under the ceiling still counts as close.

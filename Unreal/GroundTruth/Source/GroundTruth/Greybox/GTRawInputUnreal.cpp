@@ -38,8 +38,11 @@ void GTFillRawInput(const APlayerController* Controller, FGTRawInput& Raw)
 	Set(C::KeyEnter, {EKeys::Enter});
 	Set(C::KeySpace, {EKeys::SpaceBar});
 	Set(C::KeyEsc, {EKeys::Escape});
+	// [Gemini GEM-R2] Map BackSpace for clean keyboard back navigation (Brief -> Choose).
+	Set(C::KeyBackspace, {EKeys::BackSpace});
 	Set(C::KeyX, {EKeys::X});
 	Set(C::KeyT, {EKeys::T});
+	Set(C::KeyV, {EKeys::V});
 	Set(C::KeyW, {EKeys::W});
 	Set(C::KeyA, {EKeys::A});
 	Set(C::KeyS, {EKeys::S});
@@ -64,6 +67,7 @@ void GTFillRawInput(const APlayerController* Controller, FGTRawInput& Raw)
 	Set(C::KeyO, {EKeys::O});
 	Set(C::KeyN, {EKeys::N});
 	Set(C::KeyM, {EKeys::M});
+	Set(C::KeyTab, {EKeys::Tab});
 	Raw.LeftX = Controller->GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
 	Raw.LeftY = Controller->GetInputAnalogKeyState(EKeys::Gamepad_LeftY);
 	Raw.RightX = Controller->GetInputAnalogKeyState(EKeys::Gamepad_RightX);

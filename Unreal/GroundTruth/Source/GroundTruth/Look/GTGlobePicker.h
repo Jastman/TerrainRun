@@ -2,8 +2,8 @@
 
 // GTGlobePicker: the pure logic behind the Choose screen's location list strip, plain C++ (no Unreal), tested in GroundTruthTests.
 //   - StepCursor / StripFirstRow: which row the thumbstick highlights and which rows the strip shows.
-//   - FSpin: the globe view's centre as a unit vector that glides to a target along the shortest great circle (smooth in, smooth out, capped speed),
-//     so picking a city on the far side of the Earth is one continuous turn: no cut, no lat/lon lerp across the poles or the antimeridian.
+//   - FSpin: the globe view's centre gliding to a target EAST-WEST ONLY (smooth in, smooth out, capped speed): longitude takes the short way round,
+//     latitude eases between the two cities, so the Earth never rolls over a pole (Jake, 2026-11-28) and the turn is one continuous move (no cut).
 //   - LayoutLabels: where each pin's label goes so no label covers another pin's marker, another label or the strip.
 // See Docs/GroundTruth/GLOBE_PICKER.md.
 
@@ -67,27 +67,53 @@ namespace GTGlobePicker
 	/** Midpoint of the shortest path (used by tests and by anything that needs a point on the way). */
 	inline GTGlobe::V3 Slerp(const GTGlobe::V3& A, const GTGlobe::V3& B, double T01) { return RotateToward(A, B, AngleBetween(A, B) * T01); }
 
-	/** The globe view's centre gliding to a target: a critically damped glide on the remaining angle with a speed cap. */
+	/** Longitude wrapped to (-180, 180]. */
+	inline double WrapLonDeg(double LonDeg)
+	{
+		LonDeg = std::fmod(LonDeg, 360.0);
+		if (LonDeg > 180.0) { LonDeg -= 360.0; }
+		else if (LonDeg <= -180.0) { LonDeg += 360.0; }
+		return LonDeg;
+	}
+
+	/** Length in radians of the east-west-only path between two points: latitude changes steadily, longitude takes the short way round
+	 *  (never more than 180 degrees), and the path never goes over a pole. Simpson's rule on the true surface speed (longitude shrinks with cos(lat)). */
+	inline double EastWestPathRad(double Lat0, double Lon0, double Lat1, double Lon1)
+	{
+		const double DLat = Lat1 - Lat0, DLon = WrapLonDeg(Lon1 - Lon0);
+		constexpr int N = 8;   // even
+		double Sum = 0.0;
+		for (int I = 0; I <= N; ++I)
+		{
+			const double C = std::fabs(std::cos((Lat0 + DLat * (static_cast<double>(I) / N)) * GTGlobe::kDeg)) * DLon;
+			const double G = std::sqrt(DLat * DLat + C * C);
+			Sum += G * ((I == 0 || I == N) ? 1.0 : (I % 2 ? 4.0 : 2.0));
+		}
+		return Sum / (3.0 * N) * GTGlobe::kDeg;
+	}
+
+	/** The globe view's centre gliding to a target: a critically damped glide with a speed cap. The turn is EAST-WEST ONLY (Jake, 2026-11-28):
+	 *  longitude takes the short way round and latitude eases between the two cities, so the Earth never rolls over the poles. */
 	struct FSpin
 	{
-		GTGlobe::V3 Dir = {1.0, 0.0, 0.0};
-		double VelocityRadPerS = 0.0;     // rate the remaining angle closes (>= 0)
+		GTGlobe::V3 Dir = {1.0, 0.0, 0.0};   // the centre as a unit vector (derived from Lat/Lon; read-only for callers)
+		double VelocityRadPerS = 0.0;     // rate the remaining path closes (>= 0)
 		double SmoothSeconds = 1.5;       // about the time to settle; larger = slower start and landing
 		double MaxDegPerS = 38.0;         // "slowly": about 4 s for a 120 degree turn
 		bool bSet = false;
+		double CurLatDeg = 0.0, CurLonDeg = 0.0;
 
-		void Snap(double LatDeg, double LonDeg) { Dir = GTGlobe::Unit(LatDeg, LonDeg); VelocityRadPerS = 0.0; bSet = true; }
-		double LatDeg() const { return std::asin(std::max(-1.0, std::min(1.0, Dir.Z))) / GTGlobe::kDeg; }
-		double LonDeg() const { return std::atan2(Dir.Y, Dir.X) / GTGlobe::kDeg; }
-		double RemainingRad(double LatDegTarget, double LonDegTarget) const { return AngleBetween(Dir, GTGlobe::Unit(LatDegTarget, LonDegTarget)); }
+		void Snap(double LatDeg, double LonDeg) { CurLatDeg = LatDeg; CurLonDeg = WrapLonDeg(LonDeg); Dir = GTGlobe::Unit(CurLatDeg, CurLonDeg); VelocityRadPerS = 0.0; bSet = true; }
+		double LatDeg() const { return CurLatDeg; }
+		double LonDeg() const { return CurLonDeg; }
+		double RemainingRad(double LatDegTarget, double LonDegTarget) const { return EastWestPathRad(CurLatDeg, CurLonDeg, LatDegTarget, LonDegTarget); }
 
-		/** Advances by Dt toward the target; returns the angle turned this step in radians. */
+		/** Advances by Dt toward the target; returns the path length turned this step in radians. */
 		double Step(double TargetLatDeg, double TargetLonDeg, double Dt)
 		{
-			const GTGlobe::V3 Target = GTGlobe::Unit(TargetLatDeg, TargetLonDeg);
-			const double Dist = AngleBetween(Dir, Target);
+			const double Dist = EastWestPathRad(CurLatDeg, CurLonDeg, TargetLatDeg, TargetLonDeg);
 			if (Dt <= 0.0) { return 0.0; }
-			if (Dist < 1e-7) { Dir = Target; VelocityRadPerS = 0.0; return Dist; }
+			if (Dist < 1e-7) { Snap(TargetLatDeg, TargetLonDeg); return Dist; }
 			// Unity-style SmoothDamp on the remaining distance (target 0).
 			const double Omega = 2.0 / std::max(0.05, SmoothSeconds);
 			const double X = Omega * Dt;
@@ -101,7 +127,17 @@ namespace GTGlobePicker
 			if (Out < 0.0 || Out > Dist) { Out = std::max(0.0, std::min(Dist, Out)); Vel = 0.0; }
 			VelocityRadPerS = -Vel;
 			const double Moved = Dist - Out;
-			Dir = Moved >= Dist ? Target : RotateToward(Dir, Target, Moved);
+			if (Moved >= Dist) { Snap(TargetLatDeg, TargetLonDeg); return Moved; }
+			// The same fraction F of the remaining latitude and longitude: a straight, east-west line on the map. F is sized by the true surface speed
+			// where the view is now, so the turn rate on the globe stays within the cap whatever the latitude.
+			const double DLon = WrapLonDeg(TargetLonDeg - CurLonDeg);   // exactly antipodal in longitude: +180 (east), the same every time
+			const double DLat = TargetLatDeg - CurLatDeg;
+			const double Local = std::sqrt(DLat * DLat + std::pow(std::cos(CurLatDeg * GTGlobe::kDeg) * DLon, 2.0)) * GTGlobe::kDeg;   // rad per unit F
+			if (Local < 1e-12) { Snap(TargetLatDeg, TargetLonDeg); return Moved; }
+			const double F = std::min(1.0, Moved / Local);
+			CurLatDeg += (TargetLatDeg - CurLatDeg) * F;
+			CurLonDeg = WrapLonDeg(CurLonDeg + DLon * F);
+			Dir = GTGlobe::Unit(CurLatDeg, CurLonDeg);
 			return Moved;
 		}
 	};

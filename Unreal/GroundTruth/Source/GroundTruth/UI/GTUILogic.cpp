@@ -20,10 +20,10 @@ namespace GTUI
 			return Buf;
 		}
 
-		std::string GTUIUpper(std::string Text)
+		std::string GTUIUpper(std::string InText)
 		{
-			for (char& C : Text) { C = static_cast<char>(std::toupper(static_cast<unsigned char>(C))); }
-			return Text;
+			for (char& C : InText) { C = static_cast<char>(std::toupper(static_cast<unsigned char>(C))); }
+			return InText;
 		}
 
 		std::string GTUILower(const std::string& S)
@@ -194,14 +194,24 @@ namespace GTUI
 	std::vector<FPrompt> FlyPrompts(EGTAircraftId Aircraft, const std::vector<std::string>& LiveLabels)
 	{
 		(void)LiveLabels;
-		// The control scheme of 2026-11-10 (Flow/GTInputLayer.h, FLIGHT.md): one pill per control, no stick shown twice.
-		// Fixed wing: left stick (or A D and W S, or the arrows) steers and climbs; RT (Shift or E) faster, LT (Ctrl or Q) slower.
-		// Multirotor: left stick (WASD or arrows) moves and strafes; right stick (Q E) turns; RT (Space or Shift) up, LT (Ctrl) down.
+		// [Gemini GEM-UI] Synced to new Ace Combat / Xbox control scheme (LS flies/moves, RS looks/turns, LB/RB rudder or glance, RT/LT boost/brake or up/down).
 		if (IsMultirotor(Aircraft))
 		{
-			return { { "LS", "WASD", "Move and strafe", "WASD or arrows" }, { "RS", "Q E", "Turn", "Q E" }, { "RT LT", "SPACE", "Climb and descend", "Space up, Ctrl down" } };
+			return {
+				{ "LS", "WASD", "Move & strafe", "WASD or arrows" },
+				{ "RS", "Q E", "Turn & look", "Q E turn", "Turn" },
+				{ "RT LT", "SPACE CTRL", "Up & down", "Space up, Ctrl down" },
+				{ "LB RB", "IJKL", "Glance", "I J K L look", "Look" },
+				{ "Y", "V", "Camera view", "V key" }
+			};
 		}
-		return { { "LS", "WASD", "Steer, climb", "A D steer, W S climb" }, { "RT", "SHIFT", "Faster", "Shift or E" }, { "LT", "CTRL", "Slower", "Ctrl or Q" } };
+		return {
+			{ "LS", "WASD", "Steer & pitch", "WASD or arrows" },
+			{ "RS", "IJKL", "Look around", "I J K L" },
+			{ "LB RB", "Q E", "Rudder", "Q E" },
+			{ "RT LT", "SHIFT CTRL", "Boost, brake", "Shift, Ctrl" },
+			{ "Y", "V", "Camera view", "V key" }
+		};
 	}
 
 	FPrompt ActionPrompt(const std::string& Action)
@@ -265,13 +275,21 @@ namespace GTUI
 	std::string MissionTerrainSubline(const FGTFlowSnapshot& S)
 	{
 		const EGTAircraftId Id = ResolveAircraft(S);
-		for (const FGTAircraftChoice& A : S.Aircraft)
+		auto FormatSub = [&](const FGTAircraftChoice& A) -> std::string
 		{
-			if (A.Id != Id) { continue; }
 			std::string Long = StripTags(A.TerrainText);
 			if (Long.empty() || GTUILower(Long) == GTUILower(VisitorMissionName(S))) { return std::string(); }
 			if (Long[0] >= 'a' && Long[0] <= 'z') { Long[0] = static_cast<char>(Long[0] - 32); }
 			return Long;
+		};
+		// [Gemini GEM-UI] Prefer exact MissionId match when multiple missions share an aircraft (e.g. LANTERN Manhattan vs Zion).
+		if (!S.Mission.MissionId.empty())
+		{
+			for (const FGTAircraftChoice& A : S.Aircraft) { if (A.MissionId == S.Mission.MissionId) { return FormatSub(A); } }
+		}
+		for (const FGTAircraftChoice& A : S.Aircraft)
+		{
+			if (A.Id == Id) { return FormatSub(A); }
 		}
 		return std::string();
 	}
@@ -449,6 +467,25 @@ namespace GTUI
 			Add(S.Mission.Relay.EastM, S.Mission.Relay.NorthM);
 			for (const FGTMapPoint& P : S.Mission.Route) { Add(P.EastM, P.NorthM); }
 		}
+		if (!bAny) { return false; }
+		MinE -= kMapBandPadM; MaxE += kMapBandPadM; MinN -= kMapBandPadM; MaxN += kMapBandPadM;
+		return MaxE > MinE && MaxN > MinN;
+	}
+
+	bool BriefMapBounds(const FGTMissionBrief& M, double& MinE, double& MaxE, double& MinN, double& MaxN)
+	{
+		bool bAny = false;
+		auto Add = [&](double E, double N)
+		{
+			if (!GTUIFinite(E) || !GTUIFinite(N)) { return; }
+			if (!bAny) { MinE = MaxE = E; MinN = MaxN = N; bAny = true; return; }
+			MinE = std::min(MinE, E); MaxE = std::max(MaxE, E); MinN = std::min(MinN, N); MaxN = std::max(MaxN, N);
+		};
+		if (!M.bValid) { return false; }
+		for (const FGTMapPoint& P : M.Route) { Add(P.EastM, P.NorthM); }
+		for (const FGTMapPoint& P : M.Gates) { Add(P.EastM, P.NorthM); }
+		if (!M.Route.empty()) { Add(M.Start.EastM, M.Start.NorthM); }
+		Add(M.Relay.EastM, M.Relay.NorthM);
 		if (!bAny) { return false; }
 		MinE -= kMapBandPadM; MaxE += kMapBandPadM; MinN -= kMapBandPadM; MaxN += kMapBandPadM;
 		return MaxE > MinE && MaxN > MinN;
@@ -661,6 +698,14 @@ namespace GTUI
 		if (!D.bScore) { return Out; }
 		const bool bComplete = D.Outcome == EGTRunOutcome::Complete;
 		Out.push_back({bComplete ? "RELAY" : "RELAY NOT REACHED", SignedPoints(D.CompletionPoints), false});
+		// [Gemini GEM-UI] Include Acquisition points cell when attempted so displayed score cells sum accurately to ScorePoints.
+		// 2026-12-02 (Jake): the bonus is the highlighted row on a full success (a gold band in the Debrief). The label stays "ACQUISITION" so the cell fits its half column at 22 px.
+		if (D.bAcquisitionAttempted)
+		{
+			FScoreCell Cell{"ACQUISITION", SignedPoints(D.AcquisitionPoints), false};
+			Cell.bHighlight = D.bAcquisitionSuccess;
+			Out.push_back(Cell);
+		}
 		if (D.bGates) { Out.push_back({"GATES " + std::to_string(D.GatesPassed) + "/" + std::to_string(D.GatesTotal), SignedPoints(D.LinePoints), false}); }
 		if (GTRadarRules()) { Out.push_back({"CLOSE " + GTUIPrintf1("%.1f", D.ScoreCloseHiddenSeconds) + " S", SignedPoints(D.CloseHiddenPoints), false}); }
 		Out.push_back({"TIME " + FormatClock(D.FlightSeconds), SignedPoints(D.TimePoints), false});
@@ -719,6 +764,13 @@ namespace GTUI
 
 	FPanelRect GatesPanelRect() { return FPanelRect{kDesignWidth - kMargin - 300.0f, kMargin, 300.0f, 200.0f}; }
 
+	FPanelRect ScorePanelRect()
+	{
+		const float X = kMargin + 310.0f + 24.0f;               // right of the objective panel (310 wide)
+		const float ClockX = 0.5f * (kDesignWidth - 430.0f);    // the clock panel (430 wide, centred)
+		return FPanelRect{X, kMargin, ClockX - 24.0f - X, 200.0f};
+	}
+
 	FPanelRect RadarWarningRect(bool bHasGates)
 	{
 		const float W = 480.0f;
@@ -733,13 +785,17 @@ namespace GTUI
 
 	std::vector<FPanelRect> FlyFixedPanels()
 	{
+		// [Gemini GEM-UI] Collision-free left-column HUD stack: Alt AGL (240..388), Speed (398..460), Boost (470..532) clear of prompts (650+) & NextGateMarker (430+).
 		std::vector<FPanelRect> Out;
 		Out.push_back(FPanelRect{kMargin, kMargin, 310.0f, 164.0f});                                                  // objective
 		Out.push_back(FPanelRect{0.5f * (kDesignWidth - 430.0f), kMargin, 430.0f, 168.0f});                           // clock
-		Out.push_back(FPanelRect{kMargin, 372.0f, 240.0f, 170.0f});                                                   // height above ground
+		Out.push_back(ScorePanelRect());                                                                              // live score (between the objective and the clock)
+		Out.push_back(FPanelRect{kMargin, 240.0f, 240.0f, 148.0f});                                                   // height above ground (Alt AGL)
+		Out.push_back(FPanelRect{kMargin, 398.0f, 240.0f, 62.0f});                                                    // speed readout
+		Out.push_back(FPanelRect{kMargin, 470.0f, 240.0f, 62.0f});                                                    // boost bar
 		Out.push_back(MarginIndicatorRect());                                                                         // margin indicator (above the mini-map)
 		Out.push_back(FPanelRect{kDesignWidth - kMargin - 460.0f, kContentBottom - 260.0f, 460.0f, 260.0f});          // mini-map (460 x 260, map pass 2026-11-12)
-		Out.push_back(FPanelRect{kMargin, kContentBottom - 3.0f * 80.0f - 2.0f * 10.0f, 330.0f, 260.0f});             // prompts
+		Out.push_back(FPanelRect{kMargin, kContentBottom - 260.0f, 440.0f, 260.0f});                                  // controls card (first 14 s; 5 rows ~254 px tall, ~425 px wide with keyboard caps)
 		return Out;
 	}
 
@@ -769,6 +825,116 @@ namespace GTUI
 		if (!L.bGates || L.LastGateEvent == 0 || !(L.LastGateEventAgeSeconds <= FlashSeconds)) { return std::string(); }
 		if (L.LastGateEvent < 0) { return "MISSED"; }
 		return (L.bLastGateBullseye ? std::string("BULLSEYE ") : std::string()) + "+" + FormatCount(L.LastGatePoints);
+	}
+
+	// ---- the live score, the combo and the score pops (2026-12-02) ----------------------------------------------------------------
+
+	std::string LiveScoreText(int Points) { return FormatCount(std::max(0, Points)); }
+
+	std::string MultiplierText(double Multiplier)
+	{
+		if (!GTUIFinite(Multiplier) || Multiplier < 1.0) { Multiplier = 1.0; }
+		if (std::fabs(Multiplier - std::round(Multiplier)) < 0.05) { return "X" + std::to_string(static_cast<int>(std::lround(Multiplier))); }
+		return "X" + GTUIPrintf1("%.1f", Multiplier);
+	}
+
+	std::string ComboText(const FGTLiveFlight& L)
+	{
+		if (!L.bGates || L.GateStreak < 1) { return std::string(); }
+		return "COMBO " + MultiplierText(L.GateMultiplier);
+	}
+
+	std::string ComboStreakText(const FGTLiveFlight& L)
+	{
+		if (!L.bGates || L.GateStreak < 1) { return std::string(); }
+		return std::to_string(L.GateStreak) + " IN A ROW";
+	}
+
+	std::string CloseHiddenText(const FGTLiveFlight& L)
+	{
+		if (!L.bCloseHiddenNow || !GTRadarRules()) { return std::string(); }
+		return "CLOSE +" + FormatCount(static_cast<int64_t>(std::lround(100.0 * std::max(1.0, L.CloseHiddenMultiplier)))) + "/S";
+	}
+
+	std::string SeenPenaltyText(const FGTLiveFlight& L)
+	{
+		if (!L.bClockRunning || L.bCrashed || !L.bFloorKnown || !L.bSeen || !GTRadarRules()) { return std::string(); }
+		return "SEEN -" + FormatCount(GTScoringConstants::ExposurePenaltyPerSecond) + "/S";
+	}
+
+	FScorePopText ScorePopText(const FGTScorePop& Pop)
+	{
+		const std::string Dot = " \xC2\xB7 ";
+		FScorePopText T;
+		switch (Pop.Kind)
+		{
+		case EGTScorePopKind::GatePass:
+			T.Title = "+" + FormatCount(Pop.Points);
+			T.Sub = Pop.bBullseye ? "BULLSEYE" : "GATE";
+			T.Sub += Dot + "COMBO " + MultiplierText(Pop.NextMultiplier);
+			T.Sub += Pop.Streak >= 2 ? Dot + std::to_string(Pop.Streak) + " IN A ROW" : std::string(" NEXT");
+			break;
+		case EGTScorePopKind::GateMiss:
+			T.Title = "GATE MISSED";
+			T.Sub = Pop.Streak >= 1 ? "COMBO " + MultiplierText(Pop.Multiplier) + " LOST" : std::string("NO POINTS");
+			break;
+		case EGTScorePopKind::ComboLost:
+			T.Title = "COMBO LOST";
+			T.Sub = std::string(Pop.bBySeen ? "SEEN BY RADAR" : "STREAK ENDED") + Dot + MultiplierText(Pop.Multiplier) + " LOST";
+			break;
+		}
+		return T;
+	}
+
+	float ScorePopScale(double AgeSeconds)
+	{
+		const float Age = static_cast<float>(std::max(0.0, AgeSeconds));
+		if (Age < 0.16f) { return 0.55f + 0.65f * EaseOutCubic(Age / 0.16f); }
+		if (Age < 0.30f) { return 1.2f - 0.2f * SmoothStep((Age - 0.16f) / 0.14f); }
+		return 1.0f;
+	}
+
+	float ScorePopAlpha(const FGTScorePop& Pop)
+	{
+		const float Age = static_cast<float>(std::max(0.0, Pop.AgeSeconds));
+		const float Life = static_cast<float>(FGTScoreFeed::Lifetime(Pop.Kind));
+		return Clamp01(Age / 0.06f) * Clamp01((Life - Age) / 0.45f);
+	}
+
+	bool FinaleStandby(const FGTLiveFlight& L)
+	{
+		return GTCue::AcquireStandby(L.bGates, L.GatesTotal, L.NextGateIndex, L.DistanceToGoalM, L.bClockRunning, L.bCrashed);
+	}
+
+	std::string AcquireBonusText(int BonusPoints)
+	{
+		return BonusPoints > 0 ? "BONUS +" + FormatCount(BonusPoints) : std::string();   // short: the Objective label has about 262 px (flown 2026-12-02: the long form was clipped)
+	}
+
+	std::string StandbyRadioLine() { return "Approaching target. Stand by to acquire."; }
+
+	float StandbyRadioAlpha(float S)
+	{
+		if (!(S > 0.0f) || S >= 6.0f) { return 0.0f; }
+		if (S < 0.3f) { return S / 0.3f; }
+		if (S <= 5.0f) { return 1.0f; }
+		return 6.0f - S;
+	}
+
+	std::string AcquirePopText(int Points) { return Points > 0 ? "+" + FormatCount(Points) + " FAST" : std::string(); }
+
+	std::string AcquireMissedText(int BonusPoints)
+	{
+		return BonusPoints > 0 ? FormatCount(BonusPoints) + " BONUS NOT EARNED" : std::string();
+	}
+
+	int AcquireCountUp(int Target, double AgeSeconds, double DurationSeconds)
+	{
+		if (Target <= 0 || !(AgeSeconds > 0.0)) { return 0; }
+		if (!(DurationSeconds > 0.0) || AgeSeconds >= DurationSeconds) { return Target; }
+		const double T = AgeSeconds / DurationSeconds;
+		const double Eased = 1.0 - (1.0 - T) * (1.0 - T) * (1.0 - T);
+		return static_cast<int>(std::lround(static_cast<double>(Target) * Eased));
 	}
 
 }

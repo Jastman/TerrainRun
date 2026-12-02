@@ -51,3 +51,15 @@ Prompt: *Very quiet instrumental ambient bed, soft pad and distant warm tones, s
 
 - Account: ElevenLabs enterprise tier (checked 2026-11-09). Commercial and trade-show use must be confirmed against Jake's contract before the build ships; record the answer here.
 - Keep the generation ids and the prompts. If the licence terms ever change, the per-file records say what to replace.
+
+## UPDATE 2026-11-28: one menu track + one action track per mission (supersedes the low/high pairs)
+
+Jake: "need background music for menu, and unique action packed background music for each mission". The game now plays `mus_menu` on Wall, Choose, Drop and Brief, and switches to the mission's own action track from Launch to the relay scan (2.5 s crossfade; back to the menu after the debrief unless `mus_recap` exists). One track per mission, no low/high pair. Generate 2-3 takes each (120 s, seamless loop), put the one you like in the folder with `keep` in its name, then run `python3 -I Audio/prep_music.py` from `Unreal/GroundTruth` and re-package. Folders: `Audio/music_raw/<cue>/`.
+
+- `mus_menu`: use prompt 1 above as-is.
+- `mus_mission_petrel_waimea` (128 BPM, E minor): *Instrumental high-energy cinematic action score for a fast low-altitude flight through a vast red-earth canyon. Driving hybrid percussion and big taiko-style hits, pounding low string ostinato, aggressive synth bass, soaring brass swells every eight bars, relentless forward momentum and adrenaline, premium trailer-quality mix. 128 BPM, E minor. No vocals, no quiet intro, no ending, seamless loop.*
+- `mus_mission_lantern` (Zion; 120 BPM, A minor): *Instrumental high-energy cinematic action score for an agile multi-rotor racing through narrow sandstone slot canyons. Tight fast electronic arpeggios, punchy modern drums, staccato strings, metallic percussion accents, rising tension that keeps pushing, nimble and precise, premium trailer-quality mix. 120 BPM, A minor. No vocals, no quiet intro, no ending, seamless loop.*
+- `mus_mission_halcyon_lauterbrunnen` (140 BPM, F# minor): *Instrumental high-energy cinematic action score for a jet screaming low through a deep alpine valley between sheer cliffs and waterfalls. Fast heavy drums, distorted synth bass, powerful brass and full orchestral strings, epic choir-like synth pads without words, maximum speed and danger, premium trailer-quality mix. 140 BPM, F# minor. No vocals or words, no quiet intro, no ending, seamless loop.*
+- Optional: `mus_recap` (prompt 5) becomes the after-mission track; without it the menu track returns.
+
+Same rules and ear checks as above (no vocals, never name a film/game/band, check the loop join, discard anything that sounds like a known piece). Record each kept take in `Audio/music_raw/PROVENANCE.md`.

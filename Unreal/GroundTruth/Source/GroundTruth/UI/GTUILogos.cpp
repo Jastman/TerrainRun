@@ -30,7 +30,13 @@ int32 FGTUILogos::Load()
 	Count += LoadOne(TEXT("cesium-reversed.png"), TEXT("GTUI_Logo_CesiumReversed"), 800, CesiumReversed) ? 1 : 0;
 	Count += LoadOne(TEXT("bentley-white.png"), TEXT("GTUI_Logo_BentleyWhite"), 800, BentleyWhite) ? 1 : 0;
 	Count += LoadOne(TEXT("cesium-white.png"), TEXT("GTUI_Logo_CesiumWhite"), 800, CesiumWhite) ? 1 : 0;
+	// 2560 px wide: a full 1920x1080 design frame, with margin for 1440p. Missing file is not an error (warning only).
+	Count += LoadOne(TEXT("wall-hero.jpg"), TEXT("GTUI_WallHero"), 2560, WallHero, TEXT("Hero")) ? 1 : 0;
 	LoadBasemaps();
+	LoadLoadingStills();
+	LoadAircraftImages();
+	LoadXboxIcons();
+	LoadBriefCards();
 	bLoaded = true;
 	return Count;
 }
@@ -40,13 +46,18 @@ void FGTUILogos::Release()
 	CesiumReversed = FGTUILogo();
 	BentleyWhite = FGTUILogo();
 	CesiumWhite = FGTUILogo();
+	WallHero = FGTUILogo();
+	LoadingStills.Reset();
+	AircraftImages.Reset();
+	XboxIcons.Reset();
+	BriefCards.Reset();
 	Basemaps.Reset();
 	bLoaded = false;
 }
 
-bool FGTUILogos::LoadOne(const TCHAR* FileName, const TCHAR* ResourceName, int32 MaxWidth, FGTUILogo& Out) const
+bool FGTUILogos::LoadOne(const TCHAR* FileName, const TCHAR* ResourceName, int32 MaxWidth, FGTUILogo& Out, const TCHAR* SubDir) const
 {
-	const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData/UI/Brand"), FileName);
+	const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData/UI"), SubDir, FileName);
 	TArray<uint8> Bytes;
 	if (!FFileHelper::LoadFileToArray(Bytes, *Path))
 	{
@@ -90,6 +101,91 @@ bool FGTUILogos::LoadOne(const TCHAR* FileName, const TCHAR* ResourceName, int32
 	}
 	UE_LOG(LogGroundTruth, Display, TEXT("GTUI logos: %s %dx%d (shown from %dx%d)"), FileName, Image.SizeX, Image.SizeY, W, H);
 	return true;
+}
+
+int32 FGTUILogos::LoadLoadingStills()
+{
+	const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData/UI/Loading"));
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.png")), true, false);
+	TArray<FString> Jpgs;
+	IFileManager::Get().FindFiles(Jpgs, *FPaths::Combine(Dir, TEXT("*.jpg")), true, false);
+	Files.Append(Jpgs);
+	for (const FString& Name : Files)
+	{
+		const FString MissionId = FPaths::GetBaseFilename(Name);
+		if (LoadingStills.Contains(MissionId)) { continue; }
+		FGTUILogo Still;
+		// 2560 px wide, like the hero: a full 1920x1080 frame with margin for 1440p.
+		if (LoadOne(*Name, *(TEXT("GTUI_Loading_") + MissionId), 2560, Still, TEXT("Loading")))
+		{
+			LoadingStills.Add(MissionId, MoveTemp(Still));
+		}
+	}
+	UE_LOG(LogGroundTruth, Display, TEXT("GTUI loading stills: %d loaded from %s"), LoadingStills.Num(), *FPaths::ConvertRelativePathToFull(Dir));
+	return LoadingStills.Num();
+}
+
+int32 FGTUILogos::LoadAircraftImages()
+{
+	const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData/UI/Aircraft"));
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.png")), true, false);
+	for (const FString& Name : Files)
+	{
+		const FString Key = FPaths::GetBaseFilename(Name).ToUpper();
+		if (AircraftImages.Contains(Key)) { continue; }
+		FGTUILogo Image;
+		if (LoadOne(*Name, *(TEXT("GTUI_Aircraft_") + Key), 1280, Image, TEXT("Aircraft")))
+		{
+			AircraftImages.Add(Key, MoveTemp(Image));
+		}
+	}
+	UE_LOG(LogGroundTruth, Display, TEXT("GTUI aircraft images: %d loaded from %s"), AircraftImages.Num(), *FPaths::ConvertRelativePathToFull(Dir));
+	return AircraftImages.Num();
+}
+
+int32 FGTUILogos::LoadXboxIcons()
+{
+	// [Gemini GEM-R2] Load proper Xbox Series button icons for Target Acquisition.
+	const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData/UI/Icons/Xbox"));
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.png")), true, false);
+	for (const FString& Name : Files)
+	{
+		const FString Key = FPaths::GetBaseFilename(Name).ToUpper();
+		if (XboxIcons.Contains(Key)) { continue; }
+		FGTUILogo Icon;
+		if (LoadOne(*Name, *(TEXT("GTUI_Xbox_") + Key), 256, Icon, TEXT("Icons/Xbox")))
+		{
+			XboxIcons.Add(Key, MoveTemp(Icon));
+		}
+	}
+	UE_LOG(LogGroundTruth, Display, TEXT("GTUI Xbox icons: %d loaded from %s"), XboxIcons.Num(), *FPaths::ConvertRelativePathToFull(Dir));
+	return XboxIcons.Num();
+}
+
+int32 FGTUILogos::LoadBriefCards()
+{
+	// [Gemini GEM-R2] Load 4 illustrated pre-mission briefing cards (brief_gates, brief_terrain, brief_clock, brief_scan).
+	const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData/UI/Brief"));
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.jpg")), true, false);
+	TArray<FString> Pngs;
+	IFileManager::Get().FindFiles(Pngs, *FPaths::Combine(Dir, TEXT("*.png")), true, false);
+	Files.Append(Pngs);
+	for (const FString& Name : Files)
+	{
+		const FString Key = FPaths::GetBaseFilename(Name).ToLower();
+		if (BriefCards.Contains(Key)) { continue; }
+		FGTUILogo Card;
+		if (LoadOne(*Name, *(TEXT("GTUI_Brief_") + Key), 800, Card, TEXT("Brief")))
+		{
+			BriefCards.Add(Key, MoveTemp(Card));
+		}
+	}
+	UE_LOG(LogGroundTruth, Display, TEXT("GTUI brief cards: %d loaded from %s"), BriefCards.Num(), *FPaths::ConvertRelativePathToFull(Dir));
+	return BriefCards.Num();
 }
 
 int32 FGTUILogos::LoadBasemaps()

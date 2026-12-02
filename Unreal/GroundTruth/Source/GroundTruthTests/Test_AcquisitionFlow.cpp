@@ -45,9 +45,9 @@ namespace
 		FGTFlowInput Press;
 		Press.bConfirm = true;
 		Press.bAnyButton = true;
-		C.Tick(1.0, Press, Host);                        // Wall -> Drop
-		Run(C, 8.1, Host);                               // Drop -> Brief
-		Run(C, 12.2, Host);                              // Brief -> Launch
+		C.Tick(1.0, Press, Host);                        // Wall -> Brief (GEM-R2: Brief precedes Drop)
+		Run(C, 25.2, Host);                              // Brief -> Drop
+		Run(C, 8.1, Host);                               // Drop -> Launch
 		Run(C, 5.3, Host);                               // Launch (takeoff beat + 3-2-1) -> Fly
 		GT_CHECK(C.GetState() == EGTFlowState::Fly);
 		Host.bRunFinished = true;
@@ -77,7 +77,7 @@ namespace
 	}
 }
 
-GT_TEST(acquire_a_wrong_press_goes_to_the_debrief_and_never_to_the_scan)
+GT_TEST(acquire_two_of_four_goes_to_the_debrief_with_partial_credit_and_never_to_the_scan)
 {
 	FGTFlowController C = Make();
 	C.Config.Acquisition.Mode = EGTAcqMode::Fixed;
@@ -88,16 +88,39 @@ GT_TEST(acquire_a_wrong_press_goes_to_the_debrief_and_never_to_the_scan)
 	Run(C, 2.05, Host);                                  // enter, then the preview
 	std::vector<EGTFlowState> Seen;
 	bool bScan = false;
-	C.Tick(Dt60, PressInput(2), Host);                   // right
-	C.Tick(Dt60, PressInput(1), Host);                   // wrong (0 was next): no retry
+	C.Tick(Dt60, PressInput(2), Host);                   // slot 1 right
+	C.Tick(Dt60, PressInput(1), Host);                   // slot 2 wrong (0 was due): marked red, move on
+	GT_CHECK(!C.GetAcquisitionResult().bFinished && C.GetState() == EGTFlowState::Acquire);
+	C.Tick(Dt60, PressInput(3), Host);                   // slot 3 right
+	C.Tick(Dt60, PressInput(0), Host);                   // slot 4 wrong (1 was due): all four tried
 	GT_CHECK(C.GetAcquisitionResult().bFinished && !C.AcquisitionFullSuccess());
-	GT_CHECK(C.GetAcquisitionResult().Fail == EGTAcqFail::WrongInput && C.GetAcquisitionResult().Entered == 1);
-	for (const FGTFlowEvents& E : Run(C, 1.2, Host)) { Seen.push_back(E.To); bScan = bScan || E.bBeginScan; }
-	GT_CHECK(Seen.size() == 1 && Seen[0] == EGTFlowState::Debrief && !bScan);
-	// What the director records: attempted, not a success, 1 correct input x 250.
+	GT_CHECK(C.GetAcquisitionResult().Fail == EGTAcqFail::WrongInput && C.GetAcquisitionResult().Entered == 2);
+	for (const FGTFlowEvents& E : Run(C, 1.7, Host)) { Seen.push_back(E.To); bScan = bScan || E.bBeginScan; }
+	// [Gemini GEM-UI] Partial Acquire (>= 1 correct digit) still plays the Scan splat finale so visitors see the showcase; 0/4 skips to Debrief (tested below).
+	GT_CHECK(Seen.size() == 1 && Seen[0] == EGTFlowState::Scan && bScan);
+	// What the director records: attempted, not a success, 2 correct inputs x 250.
 	FGTRunSummary Sum = CompleteSummary();
 	GTApplyAcquisition(Sum, C.GetAcquisitionResult(), C.AcquisitionAttempted());
-	GT_CHECK(Sum.bAcquisitionAttempted && !Sum.bAcquisitionSuccess && Sum.AcquisitionEntered == 1 && Sum.AcquisitionPoints == 250);
+	GT_CHECK(Sum.bAcquisitionAttempted && !Sum.bAcquisitionSuccess && Sum.AcquisitionEntered == 2 && Sum.AcquisitionPoints == 500);
+	FGTDebriefData D;
+	std::vector<FGTStructureInfo> None;
+	GTBuildDebrief(Sum, FGTTrack(), None, D);
+	GT_CHECK(D.AcquisitionLine == "PARTIAL TARGET DATA, 2 OF 4 CORRECT" && D.AcquisitionPoints == 500);
+
+	// 0 of 4 correct (all wrong inputs) still skips Scan and goes straight to Debrief.
+	FGTFlowController Zero = Make();
+	Zero.Config.Acquisition.Mode = EGTAcqMode::Fixed;
+	Zero.Config.Acquisition.FixedSequence = {2, 0, 3, 1};
+	FGTFlowHostStatus ZeroHost;
+	ToAcquire(Zero, ZeroHost);
+	Run(Zero, 2.05, ZeroHost);
+	Zero.Tick(Dt60, PressInput(0), ZeroHost); Zero.Tick(Dt60, PressInput(1), ZeroHost);
+	Zero.Tick(Dt60, PressInput(2), ZeroHost); Zero.Tick(Dt60, PressInput(3), ZeroHost);
+	GT_CHECK(Zero.GetAcquisitionResult().bFinished && Zero.GetAcquisitionResult().Entered == 0);
+	std::vector<EGTFlowState> ZeroSeen;
+	bool bZeroScan = false;
+	for (const FGTFlowEvents& E : Run(Zero, 1.7, ZeroHost)) { ZeroSeen.push_back(E.To); bZeroScan = bZeroScan || E.bBeginScan; }
+	GT_CHECK(ZeroSeen.size() == 1 && ZeroSeen[0] == EGTFlowState::Debrief && !bZeroScan);
 }
 
 GT_TEST(acquire_times_out_to_the_debrief_with_no_input)
@@ -112,19 +135,34 @@ GT_TEST(acquire_times_out_to_the_debrief_with_no_input)
 	GT_CHECK(C.GetAcquisitionResult().Fail == EGTAcqFail::Timeout && C.GetAcquisitionResult().Entered == 0);
 }
 
-GT_TEST(acquire_presses_before_the_prompt_are_ignored)
+GT_TEST(acquire_presses_while_the_panel_opens_are_ignored)
 {
 	FGTFlowController C = Make();
 	C.Config.Acquisition.Mode = EGTAcqMode::Fixed;
 	C.Config.Acquisition.FixedSequence = {0, 1, 2, 3};
 	FGTFlowHostStatus Host;
 	ToAcquire(C, Host);
-	for (int I = 0; I < 90; ++I) { C.Tick(Dt60, PressInput(I % 4), Host); }   // mashing through the enter and the preview
-	GT_CHECK(!C.GetAcquisitionResult().bFinished && C.GetState() == EGTFlowState::Acquire);
-	Run(C, 1.0, Host);                                                          // now the window is live
+	for (int I = 0; I < 24; ++I) { C.Tick(Dt60, PressInput((I + 1) % 4), Host); }   // still mashing flight buttons as the panel opens (0.4 s)
+	GT_CHECK(!C.GetAcquisitionResult().bFinished && C.GetAcquisitionResult().Attempted == 0 && C.GetState() == EGTFlowState::Acquire);
+	Run(C, 1.7, Host);                                                          // now the window is live
 	GT_CHECK(!C.GetAcquisitionResult().bFinished);
 	for (const int Input : {0, 1, 2, 3}) { C.Tick(Dt60, PressInput(Input), Host); }
 	GT_CHECK(C.AcquisitionFullSuccess());
+}
+
+GT_TEST(acquire_four_of_four_in_order_is_full_success_with_one_cue_per_slot)
+{
+	FGTFlowController C = Make();
+	C.Config.Acquisition.Mode = EGTAcqMode::Fixed;
+	C.Config.Acquisition.FixedSequence = {0, 1, 2, 3};
+	FGTFlowHostStatus Host;
+	ToAcquire(C, Host);
+	Run(C, 2.05, Host);
+	for (const int Input : {0, 1, 2, 3}) { C.Tick(Dt60, PressInput(Input), Host); C.Tick(Dt60, FGTFlowInput(), Host); }
+	GT_CHECK(C.AcquisitionFullSuccess());
+	GT_CHECK_EQ(C.GetAcquisitionResult().Entered, 4);
+	GT_CHECK_EQ(C.GetAcquisitionResult().Attempted, 4);
+	for (int I = 0; I < 4; ++I) { GT_CHECK_EQ(static_cast<int>(C.GetAcquisitionResult().SlotOutcome[static_cast<size_t>(I)]), 1); }
 }
 
 GT_TEST(acquire_full_success_pays_and_goes_to_the_scan)
@@ -138,7 +176,7 @@ GT_TEST(acquire_full_success_pays_and_goes_to_the_scan)
 	for (const int Input : {7, 6, 5, 4}) { C.Tick(Dt60, PressInput(Input), Host); }
 	GT_CHECK(C.AcquisitionFullSuccess());
 	bool bScan = false;
-	for (const FGTFlowEvents& E : Run(C, 1.2, Host)) { bScan = bScan || (E.To == EGTFlowState::Scan && E.bBeginScan); }
+	for (const FGTFlowEvents& E : Run(C, 1.7, Host)) { bScan = bScan || (E.To == EGTFlowState::Scan && E.bBeginScan); }
 	GT_CHECK(bScan);
 	FGTRunSummary Sum = CompleteSummary();
 	GTApplyAcquisition(Sum, C.GetAcquisitionResult(), C.AcquisitionAttempted());
@@ -158,8 +196,8 @@ GT_TEST(acquire_is_skipped_when_disabled_and_the_run_goes_straight_to_the_scan)
 	Press.bConfirm = true;
 	Press.bAnyButton = true;
 	C.Tick(1.0, Press, Host);
+	Run(C, 25.2, Host);
 	Run(C, 8.1, Host);
-	Run(C, 12.2, Host);
 	Run(C, 5.3, Host);   // the Launch beat
 	Host.bRunFinished = true;
 	Host.Outcome = EGTRunOutcome::Complete;
@@ -183,8 +221,8 @@ GT_TEST(acquire_a_crashed_or_failed_run_never_enters_it)
 		Press.bConfirm = true;
 		Press.bAnyButton = true;
 		C.Tick(1.0, Press, Host);
+		Run(C, 25.2, Host);
 		Run(C, 8.1, Host);
-		Run(C, 12.2, Host);
 	Run(C, 5.3, Host);   // the Launch beat
 		Host.bRunFinished = true;
 		Host.Outcome = Outcome;
@@ -209,8 +247,8 @@ GT_TEST(acquire_each_run_gets_a_new_sequence_never_equal_to_the_last)
 		Press.bConfirm = true;
 		Press.bAnyButton = true;
 		if (C.GetState() == EGTFlowState::Wall) { C.Tick(1.0, Press, Host); }
+		Run(C, 25.2, Host);
 		Run(C, 8.1, Host);
-		Run(C, 12.2, Host);
 	Run(C, 5.3, Host);   // the Launch beat
 		GT_CHECK(C.GetState() == EGTFlowState::Fly);
 		Host.bRunFinished = true;
@@ -484,7 +522,12 @@ GT_TEST(acquire_debrief_carries_the_acquisition_wording_and_points)
 	Miss.AcquisitionPoints = 500;
 	Miss.AcquisitionEntered = 2;
 	GTBuildDebrief(Miss, Track, None, D);
-	GT_CHECK(D.bAcquisitionAttempted && !D.bAcquisitionSuccess && D.AcquisitionLine == "RELAY REACHED, DATA NOT ACQUIRED" && D.AcquisitionEntered == 2);
+	GT_CHECK(D.bAcquisitionAttempted && !D.bAcquisitionSuccess && D.AcquisitionLine == "PARTIAL TARGET DATA, 2 OF 4 CORRECT" && D.AcquisitionEntered == 2);
+	FGTRunSummary None4 = Miss;
+	None4.AcquisitionPoints = 0;
+	None4.AcquisitionEntered = 0;
+	GTBuildDebrief(None4, Track, None, D);
+	GT_CHECK(D.AcquisitionLine == "RELAY REACHED, DATA NOT ACQUIRED");
 	FGTRunSummary Crash = Ok;
 	Crash.Outcome = EGTRunOutcome::Crashed;                        // a stale acquisition never shows on a crash
 	GTBuildDebrief(Crash, Track, None, D);
@@ -552,18 +595,31 @@ GT_TEST(acquire_cues_full_success_reveals_goes_rises_and_ends_on_success)
 	GT_CHECK_EQ(Count(Cues, EGTAcqCue::InputWrong) + Count(Cues, EGTAcqCue::Timeout), 0);
 }
 
-GT_TEST(acquire_cues_wrong_input_ends_on_a_wrong_cue_and_nothing_after)
+GT_TEST(acquire_cues_one_per_slot_right_or_wrong_and_nothing_after_the_fourth)
 {
 	FGTFlowHostStatus Host;
 	FGTFlowController C = FixedAcquire(Host);
 	FCues Cues;
 	Gather(C, Host, 2.2, Cues);
-	Gather(C, Host, 0.2, Cues, PressInput(0));                 // right
-	Gather(C, Host, 0.2, Cues, PressInput(3));                 // wrong: the second input was 1
-	GT_CHECK_EQ(Count(Cues, EGTAcqCue::InputOk), 1);
+	Gather(C, Host, 0.2, Cues, PressInput(0));                 // slot 0 right
+	Gather(C, Host, 0.2, Cues, PressInput(3));                 // slot 1 wrong (1 was due)
 	GT_CHECK_EQ(Count(Cues, EGTAcqCue::InputWrong), 1);
-	GT_CHECK_EQ(Cues.back().Index, 1);                         // the tile that was being attempted
-	GT_CHECK(Cues.back().Cue == EGTAcqCue::InputWrong);
+	GT_CHECK(Cues.back().Cue == EGTAcqCue::InputWrong && Cues.back().Index == 1);   // the strong buzz on the slot that was attempted
+	Gather(C, Host, 0.2, Cues, PressInput(2));                 // slot 2 right
+	Gather(C, Host, 0.2, Cues, PressInput(0));                 // slot 3 wrong (3 was due)
+	GT_CHECK_EQ(Count(Cues, EGTAcqCue::InputOk), 2);
+	GT_CHECK_EQ(Count(Cues, EGTAcqCue::InputWrong), 2);
+	int Slot = 0;
+	for (const FGTAcqCueEvent& E : Cues)
+	{
+		if (E.Cue == EGTAcqCue::InputOk || E.Cue == EGTAcqCue::InputWrong)
+		{
+			GT_CHECK_EQ(E.Index, Slot);
+			GT_CHECK((E.Cue == EGTAcqCue::InputOk) == (Slot % 2 == 0));
+			++Slot;
+		}
+	}
+	GT_CHECK(Cues.back().Cue == EGTAcqCue::InputWrong && Cues.back().Index == 3);
 	const size_t Before = Cues.size();
 	Gather(C, Host, 3.0, Cues);
 	GT_CHECK_EQ(static_cast<int>(Cues.size()), static_cast<int>(Before));

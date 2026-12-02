@@ -1,4 +1,5 @@
 #include "Audio/GTFlightAudio.h"
+#include "Audio/GTAudioSubsystem.h"
 
 #include "Components/AudioComponent.h"
 #include "HAL/IConsoleManager.h"
@@ -13,7 +14,8 @@ namespace
 
 float GTFlightAudio::GetVolumeSetting()
 {
-	return FMath::Clamp(CVarFlightVolume.GetValueOnGameThread(), 0.f, 1.f);
+	// Under the Ground Truth buses (2026-11-28): gt.Audio.Master x gt.Audio.SFX, and 0 with -GTNoAudio.
+	return FMath::Clamp(CVarFlightVolume.GetValueOnGameThread(), 0.f, 1.f) * GTAudioSettings::Master() * GTAudioSettings::Sfx();
 }
 
 UGTFlightSynthWave::UGTFlightSynthWave(const FObjectInitializer& ObjectInitializer)
@@ -29,12 +31,12 @@ UGTFlightSynthWave::UGTFlightSynthWave(const FObjectInitializer& ObjectInitializ
 	RenderCues.Reserve(16);
 }
 
-void UGTFlightSynthWave::QueueCue(GTFlightAudio::ECue Cue, float Pitch)
+void UGTFlightSynthWave::QueueCue(GTFlightAudio::ECue Cue, float InPitch)
 {
 	FScopeLock Lock(&PendingLock);
 	if (PendingCues.Num() < 32)
 	{
-		PendingCues.Add({Cue, Pitch});
+		PendingCues.Add({Cue, InPitch});
 	}
 }
 
@@ -61,19 +63,19 @@ Audio::EAudioMixerStreamDataFormat::Type UGTFlightSynthWave::GetGeneratedPCMData
 int32 UGTFlightSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples)
 {
 	GTFlightAudio::FEngineState Engine;
-	bool bReset = false;
+	bool bDoReset = false;
 	uint32 Seed = 1;
 	{
 		FScopeLock Lock(&PendingLock);
 		Swap(RenderCues, PendingCues);
 		PendingCues.Reset();
 		Engine = PendingEngine;
-		bReset = bResetPending;
+		bDoReset = bResetPending;
 		bResetPending = false;
 		Seed = ResetSeed;
 	}
 
-	if (bReset)
+	if (bDoReset)
 	{
 		Synth.Reset(Seed);
 	}

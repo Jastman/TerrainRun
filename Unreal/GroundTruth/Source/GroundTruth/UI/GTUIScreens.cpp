@@ -16,9 +16,49 @@
 namespace
 {
 	constexpr float GTUIContentBottom = GTUI::kContentBottom;
-	constexpr float GTUIAutoPickSeconds = 6.0f;   // FGTFlowSnapshot::AutoPickSecondsRemaining counts down from this
 
 	FString GTUIJoin(const TCHAR* A, const FString& B) { return FString(A) + B; }
+
+	/** A small top-view icon of an aircraft kind, nose up, in one colour (the Choose list and card; Jake, 2026-11-29): a hexacopter (six arms, a rotor ring at each
+	 *  tip), a straight-winged propeller aircraft with a tailplane and a pusher propeller disc (PETREL), or a swept jet with twin tail fins (HALCYON). Size is the full width. */
+	void GTUIDrawAircraftGlyph(FGTUIPainter& P, GTUI::EAircraftGlyph Kind, FVector2f Centre, float Size, const GTUI::FRgba& Ink)
+	{
+		const float U = 0.5f * Size;
+		auto At = [&](float X, float Y) { return Centre + FVector2f(X * U, Y * U); };
+		const float Stroke = FMath::Max(1.5f, 0.07f * Size);
+		switch (Kind)
+		{
+		case GTUI::EAircraftGlyph::Hexacopter:
+			for (int32 I = 0; I < 6; ++I)
+			{
+				const float Angle = FMath::DegreesToRadians(30.0f + 60.0f * static_cast<float>(I));
+				const FVector2f Tip = At(FMath::Cos(Angle) * 0.64f, FMath::Sin(Angle) * 0.64f);
+				P.Line(Centre, Tip, Ink, Stroke);
+				P.Circle(Tip, 0.30f * U, Ink, FMath::Max(1.5f, 0.05f * Size), 20);
+			}
+			P.Dot(Centre, 0.24f * U, Ink);
+			break;
+		case GTUI::EAircraftGlyph::FixedWingProp:
+			P.Line(At(0.0f, -0.92f), At(0.0f, 0.78f), Ink, Stroke * 1.3f);
+			for (const float Side : {-1.0f, 1.0f})
+			{
+				P.FillTriangle(At(0.0f, -0.2f), At(Side * 0.98f, -0.04f), At(Side * 0.98f, 0.14f), Ink);       // the long straight wing
+				P.FillTriangle(At(0.0f, -0.2f), At(Side * 0.98f, 0.14f), At(0.0f, 0.2f), Ink);
+				P.FillTriangle(At(0.0f, 0.5f), At(Side * 0.42f, 0.62f), At(Side * 0.42f, 0.74f), Ink);          // the tailplane
+				P.FillTriangle(At(0.0f, 0.5f), At(Side * 0.42f, 0.74f), At(0.0f, 0.72f), Ink);
+			}
+			P.Circle(At(0.0f, 0.88f), 0.2f * U, Ink, FMath::Max(1.5f, 0.04f * Size), 16);                       // the pusher propeller disc
+			break;
+		case GTUI::EAircraftGlyph::FixedWingJet:
+			P.FillTriangle(At(0.0f, -1.0f), At(-0.17f, 0.5f), At(0.17f, 0.5f), Ink);                            // the fuselage
+			for (const float Side : {-1.0f, 1.0f})
+			{
+				P.FillTriangle(At(Side * 0.08f, -0.25f), At(Side * 1.0f, 0.62f), At(Side * 0.2f, 0.46f), Ink);  // the swept wing
+				P.FillTriangle(At(Side * 0.1f, 0.34f), At(Side * 0.46f, 0.92f), At(Side * 0.04f, 0.8f), Ink);   // the tail fin
+			}
+			break;
+		}
+	}
 }
 
 FGTUIScreenKit::FGTUIScreenKit(FGTUIPainter& InPainter, const FGTUIPaintContext& InContext)
@@ -93,7 +133,10 @@ void FGTUIScreenKit::Footer()
 	// The data credit that must stay on screen with real terrain (empty for a synthetic mission): small, wrapped, low contrast, and
 	// shrunk (never cut) until it fits the three lines above the disclaimer.
 	// (The baked Sentinel-2 basemap credit is drawn once, inside the map's bottom edge, not repeated here: map pass 2026-11-12.)
-	const FString Credit = S.Mission.bValid ? U(S.Mission.Attribution) : FString();
+	// Jake, 2026-11-29: no data-credit line during the mission or after it (takeoff beat to Recap). The menu screens keep it, as does the engine's band there.
+	const bool bNoCreditLine = S.State == EGTFlowState::Launch || S.State == EGTFlowState::Fly || S.State == EGTFlowState::Acquire || S.State == EGTFlowState::Scan
+		|| S.State == EGTFlowState::Debrief || S.State == EGTFlowState::Recap;
+	const FString Credit = (S.Mission.bValid && !bNoCreditLine) ? U(S.Mission.Attribution) : FString();
 	if (!Credit.IsEmpty())
 	{
 		P.SetSmallTextAllowed(true);
@@ -105,9 +148,16 @@ void FGTUIScreenKit::Footer()
 			if (Lines.Num() <= kFooterMaxLines) { break; }
 		}
 		float Ya = AttributionTop - kFooterLine * static_cast<float>(Lines.Num());
+		// Over live terrain (Fly, Acquire, Scan) the credit sits on the scene: a dark strip behind it and brighter text keep the ODbL/data credit readable.
+		const EGTFlowState Fs = S.State;
+		const bool bOverScene = Fs == EGTFlowState::Fly || Fs == EGTFlowState::Acquire || Fs == EGTFlowState::Scan;
+		if (bOverScene)
+		{
+			P.Rect(FVector2f(0.0f, Ya - 4.0f), FVector2f(kDesignWidth, kFooterLine * static_cast<float>(Lines.Num()) + 8.0f), WithAlpha(Night, 0.62f));
+		}
 		for (const FString& Line : Lines)
 		{
-			P.Text(Line, EGTUIFont::Sans, Px, FVector2f(0.5f * kDesignWidth, Ya), WithAlpha(Mute, 0.78f), EGTUIAlign::Center);
+			P.Text(Line, EGTUIFont::Sans, Px, FVector2f(0.5f * kDesignWidth, Ya), WithAlpha(bOverScene ? Label : Mute, bOverScene ? 0.95f : 0.78f), EGTUIAlign::Center);
 			Ya += kFooterLine;
 		}
 		P.SetSmallTextAllowed(false);
@@ -122,10 +172,90 @@ void FGTUIScreenKit::Footer()
 void FGTUIScreenKit::DevHints()
 {
 	using namespace GTUI;
-	if (!X.bShowQuitHint) { return; }
+	if (!X.bShowQuitHint && !X.bShowSettingsHint) { return; }
 	P.ClearGroup();
-	const FVector2f Sz = P.Text(TEXT("ESC TO QUIT"), EGTUIFont::Mono, kMinTextPx, FVector2f(14.0f, 10.0f), WithAlpha(Mute, 0.9f), EGTUIAlign::Left, 0.06f);
-	P.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::QuitHint), FVector2f(6.0f, 4.0f), FVector2f(Sz.X + 16.0f, Sz.Y + 10.0f));
+	// One button, only where the menu can open (the menu screens, not loading, not the idle demo): "SETTINGS" and the key that opens it (TAB, or the
+	// pad's menu button drawn as three bars). Quit lives inside Settings now, so there is no separate quit hint.
+	const bool bMenuScreen = S.State == EGTFlowState::Wall || S.State == EGTFlowState::Choose || S.State == EGTFlowState::Brief || S.State == EGTFlowState::Debrief || S.State == EGTFlowState::Recap;
+	if (!(bMenuScreen && !S.Loading.bActive && !S.bAttractDemo && !S.bSettingsOpen)) { return; }
+	const FGTUITarget OpenT = GTUIMakeTarget(EGTUITargetKind::OpenSettings);
+	const bool bHov = C.Hovered.Same(OpenT);
+	const FVector2f Pos(14.0f, 10.0f);
+	const FVector2f Size(X.bKeyboardActive ? 250.0f : 214.0f, 46.0f);
+	P.RegisterTarget(OpenT, Pos, Size);
+	P.RoundRect(Pos, Size, 10.0f, bHov ? WithAlpha(Amber, 0.30f) : WithAlpha(Night, 0.78f), bHov ? Amber : WithAlpha(Amber, 0.70f), bHov ? 2.5f : 1.5f);
+	P.Text(TEXT("SETTINGS"), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + 18.0f, Pos.Y + 11.0f), bHov ? White : Label, EGTUIAlign::Left, 0.08f);
+	if (X.bKeyboardActive)
+	{
+		const FVector2f KeyPos(Pos.X + Size.X - 78.0f, Pos.Y + 8.0f);
+		P.RoundRect(KeyPos, FVector2f(64.0f, 30.0f), 6.0f, WithAlpha(White, 0.10f), WithAlpha(Label, 0.8f), 1.0f);
+		P.Text(TEXT("TAB"), EGTUIFont::Mono, kMinTextPx, FVector2f(KeyPos.X + 32.0f, KeyPos.Y + 3.0f), White, EGTUIAlign::Center, 0.06f);
+	}
+	else
+	{
+		const float Bx = Pos.X + Size.X - 48.0f;
+		for (int32 Bar = 0; Bar < 3; ++Bar) { P.Rect(FVector2f(Bx, Pos.Y + 13.0f + 8.0f * static_cast<float>(Bar)), FVector2f(28.0f, 4.0f), bHov ? White : Label); }
+	}
+}
+
+void FGTUIScreenKit::SettingsMenu()
+{
+	if (!S.bSettingsOpen) { return; }
+	using namespace GTUI;
+	P.ClearGroup();
+	P.FullBleed(WithAlpha(Night, 0.80f));
+	P.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::SettingsClose), FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, kDesignHeight));   // a click outside the panel closes it
+	constexpr float BoxW = 1180.0f, BoxH = 885.0f;   // 11 rows: they end 794 below BoxY, the footer starts 815 below it
+	const float BoxX = 0.5f * (kDesignWidth - BoxW);
+	const float BoxY = 60.0f;
+	P.RoundRect(FVector2f(BoxX, BoxY), FVector2f(BoxW, BoxH), kPanelRadius, WithAlpha(Night, 0.96f), WithAlpha(Amber, 0.85f), 2.0f);
+	P.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::SettingsRow, -1, 0), FVector2f(BoxX, BoxY), FVector2f(BoxW, BoxH));   // the panel itself: a click on it does nothing
+	P.Text(TEXT("SETTINGS"), EGTUIFont::Display, 46.0f, FVector2f(BoxX + 40.0f, BoxY + 28.0f), White, EGTUIAlign::Left, 0.04f);
+	P.Text(TEXT("Changes apply at once and are saved when you close this."), EGTUIFont::Sans, 24.0f, FVector2f(BoxX + 40.0f, BoxY + 86.0f), Label, EGTUIAlign::Left);
+	{
+		// "QUIT [ESC]" at the top right of the panel: closes the menu and asks the quit question, exactly as Esc does.
+		constexpr float QuitW = 250.0f, QuitH = 54.0f;
+		const FVector2f QuitPos(BoxX + BoxW - QuitW - 40.0f, BoxY + 30.0f);
+		const FGTUITarget QuitT = GTUIMakeTarget(EGTUITargetKind::SettingsQuit);
+		const bool bQuitHov = C.Hovered.Same(QuitT);
+		P.RegisterTarget(QuitT, QuitPos, FVector2f(QuitW, QuitH));
+		P.RoundRect(QuitPos, FVector2f(QuitW, QuitH), 10.0f, bQuitHov ? WithAlpha(Amber, 0.30f) : WithAlpha(White, 0.06f), bQuitHov ? Amber : WithAlpha(Amber, 0.80f), bQuitHov ? 2.5f : 1.5f);
+		P.Text(TEXT("QUIT [ESC]"), EGTUIFont::Mono, 24.0f, FVector2f(QuitPos.X + 0.5f * QuitW, QuitPos.Y + 14.0f), bQuitHov ? White : Label, EGTUIAlign::Center, 0.08f);
+	}
+
+	constexpr float RowH = 54.0f, RowPitch = 60.0f;
+	const float RowX = BoxX + 40.0f, RowW = BoxW - 80.0f;
+	const float RowsTop = BoxY + 140.0f;
+	const float ValueCx = RowX + RowW - 300.0f;
+	for (int32 Row = 0; Row < GTSettingsRowCount; ++Row)
+	{
+		const float RowY = RowsTop + RowPitch * static_cast<float>(Row);
+		const bool bSel = Row == S.SettingsCursor;
+		const bool bAction = GTSettingsRowIsAction(Row);
+		P.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::SettingsRow, Row, 0), FVector2f(RowX, RowY), FVector2f(RowW, RowH));
+		P.RoundRect(FVector2f(RowX, RowY), FVector2f(RowW, RowH), 10.0f, bSel ? WithAlpha(Amber, 0.16f) : WithAlpha(White, 0.04f), bSel ? Amber : GlassEdge, bSel ? 2.0f : 1.0f);
+		P.Text(U(GTSettingsRowLabel(Row)), EGTUIFont::Mono, 24.0f, FVector2f(RowX + 24.0f, RowY + 13.0f), bSel ? White : Label, EGTUIAlign::Left, 0.08f);
+		P.Text(U(GTSettingsRowValue(S.PlayerSettings, Row)), EGTUIFont::Mono, 24.0f, FVector2f(ValueCx, RowY + 13.0f), bAction ? Label : Amber, EGTUIAlign::Center, 0.06f);
+		if (!bAction)
+		{
+			const FGTUITarget LeftT = GTUIMakeTarget(EGTUITargetKind::SettingsRow, Row, -1);
+			const FGTUITarget RightT = GTUIMakeTarget(EGTUITargetKind::SettingsRow, Row, 1);
+			P.RegisterTarget(LeftT, FVector2f(ValueCx - 290.0f, RowY), FVector2f(64.0f, RowH));
+			P.RegisterTarget(RightT, FVector2f(ValueCx + 226.0f, RowY), FVector2f(64.0f, RowH));
+			P.Text(TEXT("<"), EGTUIFont::Mono, 28.0f, FVector2f(ValueCx - 258.0f, RowY + 11.0f), C.Hovered.Same(LeftT) ? White : Label, EGTUIAlign::Center);
+			P.Text(TEXT(">"), EGTUIFont::Mono, 28.0f, FVector2f(ValueCx + 258.0f, RowY + 11.0f), C.Hovered.Same(RightT) ? White : Label, EGTUIAlign::Center);
+		}
+	}
+
+	const float FootY = BoxY + BoxH - 70.0f;
+	P.Text(TEXT("UP DOWN  SELECT    LEFT RIGHT  CHANGE    A  SWITCH    B  CLOSE"), EGTUIFont::Mono, 22.0f, FVector2f(BoxX + 40.0f, FootY + 14.0f), Label, EGTUIAlign::Left, 0.04f);
+	constexpr float BtnW = 180.0f, BtnH = 54.0f;
+	const float BtnX = BoxX + BoxW - BtnW - 40.0f;
+	const FGTUITarget DoneT = GTUIMakeTarget(EGTUITargetKind::SettingsClose);
+	const bool bDoneHov = C.Hovered.Same(DoneT);
+	P.RegisterTarget(DoneT, FVector2f(BtnX, FootY), FVector2f(BtnW, BtnH));
+	P.RoundRect(FVector2f(BtnX, FootY), FVector2f(BtnW, BtnH), 10.0f, bDoneHov ? Amber : WithAlpha(Amber, 0.85f), White, bDoneHov ? 2.5f : 1.0f);
+	P.Text(TEXT("DONE"), EGTUIFont::Mono, 24.0f, FVector2f(BtnX + 0.5f * BtnW, FootY + 14.0f), Night, EGTUIAlign::Center, 0.08f);
 }
 
 void FGTUIScreenKit::Cursor()
@@ -337,9 +467,23 @@ void FGTUIScreenKit::Wall()
 	using namespace GTUI;
 	// A click anywhere wakes the Wall, as A does. Registered first so everything else sits on top of it.
 	P.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::WallStart), FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, kDesignHeight));
-	// Legibility scrims over the live flythrough: left for the headline, bottom for the prompt.
-	P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(1180.0f, 1080.0f), WithAlpha(Night, 0.84f), WithAlpha(Night, 0.0f), false);
-	P.Gradient(FVector2f(0.0f, 720.0f), FVector2f(1920.0f, 360.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.78f), true);
+	// The hero render fills the frame when its file is present (the jet sits right, the headline on open terrain); without it the live
+	// flythrough shows through as before. Scrims for legibility: left for the headline, bottom for the prompt.
+	// The Wall loop movie (UI/GTWallMovie.h, WALL_LOOP.md section 4) replaces the hero still while its frames are arriving; the UI below stays live over it.
+	const FGTUILogo& Hero = C.Logos.WallHero;
+	const bool bMovie = C.Logos.WallMovieBrush != nullptr;
+	const bool bHero = bMovie || Hero.IsValid();
+	if (bMovie)
+	{
+		P.ImageCover(C.Logos.WallMovieBrush, C.Logos.WallMovieAspect, White);
+	}
+	else if (bHero)
+	{
+		P.ImageCover(Hero.Brush.Get(), Hero.Aspect, White);   // WINDOWS-FIX: cover the whole window, no top/bottom bars (see WINDOWS_FIXES.md)
+	}
+	// [Gemini GEM-UI] Full-bleed scrims cover ultrawide/16:10 margins beyond the 16:9 design frame.
+	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(bHero ? 1000.0f : 1180.0f, 1080.0f), WithAlpha(Night, bHero ? 0.62f : 0.84f), WithAlpha(Night, 0.0f), false);
+	P.FullBleedGradient(FVector2f(0.0f, 720.0f), FVector2f(1920.0f, 360.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.78f), true);
 
 	Enter(0);
 	DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left);
@@ -350,36 +494,59 @@ void FGTUIScreenKit::Wall()
 	P.Text(TEXT("RUN"), EGTUIFont::Display, 190.0f, FVector2f(58.0f, 210.0f + 168.0f), Amber, EGTUIAlign::Left, 0.0f, true);
 
 	Enter(2);
-	P.Text(TEXT("Fly the real world. Stay off the radar."), EGTUIFont::Sans, 44.0f, FVector2f(58.0f, 604.0f), Text, EGTUIAlign::Left, 0.0f, true);
+	P.Text(TEXT("Thread the gates. Hug the ridges. Own the target."), EGTUIFont::Sans, 44.0f, FVector2f(58.0f, 604.0f), Text, EGTUIAlign::Left, 0.0f, true);
 	P.Text(TEXT("Real terrain, streamed live."), EGTUIFont::Sans, 30.0f, FVector2f(58.0f, 668.0f), Text, EGTUIAlign::Left, 0.0f, true);
 
 	Enter(3);
 	{
 		FPrompt Start = ActionPrompt("confirm");
 		Start.KeyHint = "Enter, Space or click";
-		PromptPill(Start, TEXT("Press A to fly"), FVector2f(58.0f, kContentBottom - 80.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), true);
+		// [Gemini GEM-UI] Match active input device in the Wall start prompt.
+		PromptPill(Start, X.bKeyboardActive ? TEXT("Press Enter to fly") : TEXT("Press A to fly"), FVector2f(58.0f, kContentBottom - 80.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), true);
 	}
 
-	// Today's best, by aircraft: real leaderboard rows only. No rows, no panel.
-	if (!X.TodaysBest.empty())
+	// Leaderboard (Jake, 2026-12-02): one board per mission, because a hard mission's score should not rank beside an easy one's. The panel shows one
+	// board at a time, titled "<show> Top 10, <place>, <difficulty>" or "All Time Top 10, <place>, <difficulty>", and rotates every kLeaderPageSeconds
+	// (the director supplies the show's boards only while the show's dates include today). Columns: rank, initials, score, aircraft, flight time.
+	// Real rows only; no boards, no panel. The panel keeps the height of the longest board so it does not jump between pages.
+	if (!X.LeaderPages.empty())
 	{
 		Enter(2);
-		const float Rows = static_cast<float>(FMath::Min<int32>(static_cast<int32>(X.TodaysBest.size()), 5));
-		const float Pw = 600.0f;
-		const float Ph = 84.0f + 46.0f * Rows;
+		const int32 PageCount = static_cast<int32>(X.LeaderPages.size());
+		const FGTUILeaderPage& Page = X.LeaderPages[static_cast<size_t>(LeaderPageIndex(S.StateSeconds, PageCount))];
+		int32 MaxRows = 1;
+		for (const FGTUILeaderPage& Pg : X.LeaderPages) { MaxRows = FMath::Max<int32>(MaxRows, FMath::Min<int32>(static_cast<int32>(Pg.Rows.size()), 10)); }
+		const int32 Rows = FMath::Min<int32>(static_cast<int32>(Page.Rows.size()), 10);
+		const float RowH = 44.0f;
+		const float Pw = 640.0f;
+		const float Ph = 100.0f + RowH * static_cast<float>(MaxRows);
 		const float Px0 = RightX(Pw);
 		P.Glass(FVector2f(Px0, 54.0f), FVector2f(Pw, Ph));
-		P.Label(TEXT("Today's best, by aircraft"), FVector2f(Px0 + 28.0f, 78.0f));
-		float Yr = 126.0f;
-		for (int32 I = 0; I < static_cast<int32>(Rows); ++I)
+		P.Label(U(Page.Title), FVector2f(Px0 + 28.0f, 78.0f));
+		float Yr = 124.0f;
+		for (int32 I = 0; I < Rows; ++I)
 		{
-			const FGTUILeaderEntry& E = X.TodaysBest[static_cast<size_t>(I)];
-			const FRgba SeenColor = E.SeenSeconds <= 1.0 ? Cyan : Red;
-			P.Text(U(GTAircraftName(E.Aircraft)), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 28.0f, Yr), Amber);
-			P.Text(U(E.Initials), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 210.0f, Yr), White);
-			P.Text(U(FormatClockTenths(E.FlightSeconds)), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 310.0f, Yr), White);
-			P.Text(U(FormatSeconds1(E.SeenSeconds)) + TEXT(" seen"), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 450.0f, Yr), SeenColor);
-			Yr += 46.0f;
+			const FGTUILeaderEntry& E = Page.Rows[static_cast<size_t>(I)];
+			P.Text(FString::FromInt(I + 1), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 60.0f, Yr), I == 0 ? Amber : Label, EGTUIAlign::Right);
+			P.Text(U(E.Initials), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 84.0f, Yr), White);
+			P.Text(U(FormatCount(E.Points)), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 322.0f, Yr), White, EGTUIAlign::Right);
+			P.Text(U(GTAircraftName(E.Aircraft)), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 352.0f, Yr), Amber);
+			P.Text(U(FormatClockTenths(E.FlightSeconds)), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + Pw - 28.0f, Yr), Label, EGTUIAlign::Right);
+			Yr += RowH;
+		}
+		if (PageCount > 1)
+		{
+			// One dot per board, the current one amber, centred along the panel's bottom edge.
+			const float DotD = 8.0f, DotGap = 10.0f;
+			float Dx = Px0 + (Pw - (DotD * PageCount + DotGap * (PageCount - 1))) * 0.5f;
+			const float Dy = 54.0f + Ph - 22.0f;
+			const int32 Cur = LeaderPageIndex(S.StateSeconds, PageCount);
+			for (int32 I = 0; I < PageCount; ++I)
+			{
+				const FRgba DotInk = I == Cur ? Amber : WithAlpha(Label, 0.45f);
+				P.RoundRect(FVector2f(Dx, Dy), FVector2f(DotD, DotD), DotD * 0.5f, DotInk, DotInk, 1.0f);
+				Dx += DotD + DotGap;
+			}
 		}
 	}
 
@@ -408,7 +575,10 @@ void FGTUIScreenKit::Choose()
 	using namespace GTUI;
 	// Globe picker (Docs/GroundTruth/GLOBE_PICKER.md): the real Cesium globe is the picture; this draws the pins over it. Unlocked pins are the
 	// ChooseCard targets (index = the aircraft's index in S.Aircraft, so keys, pointer and autopilot work as before); locked pins show a name and a lock.
-	P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(560.0f, 1080.0f), WithAlpha(Night, 0.55f), WithAlpha(Night, 0.0f), false);
+	// 2026-11-29 (Jake): the mission list on the left has three columns (location, aircraft with a drawn icon, difficulty); the pins carry only the place name;
+	// the selected aircraft's portrait and its stats sit bottom right, like a character-select screen.
+	// [Gemini GEM-UI] Full-bleed left scrim eliminates 16:10 / 21:9 edge seams.
+	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(820.0f, 1080.0f), WithAlpha(Night, 0.6f), WithAlpha(Night, 0.0f), false);
 
 	TArray<int32> Listed;
 	for (int32 I = 0; I < static_cast<int32>(S.Aircraft.size()); ++I)
@@ -436,15 +606,33 @@ void FGTUIScreenKit::Choose()
 	}
 	const FGTGlobePin* CursorPin = Cursor >= 0 ? &S.Globe.Pins[static_cast<size_t>(Cursor)] : nullptr;
 	const bool bCursorLocked = CursorPin && CursorPin->bLocked;
-	const FGTGlobePin* SelPin = nullptr;
 
-	// Location list strip (left): one row per pin, unlocked and locked. Thumbstick or arrows move the highlight; the globe turns to the row.
-	constexpr float kStripX = kMargin, kStripY = 176.0f, kRowH = 58.0f, kStripW = 420.0f;
-	constexpr int32 kMaxRows = 6;
+	// The selected aircraft's card (bottom right) and its portrait above it; sizes first, because the pins keep clear of both.
+	constexpr float CardW = 600.0f;
+	const float CardX = kDesignWidth - kMargin - CardW;
+	// The handling sentence wraps inside the card; a second line makes the card 28 px taller.
+	const TArray<FString> HandlingLines = bCursorLocked ? TArray<FString>() : P.Wrap(U(Sel.HandlingText), EGTUIFont::Sans, 24.0f, CardW - 48.0f);
+	const float Extra = bCursorLocked ? 0.0f : 28.0f * static_cast<float>(FMath::Max(0, HandlingLines.Num() - 1));
+	// [Gemini GEM-UI] Raised unlocked card height (330 -> 352) for a clean 16 px gap between countdown bar and Fly pill.
+	const float Ch = bCursorLocked ? 200.0f : 352.0f + Extra;
+	const float CardY = kContentBottom - Ch;
+	const float ImgX = CardX, ImgW = CardW, ImgY = 128.0f, ImgH = CardY - 14.0f - ImgY;
+
+	// Mission list (left), three columns: location, aircraft (icon and name), difficulty. Thumbstick or arrows move the highlight; the globe turns to the row.
+	constexpr float kStripX = kMargin, kStripY = 214.0f, kRowH = 58.0f, kStripW = 668.0f;
+	constexpr float kColAircraftIcon = 372.0f, kColAircraftName = 402.0f;
+	constexpr int32 kMaxRows = kChooseStripRows;
 	const int32 Rows = FMath::Min<int32>(PinCount, kMaxRows);
-	const int32 FirstRow = GTGlobePicker::StripFirstRow(PinCount, FMath::Max(Cursor, 0), kMaxRows, 0);
+	// The director keeps the scroll window between frames (it only moves when the cursor would leave it); the gallery has none and works it out here.
+	const int32 FirstRow = S.Globe.StripFirst >= 0 ? FMath::Clamp(S.Globe.StripFirst, 0, FMath::Max(0, PinCount - kMaxRows))
+		: GTGlobePicker::StripFirstRow(PinCount, FMath::Max(Cursor, 0), kMaxRows, 0);
 	const float StripH = Rows * kRowH;
 	Enter(1);
+	// A dark backing behind the list and its headings: the bright cloud tops of the globe otherwise show through and wash out the right-hand columns (2026-11-29).
+	P.RoundRect(FVector2f(kStripX - 14.0f, kStripY - 54.0f), FVector2f(kStripW + 28.0f, StripH + 72.0f), 10.0f, WithAlpha(Night, 0.66f), WithAlpha(White, 0.08f), 1.0f);
+	P.Label(TEXT("Location"), FVector2f(kStripX + 46.0f, kStripY - 36.0f), Label);
+	P.Label(TEXT("Aircraft"), FVector2f(kStripX + kColAircraftIcon - 18.0f, kStripY - 36.0f), Label);
+	P.Label(TEXT("Difficulty"), FVector2f(kStripX + kStripW - 20.0f, kStripY - 36.0f), Label, EGTUIAlign::Right);
 	for (int32 R = 0; R < Rows; ++R)
 	{
 		const int32 PinIdx = FirstRow + R;
@@ -474,9 +662,31 @@ void FGTUIScreenKit::Choose()
 		{
 			P.Dot(FVector2f(Pos.X + 23.0f, Cy2), 6.0f, Ink);
 		}
-		P.Text(U(Pin.Label).ToUpper(), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + 46.0f, Cy2 - 13.0f), Ink, EGTUIAlign::Left, 0.04f);
-		const FString Tag = Pin.bLocked ? FString(TEXT("LOCKED")) : U(Pin.AircraftName).ToUpper();
-		P.Text(Tag, EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kStripW - 16.0f, Cy2 - 13.0f), Pin.bLocked ? WithAlpha(White, bCur ? 0.7f : 0.38f) : WithAlpha(Ink, 0.75f), EGTUIAlign::Right, 0.06f);
+		// Column 1: the place (clamped so long names never hit Column 2's aircraft icon).
+		// [Gemini GEM-UI] Truncate place label cleanly with ellipsis when wider than Column 1.
+		FString PlaceStr = U(Pin.Label).ToUpper();
+		const float MaxPlaceW = kColAircraftIcon - 18.0f - 46.0f - 14.0f;
+		if (P.MeasureText(PlaceStr, EGTUIFont::Mono, kMinTextPx, 0.04f).X > MaxPlaceW)
+		{
+			while (PlaceStr.Len() > 1 && P.MeasureText(PlaceStr + TEXT("..."), EGTUIFont::Mono, kMinTextPx, 0.04f).X > MaxPlaceW)
+			{
+				PlaceStr.LeftChopInline(1);
+			}
+			PlaceStr = PlaceStr.TrimEnd() + TEXT("...");
+		}
+		P.Text(PlaceStr, EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + 46.0f, Cy2 - 13.0f), Ink, EGTUIAlign::Left, 0.04f);
+		// Column 2: the aircraft, with an icon of its kind (hexacopter, propeller wing, jet).
+		const FRgba AirInk = Pin.bLocked ? WithAlpha(White, bCur ? 0.75f : 0.42f) : (bHot ? Amber : White);
+		if (!Pin.AircraftName.empty())
+		{
+			GTUIDrawAircraftGlyph(P, AircraftGlyphOf(Pin.AircraftName), FVector2f(Pos.X + kColAircraftIcon, Cy2), 36.0f, AirInk);
+			P.Text(U(Pin.AircraftName).ToUpper(), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kColAircraftName, Cy2 - 13.0f), AirInk, EGTUIAlign::Left, 0.04f);
+			// Column 3: how hard it is (by aircraft: multirotors easy, the propeller wing medium, the jet hard).
+			const FRgba Hard = Hex(0xFF7A59);
+			const FRgba DiffInk = NameIs(Pin.AircraftName, "HALCYON") ? Hard : (NameIs(Pin.AircraftName, "PETREL") ? Yellow : Green);
+			P.Text(U(DifficultyOf(Pin.AircraftName)), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kStripW - 20.0f, Cy2 - 13.0f),
+				Pin.bLocked ? WithAlpha(DiffInk, bCur ? 0.7f : 0.4f) : DiffInk, EGTUIAlign::Right, 0.06f);
+		}
 		P.RegisterTarget(RowTarget, FVector2f(kStripX, Pos.Y), FVector2f(kStripW, kRowH - 6.0f));
 	}
 	if (PinCount > Rows)
@@ -484,15 +694,15 @@ void FGTUIScreenKit::Choose()
 		P.Text(FString::Printf(TEXT("%d / %d"), Cursor + 1, PinCount), EGTUIFont::Mono, kMinTextPx, FVector2f(kStripX + kStripW, kStripY + StripH + 2.0f), Label, EGTUIAlign::Right, 0.06f);
 	}
 
-	// Pins. The picture is the real globe; a pin whose marker would sit under the strip, the card or a readout is not drawn (its row stands for it).
-	// Labels are placed by GTGlobePicker::LayoutLabels so none covers another pin's marker or another label.
-	const float CardX = kMargin, CardW = 440.0f, CardH = 330.0f, CardY = kContentBottom - CardH;
+	// Pins. The picture is the real globe; a pin whose marker would sit under the list, the portrait, the card or a readout is not drawn (its row stands for it).
+	// Labels are placed by GTGlobePicker::LayoutLabels so none covers another pin's marker or another label. A pin carries only the place name (Jake, 2026-11-29).
 	GTGlobePicker::FLayoutConfig Lay;
 	Lay.ScreenW = kDesignWidth;
 	Lay.ScreenH = kDesignHeight;
-	Lay.Blocked.push_back({kStripX - 12.0f, kStripY - 12.0f, kStripX + kStripW + 16.0f, kStripY + StripH + 44.0f});
-	Lay.Blocked.push_back({CardX - 12.0f, CardY - 40.0f, CardX + CardW + 12.0f, CardY + CardH + 12.0f});   // 40 up: a wrapped handling line grows the card
-	Lay.Blocked.push_back({CardX + CardW, kContentBottom - 110.0f, CardX + CardW + 480.0f, kContentBottom});   // the Choose pill
+	Lay.Blocked.push_back({kStripX - 12.0f, kStripY - 46.0f, kStripX + kStripW + 16.0f, kStripY + StripH + 44.0f});
+	if (!bCursorLocked) { Lay.Blocked.push_back({ImgX - 12.0f, ImgY - 12.0f, ImgX + ImgW + 12.0f, ImgY + ImgH + 12.0f}); }
+	Lay.Blocked.push_back({CardX - 12.0f, CardY - 40.0f, CardX + CardW + 12.0f, CardY + Ch + 12.0f});
+	Lay.Blocked.push_back({kMargin - 12.0f, kContentBottom - 110.0f, kMargin + 480.0f, kContentBottom});   // the Choose pill
 	Lay.Blocked.push_back({0.0f, 40.0f, 900.0f, 168.0f});
 	Lay.Blocked.push_back({kDesignWidth - 520.0f, 40.0f, kDesignWidth, 150.0f});
 	std::vector<GTGlobePicker::FPinMark> Marks(static_cast<size_t>(PinCount));
@@ -503,8 +713,7 @@ void FGTUIScreenKit::Choose()
 		M.X = Pin.X * kDesignWidth;
 		M.Y = Pin.Y * kDesignHeight;
 		const float NameW = P.MeasureText(U(Pin.Label).ToUpper(), EGTUIFont::Mono, kMinTextPx, 0.04f).X;
-		const float SubW = Pin.bLocked ? 0.0f : P.MeasureText(U(Pin.AircraftName).ToUpper(), EGTUIFont::Display, 30.0f, 0.02f).X;
-		M.LabelW = FMath::Max(NameW + (Pin.bLocked ? 30.0f : 0.0f), SubW) + 24.0f;
+		M.LabelW = NameW + (Pin.bLocked ? 30.0f : 0.0f) + 24.0f;
 		bool bHidden = !Pin.bVisible;
 		const GTGlobePicker::FRect Box = {M.X - Lay.MarkerReach, M.Y - Lay.MarkerReach, M.X + Lay.MarkerReach, M.Y + Lay.MarkerReach};
 		for (const GTGlobePicker::FRect& B : Lay.Blocked) { if (Box.Overlaps(B)) { bHidden = true; } }
@@ -518,10 +727,8 @@ void FGTUIScreenKit::Choose()
 		if (!Marks[static_cast<size_t>(I)].bVisible) { continue; }
 		const FVector2f At(Marks[static_cast<size_t>(I)].X, Marks[static_cast<size_t>(I)].Y);
 		const bool bCur = I == Cursor;
-		if (bCur && !Pin.bLocked) { SelPin = &Pin; }
 		const float Fade = Clamp01(Pin.Facing * 6.0f);   // fades out toward the limb
 		const FString Name = U(Pin.Label).ToUpper();
-		const FString Sub = U(Pin.AircraftName).ToUpper();
 		const float NameW = P.MeasureText(Name, EGTUIFont::Mono, kMinTextPx, 0.04f).X;
 		const GTGlobePicker::FLabelPlacement& Pl = Place[static_cast<size_t>(I)];
 		const bool bLabelLeft = Pl.bLeft;
@@ -568,8 +775,7 @@ void FGTUIScreenKit::Choose()
 		if (bCur) { P.Circle(At, 26.0f, WithAlpha(Amber, 0.45f * Fade), 2.0f); PulseRings(Amber); }
 		if (Pl.bShown)
 		{
-			P.Text(Name, EGTUIFont::Mono, kMinTextPx, FVector2f(Lx + (bLabelLeft ? -10.0f : 10.0f), Ly - 20.0f), WithAlpha(Ink, Fade), Al, 0.04f);
-			P.Text(Sub, EGTUIFont::Display, 30.0f, FVector2f(Lx + (bLabelLeft ? -10.0f : 10.0f), Ly + 4.0f), WithAlpha(Ink, Fade), Al, 0.02f);
+			P.Text(Name, EGTUIFont::Mono, kMinTextPx, FVector2f(Lx + (bLabelLeft ? -10.0f : 10.0f), Ly - 12.0f), WithAlpha(Ink, Fade), Al, 0.04f);   // the place only
 		}
 		if (bSettled)
 		{
@@ -579,15 +785,21 @@ void FGTUIScreenKit::Choose()
 		}
 	}
 
-	// The highlighted row: for an unlocked one a compact aircraft card at the bottom left (the globe stays clear in the middle); for a locked one a short note.
+	// The selected aircraft (bottom right): a portrait above, then its stats; for a locked row a short note instead.
 	Enter(2);
-	const float Cx = CardX, Cw = CardW;
-	// The handling sentence wraps inside the card (it was running past the edge); a second line makes the card 28 px taller.
-	const TArray<FString> HandlingLines = bCursorLocked ? TArray<FString>() : P.Wrap(U(Sel.HandlingText), EGTUIFont::Sans, 24.0f, CardW - 48.0f);
-	const float Extra = bCursorLocked ? 0.0f : 28.0f * static_cast<float>(FMath::Max(0, HandlingLines.Num() - 1));
-	const float Ch = bCursorLocked ? 200.0f : CardH + Extra, Cy = kContentBottom - Ch;
-	P.Glass(FVector2f(Cx, Cy), FVector2f(Cw, Ch));
+	const float Cx = CardX, Cw = CardW, Cy = CardY;
 	const float Ix = Cx + 24.0f;
+	if (!bCursorLocked)
+	{
+		P.Glass(FVector2f(ImgX, ImgY), FVector2f(ImgW, ImgH));
+		const FGTUILogo* Portrait = C.Logos.FindAircraftImage(U(Sel.Name).ToUpper());
+		const FVector2f Mid(ImgX + 0.5f * ImgW, ImgY + 0.5f * ImgH);
+		for (int32 K = 0; K < 6; ++K) { P.Dot(Mid, 250.0f - 36.0f * static_cast<float>(K), WithAlpha(Amber, 0.03f)); }   // a soft amber glow behind it
+		if (Portrait) { P.ImageFitRect(Portrait->Brush.Get(), Portrait->Aspect, FVector2f(ImgX + 18.0f, ImgY + 18.0f), FVector2f(ImgW - 36.0f, ImgH - 36.0f), White); }
+		else { GTUIDrawAircraftGlyph(P, AircraftGlyphOf(Sel.Name), Mid, 260.0f, WithAlpha(Amber, 0.9f)); }   // no portrait file: the icon, large
+		P.Brackets(FVector2f(ImgX + 10.0f, ImgY + 10.0f), FVector2f(ImgW - 20.0f, ImgH - 20.0f), WithAlpha(Amber, 0.7f), 26.0f, 2.0f);
+	}
+	P.Glass(FVector2f(Cx, Cy), FVector2f(Cw, Ch));
 	if (bCursorLocked)
 	{
 		P.Text(U(CursorPin->Label).ToUpper(), EGTUIFont::Display, 44.0f, FVector2f(Ix, Cy + 14.0f), WithAlpha(White, 0.9f));
@@ -596,23 +808,26 @@ void FGTUIScreenKit::Choose()
 	}
 	else
 	{
-	P.Text(U(Sel.Name).ToUpper(), EGTUIFont::Display, 50.0f, FVector2f(Ix, Cy + 14.0f), Amber);
-	P.Text(U(Sel.ClassText).ToUpper(), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 70.0f), Label, EGTUIAlign::Left, 0.06f);
-	for (int32 L = 0; L < HandlingLines.Num(); ++L) { P.Text(HandlingLines[L], EGTUIFont::Sans, 24.0f, FVector2f(Ix, Cy + 102.0f + 28.0f * static_cast<float>(L)), Text); }
-	P.Label(TEXT("Agility"), FVector2f(Ix, Cy + 140.0f + Extra), Label, EGTUIAlign::Left, kMinTextPx);
-	DrawBar(FVector2f(Ix + 124.0f, Cy + 144.0f + Extra), Sel.ControlBar, Amber, WithAlpha(White, 0.14f));
-	P.Label(TEXT("Speed"), FVector2f(Ix, Cy + 168.0f + Extra), Label, EGTUIAlign::Left, kMinTextPx);
-	DrawBar(FVector2f(Ix + 124.0f, Cy + 172.0f + Extra), Sel.SpeedBar, Amber, WithAlpha(White, 0.14f));
-	if (S.AutoPickSecondsRemaining >= 0.0)
-	{
-		const int32 Left = FMath::CeilToInt(static_cast<float>(S.AutoPickSecondsRemaining));
-		P.Text(GTUIJoin(TEXT("Starting "), U(Sel.Name)) + FString::Printf(TEXT(" in %d s"), Left), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 204.0f + Extra), Amber, EGTUIAlign::Left, 0.04f);
-		const float Frac = Clamp01(static_cast<float>(S.AutoPickSecondsRemaining) / GTUIAutoPickSeconds);
-		P.Rect(FVector2f(Ix, Cy + 236.0f + Extra), FVector2f(Cw - 48.0f, 6.0f), WithAlpha(White, 0.14f));
-		P.Rect(FVector2f(Ix, Cy + 236.0f + Extra), FVector2f((Cw - 48.0f) * Frac, 6.0f), Amber);
+		P.Text(U(Sel.Name).ToUpper(), EGTUIFont::Display, 50.0f, FVector2f(Ix, Cy + 14.0f), Amber);
+		GTUIDrawAircraftGlyph(P, AircraftGlyphOf(Sel.Name), FVector2f(Cx + Cw - 50.0f, Cy + 44.0f), 52.0f, WithAlpha(Amber, 0.9f));
+		P.Text(U(Sel.ClassText).ToUpper(), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 70.0f), Label, EGTUIAlign::Left, 0.06f);
+		for (int32 L = 0; L < HandlingLines.Num(); ++L) { P.Text(HandlingLines[L], EGTUIFont::Sans, 24.0f, FVector2f(Ix, Cy + 102.0f + 28.0f * static_cast<float>(L)), Text); }
+		P.Label(TEXT("Agility"), FVector2f(Ix, Cy + 140.0f + Extra), Label, EGTUIAlign::Left, kMinTextPx);
+		DrawBar(FVector2f(Ix + 124.0f, Cy + 144.0f + Extra), Sel.ControlBar, Amber, WithAlpha(White, 0.14f));
+		P.Label(TEXT("Speed"), FVector2f(Ix, Cy + 168.0f + Extra), Label, EGTUIAlign::Left, kMinTextPx);
+		DrawBar(FVector2f(Ix + 124.0f, Cy + 172.0f + Extra), Sel.SpeedBar, Amber, WithAlpha(White, 0.14f));
+		if (S.ChooseStartSecondsRemaining >= 0.0)
+		{
+			// The timed start is always visible (Jake, 2026-11-28): text plus a bar that drains, and refills each time the visitor moves the list.
+			const int32 Left = FMath::CeilToInt(static_cast<float>(S.ChooseStartSecondsRemaining));
+			P.Text(GTUIJoin(TEXT("Starting "), U(Sel.Name)) + FString::Printf(TEXT(" in %d s"), Left), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 204.0f + Extra), Amber, EGTUIAlign::Left, 0.04f);
+			const float Frac = Clamp01(static_cast<float>(S.ChooseStartSecondsRemaining / FMath::Max(S.ChooseStartTotalSeconds, 0.001)));
+			P.Rect(FVector2f(Ix, Cy + 236.0f + Extra), FVector2f(Cw - 48.0f, 10.0f), WithAlpha(White, 0.14f));
+			P.Rect(FVector2f(Ix, Cy + 236.0f + Extra), FVector2f((Cw - 48.0f) * Frac, 10.0f), Amber);
+		}
 	}
-	}
-	const float PromptY = Cy + Ch - 20.0f - 64.0f;
+	// [Gemini GEM-UI] 16 px gap below countdown bar (236..246) with room for 2-line dev pill inside 352 px card.
+	const float PromptY = bCursorLocked ? (Cy + Ch - 20.0f - 64.0f) : (Cy + 262.0f + Extra);
 	Enter(3);
 	if (!bCursorLocked)
 	{
@@ -620,8 +835,7 @@ void FGTUIScreenKit::Choose()
 	}
 	FPrompt Choose = ActionPrompt("choose");
 	Choose.KeyHint = "Up / down or click";
-	PromptPill(Choose, TEXT("Choose"), FVector2f(Cx + Cw + 20.0f, PromptY), FGTUITarget(), false, false);   // beside the card: both pills together were wider than it
-	(void)SelPin;
+	PromptPill(Choose, TEXT("Choose"), FVector2f(kMargin, kContentBottom - 84.0f), FGTUITarget(), false, false);   // bottom left, under the list
 	EndEnter();
 }
 
@@ -630,8 +844,9 @@ void FGTUIScreenKit::Choose()
 void FGTUIScreenKit::Drop()
 {
 	using namespace GTUI;
-	P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 260.0f), WithAlpha(Night, 0.65f), WithAlpha(Night, 0.0f), true);
-	P.Gradient(FVector2f(0.0f, 700.0f), FVector2f(1920.0f, 380.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.78f), true);
+	// [Gemini GEM-UI] Full-bleed scrims cover ultrawide/16:10 margins.
+	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 260.0f), WithAlpha(Night, 0.65f), WithAlpha(Night, 0.0f), true);
+	P.FullBleedGradient(FVector2f(0.0f, 700.0f), FVector2f(1920.0f, 380.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.78f), true);
 
 	Enter(0);
 	const FString Aircraft = S.Mission.bValid ? U(S.Mission.AircraftName) : FString();
@@ -647,8 +862,9 @@ void FGTUIScreenKit::Drop()
 	{
 		Enter(1);
 		const double AltM = X.bHasDropCamera ? X.DropCameraAltitudeM : S.Drop.AltitudeM;
-		P.Label(TEXT("Camera altitude"), FVector2f(58.0f, 740.0f));
-		P.Text(U(FormatAltitude(AltM)).ToUpper(), EGTUIFont::Display, 150.0f, FVector2f(58.0f, 770.0f), Amber, EGTUIAlign::Left, 0.0f, true);
+		// [Gemini GEM-UI] Raised slightly so Drop subtitle at y=882 sits cleanly above kContentBottom (910).
+		P.Label(TEXT("Camera altitude"), FVector2f(58.0f, 700.0f));
+		P.Text(U(FormatAltitude(AltM)).ToUpper(), EGTUIFont::Display, 150.0f, FVector2f(58.0f, 730.0f), Amber, EGTUIAlign::Left, 0.0f, true);
 	}
 
 	// Subtitle under the altitude, only the counters that have real numbers.
@@ -658,9 +874,10 @@ void FGTUIScreenKit::Drop()
 	{
 		Enter(2);
 		FString Sub;
-		if (bTiles) { Sub = U(FormatCount(S.TilesLoadedPeak)) + TEXT(" tiles loaded"); }
+		// [Gemini GEM-UI] Accurate copy ("tiles in view") and y=882 above kContentBottom=910.
+		if (bTiles) { Sub = U(FormatCount(S.TilesLoadedPeak)) + TEXT(" tiles in view"); }
 		if (bVector) { Sub += (bTiles ? TEXT("  ") + U(kMiddleDot) + TEXT("  ") : FString()) + U(FormatCount(X.DropVectorFeatures)) + TEXT(" vector features"); }
-		P.Text(Sub.ToUpper(), EGTUIFont::Mono, 28.0f, FVector2f(62.0f, 932.0f), Label, EGTUIAlign::Left, 0.06f);
+		P.Text(Sub.ToUpper(), EGTUIFont::Mono, 28.0f, FVector2f(62.0f, 882.0f), Label, EGTUIAlign::Left, 0.06f);
 	}
 	EndEnter();
 }
@@ -769,161 +986,154 @@ void FGTUIScreenKit::Brief()
 {
 	using namespace GTUI;
 	const FGTMissionBrief& M = S.Mission;
-	// 2D Brief (2026-11-19): the world behind the card dims in over 0.8 s (smoothstep, no black or white frame); Launch fades the same wash out.
-	{
-		const float T = FMath::Clamp(static_cast<float>(S.StateSeconds) / 0.8f, 0.0f, 1.0f);
-		P.Rect(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 1080.0f), WithAlpha(Night, 0.45f * T * T * (3.0f - 2.0f * T)));
-	}
-	P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(900.0f, 1080.0f), WithAlpha(Night, 0.35f), WithAlpha(Night, 0.0f), false);
-	P.Gradient(FVector2f(0.0f, 800.0f), FVector2f(1920.0f, 280.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.7f), true);
+	// [Gemini GEM-R2] Left-anchored 4-card illustrated Pre-Mission Briefing (X = 54..942) so the right half showcases the live Cesium globe cleanly.
+	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1180.0f, 1080.0f), WithAlpha(Night, 0.84f), WithAlpha(Night, 0.0f), false);
+	P.FullBleedGradient(FVector2f(0.0f, 780.0f), FVector2f(1920.0f, 300.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.72f), true);
 
-	// The mission card.
-	const float Cx = kMargin;
-	const float Cy = kMargin;
-	const float Cw = 770.0f;
-	const float Ch = 740.0f;
+	constexpr float LeftX = kMargin;
+	constexpr float PanelW = 888.0f;   // 54..942
+
+	// Header at top-left (Y = 54..136): compact mission meta + title.
 	Enter(0);
-	P.Glass(FVector2f(Cx, Cy), FVector2f(Cw, Ch));
-	const EGTAircraftId Aircraft = ResolveAircraft(S);
-	float TitleBottom = Cy + 56.0f + 104.0f;
-	P.Label(TEXT("Mission ") + U(kMiddleDot) + TEXT(" ") + U(M.AircraftName.empty() ? std::string(GTAircraftName(Aircraft)) : M.AircraftName), FVector2f(Cx + 30.0f, Cy + 26.0f), Amber);
 	{
-		// A short visitor-facing name on one line, shrunk to fit the card (never a developer label).
-		const FString Title = U(VisitorMissionName(S)).ToUpper();
-		float TitlePx = 104.0f;
-		while (TitlePx > 56.0f && P.MeasureText(Title, EGTUIFont::Display, TitlePx).X > Cw - 60.0f) { TitlePx -= 4.0f; }
-		// Still too wide at the smallest size: drop words from the end and finish with an ellipsis, so it is always one line.
-		FString Fit = Title;
-		if (P.MeasureText(Fit, EGTUIFont::Display, TitlePx).X > Cw - 60.0f)
+		FString MetaLine = M.bValid ? U(M.AircraftName) : FString(TEXT("MISSION BRIEFING"));
+		if (M.bValid && M.RouteLengthM > 1.0)
 		{
-			TArray<FString> Words;
-			Title.ParseIntoArray(Words, TEXT(" "), true);
-			while (Words.Num() > 1)
-			{
-				Words.RemoveAt(Words.Num() - 1);
-				FString Joined;
-				for (int32 W = 0; W < Words.Num(); ++W) { Joined += (W > 0 ? FString(TEXT(" ")) : FString()) + Words[W]; }
-				Fit = Joined + TEXT("...");
-				if (P.MeasureText(Fit, EGTUIFont::Display, TitlePx).X <= Cw - 60.0f) { break; }
-			}
+			MetaLine += TEXT(" ") + U(kMiddleDot) + TEXT(" ") + U(FormatDistance(M.RouteLengthM));
 		}
-		P.Text(Fit, EGTUIFont::Display, TitlePx, FVector2f(Cx + 30.0f, Cy + 56.0f), White);
-		TitleBottom = Cy + 56.0f + TitlePx * 1.08f;
+		if (M.bValid && M.ParSeconds > 0.0)
+		{
+			MetaLine += TEXT(" ") + U(kMiddleDot) + TEXT(" PAR ") + U(FormatPar(M.ParSeconds));
+		}
+		P.Label(MetaLine, FVector2f(LeftX, 54.0f), Amber);
+		const FString TitleText = M.bValid ? U(VisitorMissionName(S)).ToUpper() : FString(TEXT("PRE-MISSION BRIEFING"));
+		P.Text(TitleText, EGTUIFont::Display, 58.0f, FVector2f(LeftX, 80.0f), White, EGTUIAlign::Left, 0.0f, true);
 	}
 
+	// 4 Illustrated Cards in a clean 2x2 grid (Y = 154..650, each card 436 x 240, 16 px gap).
 	Enter(1);
-	float Yt = Cy + 196.0f;
-	// The longer terrain description as a wrapped sub-line under the short title (never truncated), and the text below it moves down to make room.
 	{
-		const std::string Sub = MissionTerrainSubline(S);
-		if (!Sub.empty())
+		struct FBriefCardDef
 		{
-			float Ys = TitleBottom + 4.0f;
-			for (const FString& Line : P.Wrap(U(Sub), EGTUIFont::Sans, 26.0f, Cw - 60.0f))
+			const TCHAR* ImageKey;
+			const TCHAR* Title;
+			FString Sub;
+		};
+		const FString GatesSub = M.Gates.empty()
+			? FString(TEXT("Chain rings for up to 3x streak"))
+			: FString::Printf(TEXT("Thread all %d rings to build streak"), static_cast<int32>(M.Gates.size()));
+		const FString ClockSub = M.ParSeconds > 0.0
+			? TEXT("Target par ") + U(FormatPar(M.ParSeconds)) + TEXT(" for speed bonus")
+			: FString(TEXT("Beat par time for speed bonus"));
+		const FBriefCardDef Cards[4] = {
+			{ TEXT("brief_gates"),   TEXT("FLY THROUGH THE GATES"),     GatesSub },
+			{ TEXT("brief_terrain"), TEXT("AVOID THE TERRAIN"),         FString(TEXT("Stay clear of ridges & buildings")) },
+			{ TEXT("brief_clock"),   TEXT("BEAT THE CLOCK"),            ClockSub },
+			{ TEXT("brief_scan"),    TEXT("SCAN TARGET WITH COMBO"),    FString(TEXT("Enter the 4-button code at relay")) }
+		};
+
+		constexpr float GridGap = 16.0f;
+		constexpr float CardW = 436.0f;
+		constexpr float CardH = 240.0f;
+		constexpr float ImgH = 166.0f;
+		constexpr float GridY = 154.0f;
+
+		for (int32 Idx = 0; Idx < 4; ++Idx)
+		{
+			const int32 Col = Idx % 2;
+			const int32 Row = Idx / 2;
+			const float Cx = LeftX + static_cast<float>(Col) * (CardW + GridGap);
+			const float Cy = GridY + static_cast<float>(Row) * (CardH + GridGap);
+
+			P.RoundRect(FVector2f(Cx, Cy), FVector2f(CardW, CardH), kPanelRadius, WithAlpha(Night, 0.86f), GlassEdge, 1.5f);
+
+			// Top 16:9 illustration (clipped cover-crop inside card top).
+			const FVector2f ImgPos(Cx + 1.0f, Cy + 1.0f);
+			const FVector2f ImgBox(CardW - 2.0f, ImgH);
+			P.ClipBegin(ImgPos, ImgBox);
+			if (const FGTUILogo* CardArt = C.Logos.FindBriefCard(FString(Cards[Idx].ImageKey)))
 			{
-				P.Text(Line, EGTUIFont::Sans, 26.0f, FVector2f(Cx + 30.0f, Ys), Mute);
-				Ys += 32.0f;
+				const float DrawW = ImgBox.X;
+				const float DrawH = DrawW / FMath::Max(CardArt->Aspect, 0.1f);
+				const float DrawY = ImgPos.Y + 0.5f * (ImgBox.Y - DrawH);
+				P.Image(CardArt->Brush.Get(), FVector2f(ImgPos.X, DrawY), FVector2f(DrawW, DrawH), White);
 			}
-			Yt = FMath::Max(Yt, Ys + 14.0f);
-		}
-		// What this route measures (bends, crest, drop, exposed stretches, gates), from the baked mission only; nothing when nothing is measured.
-		const std::string Route = BriefRouteLine(S);
-		if (!Route.empty())
-		{
-			float Yr = FMath::Max(TitleBottom + 4.0f, Yt - 14.0f);
-			for (const FString& Line : P.Wrap(U(Route), EGTUIFont::Sans, 24.0f, Cw - 60.0f))
+			else
 			{
-				P.Text(Line, EGTUIFont::Sans, 24.0f, FVector2f(Cx + 30.0f, Yr), Mute);
-				Yr += 30.0f;
+				P.Gradient(ImgPos, ImgBox, Hex(0x132233), Hex(0x0A121C), true);
 			}
-			Yt = FMath::Max(Yt, Yr + 14.0f);
+			// Subtle dark fade at bottom of illustration into caption strip.
+			P.Gradient(FVector2f(ImgPos.X, ImgPos.Y + ImgBox.Y - 36.0f), FVector2f(ImgBox.X, 36.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.85f), true);
+			P.ClipEnd();
+
+			// Dark caption strip below illustration.
+			const float StripY = Cy + ImgH;
+			const FVector2f BadgeCenter(Cx + 28.0f, StripY + 37.0f);
+			P.Dot(BadgeCenter, 15.0f, Amber);
+			P.Text(FString::FromInt(Idx + 1), EGTUIFont::Mono, kMinTextPx, BadgeCenter + FVector2f(0.0f, -13.0f), Night, EGTUIAlign::Center);
+			P.Text(Cards[Idx].Title, EGTUIFont::Mono, kMinTextPx, FVector2f(Cx + 52.0f, StripY + 12.0f), White, EGTUIAlign::Left, 0.03f);
+			P.Text(Cards[Idx].Sub, EGTUIFont::Sans, kMinTextPx, FVector2f(Cx + 52.0f, StripY + 40.0f), Label, EGTUIAlign::Left);
+
+			P.RoundRect(FVector2f(Cx, Cy), FVector2f(CardW, CardH), kPanelRadius, WithAlpha(Night, 0.0f), GlassEdge, 1.5f);
 		}
-	}
-	if (!M.ObjectiveText.empty())
-	{
-		for (const FString& Line : P.Wrap(U(M.ObjectiveText), EGTUIFont::Sans, 30.0f, Cw - 60.0f))
-		{
-			P.Text(Line, EGTUIFont::Sans, 30.0f, FVector2f(Cx + 30.0f, Yt), Text);
-			Yt += 40.0f;
-		}
-	}
-	for (const FString& Line : P.Wrap(TEXT("A radar sees everything above its horizon. Stay under it."), EGTUIFont::Sans, 30.0f, Cw - 60.0f))
-	{
-		if (!GTRadarRules()) { break; }   // 2026-11-19 freeze: no radar copy
-		P.Text(Line, EGTUIFont::Sans, 30.0f, FVector2f(Cx + 30.0f, Yt), Text);
-		Yt += 40.0f;
 	}
 
-	// Legend: what the colours in the world mean. Vector layers only when the mission really has them.
+	// High-level "HOW POINTS ARE CALCULATED" compact 3-column bar (Y = 666..796, X = 54..942).
 	Enter(2);
-	Yt += 22.0f;
-	struct FLegend { const TCHAR* Text; FRgba Color; bool bPreview; };
-	TArray<FLegend> Legend;
-	if (GTRadarRules())
 	{
-		Legend.Add({ TEXT("Radar floor. Above this, you are seen."), Red, false });
-		Legend.Add({ TEXT("Masked. Terrain hides you, and the structures beside you."), Cyan, false });
-	}
-	Legend.Add({ TEXT("Suggested route. Not the only one."), Amber, false });
-	bool bVectorReady = false;
-	for (const FGTAircraftChoice& Ac : S.Aircraft) { if (Ac.Id == Aircraft && Ac.bVectorLayersReady) { bVectorReady = true; } }
-	if (bVectorReady) { Legend.Add({ TEXT("Vector layers. Lines and areas draped on the terrain."), Hex(0xF2D16B), true }); }
-	for (const FLegend& L : Legend)
-	{
-		P.Rect(FVector2f(Cx + 30.0f, Yt + 13.0f), FVector2f(34.0f, 8.0f), L.Color);
-		const TArray<FString> Lines = P.Wrap(FString(L.Text), EGTUIFont::Sans, 26.0f, Cw - 60.0f - 56.0f);
-		float Yl = Yt;
-		for (const FString& Line : Lines)
+		constexpr float ScoreY = 666.0f;
+		constexpr float ScoreH = 130.0f;
+		P.Glass(FVector2f(LeftX, ScoreY), FVector2f(PanelW, ScoreH));
+		P.Label(TEXT("HOW POINTS ARE CALCULATED"), FVector2f(LeftX + 24.0f, ScoreY + 14.0f), Amber);
+
+		struct FScoreCol
 		{
-			P.Text(Line, EGTUIFont::Sans, 26.0f, FVector2f(Cx + 30.0f + 56.0f, Yl), Text);
-			Yl += 33.0f;
-		}
-		if (L.bPreview)
+			const TCHAR* Head;
+			const TCHAR* Body;
+		};
+		const FScoreCol ScoreCols[3] = {
+			{ TEXT("GATES & STREAK"), TEXT("Hit rings & bullseyes for up to 3x streak") },
+			{ TEXT("SPEED VS PAR"),   TEXT("Beat par time for a faster speed bonus") },
+			{ TEXT("TARGET SCAN"),    TEXT("Nail the 4-button combo for +5,000 pts") }
+		};
+		constexpr float PadX = 24.0f;
+		constexpr float ColGap = 24.0f;
+		const float ColW = (PanelW - 2.0f * PadX - 2.0f * ColGap) / 3.0f;
+		for (int32 ColIdx = 0; ColIdx < 3; ++ColIdx)
 		{
-			P.Label(U(kTechnologyPreview), FVector2f(Cx + 30.0f + 56.0f, Yl), Mute, EGTUIAlign::Left, kMinTextPx);
-			Yl += 30.0f;
+			const float ColX = LeftX + PadX + static_cast<float>(ColIdx) * (ColW + ColGap);
+			if (ColIdx > 0)
+			{
+				P.Rect(FVector2f(ColX - 0.5f * ColGap, ScoreY + 46.0f), FVector2f(1.5f, ScoreH - 60.0f), WithAlpha(White, 0.14f));
+			}
+			P.Text(ScoreCols[ColIdx].Head, EGTUIFont::Mono, kMinTextPx, FVector2f(ColX, ScoreY + 44.0f), White, EGTUIAlign::Left, 0.04f);
+			const TArray<FString> Lines = P.Wrap(FString(ScoreCols[ColIdx].Body), EGTUIFont::Sans, kMinTextPx, ColW);
+			float LineY = ScoreY + 72.0f;
+			for (int32 LineIdx = 0; LineIdx < FMath::Min(Lines.Num(), 2); ++LineIdx)
+			{
+				P.Text(Lines[LineIdx], EGTUIFont::Sans, kMinTextPx, FVector2f(ColX, LineY), Label, EGTUIAlign::Left);
+				LineY += 24.0f;
+			}
 		}
-		Yt = Yl + 10.0f;
 	}
 
-	// Three numbers.
+	// Action Pills (Y = 814..894): Primary "Start flight" + Secondary "Back to missions" + subtle auto-start timer.
 	Enter(3);
-	const float Ny = Cy + Ch - 128.0f;
-	// (2026-11-12: the synthetic-mission label that used to sit here is gone: no disclaimer copy in the experience, Jake's call.)
-	P.Rect(FVector2f(Cx + 30.0f, Ny - 16.0f), FVector2f(Cw - 60.0f, 1.0f), WithAlpha(White, 0.18f));
-	DrawStatBlock(FVector2f(Cx + 30.0f, Ny), TEXT("Distance"), U(FormatKm(M.RouteLengthM)), White, 70.0f);
 	{
-		// A mission with a radar max range shows it. A real mission has none (gt-radar did not invent one), so the tile says what we can compute
-		// from mission data: the straight-line distance from the radar to the middle of the route. No radar: no number.
-		const double ToRoute = M.bHasRadar ? RadarToRouteMiddleM(M.Route, M.Radar) : 0.0;
-		if (!GTRadarRules()) {}
-		else if (M.bHasRadar && M.RadarMaxRangeM > 0.0) { DrawStatBlock(FVector2f(Cx + 270.0f, Ny), TEXT("Radar range"), U(FormatKm(M.RadarMaxRangeM)), White, 70.0f); }
-		else if (ToRoute > 0.0) { DrawStatBlock(FVector2f(Cx + 270.0f, Ny), TEXT("Radar to route"), U(FormatDistance(ToRoute)), White, 70.0f); }
+		constexpr float PillY = 814.0f;
+		const FVector2f StartSz = PromptPill(ActionPrompt("confirm"), TEXT("Start flight"), FVector2f(LeftX, PillY), GTUIMakeTarget(EGTUITargetKind::PromptA), true, true);
+
+		FPrompt BackPr = ActionPrompt("back");
+		BackPr.KeyGlyph = "BKSP";
+		BackPr.KeyHint = "Backspace or Esc";
+		PromptPill(BackPr, TEXT("Back to missions"), FVector2f(LeftX + StartSz.X + 18.0f, PillY), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
+
+		if (M.AutoLaunchSecondsRemaining > 0.0)
+		{
+			const int32 SecLeft = FMath::Max(1, FMath::CeilToInt(static_cast<float>(M.AutoLaunchSecondsRemaining)));
+			P.Text(FString::Printf(TEXT("AUTO-START IN %d S"), SecLeft), EGTUIFont::Mono, kMinTextPx, FVector2f(LeftX + PanelW, PillY + 22.0f), Label, EGTUIAlign::Right, 0.05f);
+		}
 	}
-	DrawStatBlock(FVector2f(Cx + 570.0f, Ny), TEXT("Par time"), U(FormatPar(M.ParSeconds)), Amber, 70.0f);
-
-	// Hologram HUD: thin cyan corner brackets on the mission card, matching the 3D slab behind it.
-	P.Brackets(FVector2f(Cx - 6.0f, Cy - 6.0f), FVector2f(Cw + 12.0f, Ch + 12.0f), WithAlpha(Cyan, 0.85f), 34.0f, 3.0f);
-
-	// Prompts: one row under the card.
-	Enter(4);
-	float Xp = Cx;
-	const float Yp = Cy + Ch + 20.0f;
-	Xp += PromptPill(ActionPrompt("confirm"), TEXT("Launch"), FVector2f(Xp, Yp), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true).X + 14.0f;
-	// (2026-11-13 r7: the Radar floor and Lens buttons are gone from the Brief, Jake's call; the radar coverage stays drawn in the hologram.)
-	(void)Xp;
-
-	// Auto-launch.
-	Enter(1);
-	{
-		const float Aw = 300.0f;
-		const float Ax = RightX(Aw);
-		P.Glass(FVector2f(Ax, kMargin), FVector2f(Aw, 108.0f));
-		P.Label(TEXT("Auto-launch"), FVector2f(Ax + 24.0f, kMargin + 16.0f));
-		P.Text(U(FormatClock(FMath::CeilToDouble(M.AutoLaunchSecondsRemaining))), EGTUIFont::Display, 66.0f, FVector2f(Ax + 24.0f, kMargin + 38.0f), White);
-	}
-
-	// (2026-11-13 r7: the relay-site plan window is gone from the Brief, Jake's call.)
 	EndEnter();
 }
 
@@ -938,11 +1148,16 @@ void GTUIPaintScreen(FGTUIPainter& Painter, const FGTUIPaintContext& Context)
 	}
 	Painter.SetHitList(Context.Hits);
 	Painter.SetHovered(Context.Hovered);
+	// [Gemini GEM-UI] Let gt.UI.GlassBlurInFly disable expensive Slate blur passes during flight while keeping frosted glass on menus.
+	const EGTFlowState CurState = Context.Snapshot.State;
+	Painter.SetInFly(CurState == EGTFlowState::Fly || CurState == EGTFlowState::Launch || CurState == EGTFlowState::Acquire);
 	Kit.Backdrop();
 	// While the world loads and the loading screen is fully up, the state's own screen is not drawn at all (no prompt, no hit target: nothing
 	// to press until the picture is ready). During the fade-out it is drawn underneath, so the loading screen dissolves into it.
+	// [Gemini GEM-UI] Also keep the underlying screen painted during the 0.30 s fade-in so Choose does not snap off for 1 frame.
 	const FGTLoadingState& Loading = Context.Snapshot.Loading;
-	const bool bCovered = Loading.bActive && Loading.RevealSeconds < 0.0;
+	const float LoadFadeIn = Loading.bLaunch ? 1.0f : GTUI::SmoothStep(GTUI::Clamp01(static_cast<float>(Loading.ElapsedSeconds) / 0.30f));
+	const bool bCovered = Loading.bActive && Loading.RevealSeconds < 0.0 && LoadFadeIn >= 0.99f;
 	if (!bCovered)
 	{
 		switch (Context.Snapshot.State)
@@ -958,10 +1173,57 @@ void GTUIPaintScreen(FGTUIPainter& Painter, const FGTUIPaintContext& Context)
 		case EGTFlowState::Debrief: Kit.Debrief(); break;
 		case EGTFlowState::Recap: Kit.Recap(); break;
 		}
+		if (Context.Snapshot.State == EGTFlowState::Debrief || Context.Snapshot.State == EGTFlowState::Recap) { Kit.PostMissionCountdown(); }
+		if (Context.Snapshot.bAttractDemo)
+		{
+			// [Gemini GEM-UI] Idle booth attract banner: click or press any button to interrupt cleanly to Choose.
+			using namespace GTUI;
+			Painter.ClearGroup();
+			Painter.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::WallStart), FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, kDesignHeight));
+			// A clear, solid button (no countdown or timer anywhere): the whole screen is the click target and any pad, key or stick input also ends the demo.
+			const FString DemoCopy = TEXT("PRESS ANY BUTTON TO PLAY");
+			const float CopyW = Painter.MeasureText(DemoCopy, EGTUIFont::Mono, 40.0f, 0.08f).X;
+			const float PillW = CopyW + 130.0f;
+			const float PillH = 96.0f;
+			const float PillX = 0.5f * (kDesignWidth - PillW);
+			const float PillY = kContentBottom - PillH - 10.0f;
+			const float PulseAlpha = 0.80f + 0.20f * FMath::Sin(Context.Anim.TimeSeconds * 3.2f);
+			Painter.RoundRect(FVector2f(PillX, PillY), FVector2f(PillW, PillH), 18.0f, WithAlpha(Amber, 0.97f), WithAlpha(White, PulseAlpha), 3.0f);
+			Painter.Text(DemoCopy, EGTUIFont::Mono, 40.0f, FVector2f(PillX + 0.5f * PillW, PillY + 0.5f * PillH - 24.0f), Night, EGTUIAlign::Center, 0.08f);
+		}
 	}
 	Kit.Loading();
 	Kit.Footer();
 	Kit.DevHints();
 	Kit.GalleryTag();
+	Kit.SettingsMenu();
+	if (Context.Snapshot.bQuitConfirmOpen)
+	{
+		// [Gemini GEM-30] Centered Esc quit confirmation modal over a full-bleed backdrop scrim.
+		using namespace GTUI;
+		Painter.ClearGroup();
+		Painter.FullBleed(WithAlpha(Night, 0.72f));
+		Painter.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::QuitCancel), FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, kDesignHeight));
+		constexpr float BoxW = 580.0f, BoxH = 260.0f;
+		const float BoxX = 0.5f * (kDesignWidth - BoxW);
+		const float BoxY = 0.5f * (kDesignHeight - BoxH);
+		Painter.RoundRect(FVector2f(BoxX, BoxY), FVector2f(BoxW, BoxH), kPanelRadius, WithAlpha(Night, 0.94f), WithAlpha(Amber, 0.85f), 2.0f);
+		Painter.Text(TEXT("QUIT TERRAIN RUN?"), EGTUIFont::Display, 46.0f, FVector2f(BoxX + 0.5f * BoxW, BoxY + 34.0f), White, EGTUIAlign::Center, 0.04f);
+		Painter.Text(TEXT("Press Enter / A to quit, or Esc / B to stay."), EGTUIFont::Sans, 24.0f, FVector2f(BoxX + 0.5f * BoxW, BoxY + 104.0f), Label, EGTUIAlign::Center);
+		constexpr float BtnW = 220.0f, BtnH = 60.0f, BtnGap = 24.0f;
+		const float BtnY = BoxY + BoxH - BtnH - 34.0f;
+		const float QuitX = BoxX + 0.5f * BoxW - BtnW - 0.5f * BtnGap;
+		const float CancelX = BoxX + 0.5f * BoxW + 0.5f * BtnGap;
+		const FGTUITarget QuitT = GTUIMakeTarget(EGTUITargetKind::QuitConfirm);
+		const FGTUITarget CancelT = GTUIMakeTarget(EGTUITargetKind::QuitCancel);
+		const bool bQuitHov = Context.Hovered.Same(QuitT);
+		const bool bCancelHov = Context.Hovered.Same(CancelT);
+		Painter.RegisterTarget(QuitT, FVector2f(QuitX, BtnY), FVector2f(BtnW, BtnH));
+		Painter.RoundRect(FVector2f(QuitX, BtnY), FVector2f(BtnW, BtnH), 10.0f, bQuitHov ? Amber : WithAlpha(Amber, 0.85f), White, bQuitHov ? 2.5f : 1.0f);
+		Painter.Text(TEXT("QUIT"), EGTUIFont::Mono, 24.0f, FVector2f(QuitX + 0.5f * BtnW, BtnY + 17.0f), Night, EGTUIAlign::Center, 0.08f);
+		Painter.RegisterTarget(CancelT, FVector2f(CancelX, BtnY), FVector2f(BtnW, BtnH));
+		Painter.RoundRect(FVector2f(CancelX, BtnY), FVector2f(BtnW, BtnH), 10.0f, WithAlpha(Night, 0.88f), bCancelHov ? Amber : GlassEdge, bCancelHov ? 2.5f : 1.5f);
+		Painter.Text(TEXT("CANCEL"), EGTUIFont::Mono, 24.0f, FVector2f(CancelX + 0.5f * BtnW, BtnY + 17.0f), White, EGTUIAlign::Center, 0.08f);
+	}
 	Kit.Cursor();
 }

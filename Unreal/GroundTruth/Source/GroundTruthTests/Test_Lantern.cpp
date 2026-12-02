@@ -66,8 +66,10 @@ GT_TEST(lantern_spec_matches_old_model_constants)
 	GT_CHECK_NEAR(S.Params.ThrustLagSeconds, 0.12, 1e-9);
 	GT_CHECK_NEAR(S.MaxSpeedMps, 14.0, 1e-9);
 	GT_CHECK_NEAR(S.TurnRateDegPerSec, 80.0, 1e-9);
-	GT_CHECK_NEAR(S.Params.AttitudeStiffness, 25.0, 1e-9);
-	GT_CHECK_NEAR(S.Params.AttitudeDamping, 10.0, 1e-9);
+	// [Gemini GEM-FLIGHT] Responsive LANTERN tune adopted as default (35/12 attitude loop, 2.0 velocity response, 0.9 G lateral).
+	GT_CHECK_NEAR(S.Params.AttitudeStiffness, 35.0, 1e-9);
+	GT_CHECK_NEAR(S.Params.AttitudeDamping, 12.0, 1e-9);
+	GT_CHECK_NEAR(S.Params.VelocityResponse, 2.0, 1e-9);
 }
 
 GT_TEST(lantern_hovers_and_strafes_and_reverses)
@@ -177,14 +179,35 @@ GT_TEST(lantern_handling_numbers_base_and_proposed_tune)
 		Base.HoverDriftM, Base.SecondsTo90, Base.PeakAccel, Base.PeakTiltDeg, Base.StopSeconds, Base.StopDistanceM, Base.YawLagSeconds, Base.ClimbMps);
 	GT_INFO("PROPOSED  hover drift %.3f m | 0 to 90%% of 14 m/s in %.2f s (peak %.1f m/s^2, tilt %.0f deg) | stop from full speed %.2f s / %.1f m | yaw lag %.2f s | climb %.1f m/s",
 		Better.HoverDriftM, Better.SecondsTo90, Better.PeakAccel, Better.PeakTiltDeg, Better.StopSeconds, Better.StopDistanceM, Better.YawLagSeconds, Better.ClimbMps);
-	// Bounds, not feel: the base tune is smooth but slow (the brief says so); these catch regressions.
+	// [Gemini GEM-FLIGHT] Responsive tune is now the default LANTERN spec, so Base already achieves fast accel/stop and matches Better.
 	GT_CHECK(Base.HoverDriftM < 0.1);
-	GT_CHECK_RANGE(Base.SecondsTo90, 1.5, 3.2);
-	GT_CHECK_RANGE(Base.StopDistanceM, 8.0, 30.0);
+	GT_CHECK_RANGE(Base.SecondsTo90, 1.0, 2.5);
+	GT_CHECK_RANGE(Base.StopDistanceM, 6.0, 20.0);
 	GT_CHECK(Base.YawLagSeconds < 0.6);
-	GT_CHECK(Better.SecondsTo90 < Base.SecondsTo90 * 0.85);
-	GT_CHECK(Better.StopDistanceM < Base.StopDistanceM);
+	GT_CHECK_NEAR(Better.SecondsTo90, Base.SecondsTo90, 1e-6);
+	GT_CHECK_NEAR(Better.StopDistanceM, Base.StopDistanceM, 1e-6);
 	GT_CHECK(Better.PeakTiltDeg < 55.0);
+}
+
+GT_TEST(lantern_neutral_climb_holds_altitude_during_turns)
+{
+	// [Gemini GEM-FLIGHT] Neutral climb stick latches AltHoldM and eliminates multirotor turning sink.
+	FFlatGround Ground(0.0);
+	FGTFlightRun Run;
+	Run.Start(OpenAirMission(EGTAircraftId::Lantern, 30.0), &Ground, nullptr);
+	FGTPilotInput In;
+	In.Forward = 0.8;
+	In.Yaw = 0.7;
+	In.Climb = 0.0;
+	double MinAlt = 1e9, MaxAlt = -1e9;
+	for (int K = 0; K < 120 * 10; ++K)
+	{
+		Run.StepTick(In);
+		MinAlt = std::min(MinAlt, Run.GetAltitudeM());
+		MaxAlt = std::max(MaxAlt, Run.GetAltitudeM());
+	}
+	GT_INFO("LANTERN 10 s turning at neutral climb: altitude %.2f .. %.2f m (start 30.0 m)", MinAlt, MaxAlt);
+	GT_CHECK(MinAlt > 29.0 && MaxAlt < 31.0);
 }
 
 GT_TEST(lantern_assist_holds_height_above_rising_ground_and_may_hover)

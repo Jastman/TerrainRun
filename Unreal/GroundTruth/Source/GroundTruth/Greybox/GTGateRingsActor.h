@@ -45,6 +45,15 @@ public:
 	 * goal on the ground in core metres. Drawn in flight and in the pre-run overview (dim), gone after the run. Works without gates.
 	 */
 	void BuildFinale(const FGTVec3& CentreM, double RadiusM, const FGTGeoMapper& Mapper);
+	/**
+	 * AERIAL finale (2026-12-02, Jake: on Glass Canyon the green dome sat on the street under the tower, so it read as "go down to the ground to get in"): the SCAN PORTAL,
+	 * used when the scan target is a real building seen from a high flight level. A hexagonal frame (a gate is a circle) standing in the air at the flight height, facing
+	 * along the approach, with two smaller echo frames beyond it (a fly-through tunnel pointing at the target), a bright scan line sweeping down across it and a small
+	 * targeting reticle in the middle. No ground ring, dome or beam. CentreM is the GOAL centre with its Z at the flight height (absolute core metres); ForwardM the
+	 * horizontal direction of the final approach. The portal plane stands one goal radius before the centre: the goal test is the horizontal circle, so on the
+	 * route flying through the portal IS entering the goal.
+	 */
+	void BuildFinaleAerial(const FGTVec3& CentreM, const FGTVec3& ForwardM, double RadiusM, const FGTGeoMapper& Mapper);
 	/** False when the run has gates switched off: the rings are not drawn (the finale still is). */
 	void SetGatesDrawn(bool bDrawn) { bGatesDrawn = bDrawn; }
 	/** The run's gate states (the pawn calls this every frame). */
@@ -54,7 +63,11 @@ public:
 	UFUNCTION()
 	void HandleGatePassed(int32 Streak, int32 GateIndex, int32 Points, bool bBullseye);
 
+	/** Hides the finale marker (dome, ground ring, beam at the relay) while true: a scan target that is a real building (splat_targets.json "scene_target") marks itself once the Scan starts. */
+	void SetFinaleSuppressed(bool bSuppressed) { bFinaleSuppressed = bSuppressed; }
+
 private:
+	bool bFinaleSuppressed = false;
 	struct FGateFrame
 	{
 		FVector CentreLocal = FVector::ZeroVector;    // relative to the actor origin, centimetres
@@ -63,9 +76,14 @@ private:
 		double RadiusM = 18.0;
 	};
 
-	void AppendRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusScale, double TubeM, const FColor& Colour, bool bTube) const;
+	void AppendRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusScale, double TubeM, const FColor& Colour, bool bTube, float HaloScale = 1.0f) const;
 	void AppendFinale(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocation, double Now, bool bOverview) const;
 	void AppendFlatRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusM, double WidthM, const FColor& Colour) const;
+	/** The last gate's four pips (2026-12-02): small squares along the top of the inside of the ring; the first Lit are bright, the rest dim. Alpha is 0..1 (the gate's own fade). */
+	void AppendGatePips(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, int32 Lit, float Alpha) const;
+	void AppendScanPortal(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocation, double Now, bool bOverview, bool bPreview) const;
+	/** A regular polygon frame (a square-section tube, vertices at 0, 360/Sides ... degrees in the frame's Y-Z plane, so a hexagon has flat top and bottom) with a soft halo. */
+	void AppendPolyFrame(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double CircumRadiusM, int32 Sides, double TubeM, const FColor& Colour, float HaloScale) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Gates")
 	TObjectPtr<UGTCueMeshComponent> Mesh;
@@ -82,4 +100,6 @@ private:
 	bool bHasFinale = false;
 	FVector FinaleWorld = FVector::ZeroVector;
 	double FinaleRadiusM = 0.0;
+	bool bFinaleAerial = false;           // the scan portal instead of the ground dome
+	FQuat FinaleFrame = FQuat::Identity;  // aerial only: X along the approach, Y right, Z up
 };

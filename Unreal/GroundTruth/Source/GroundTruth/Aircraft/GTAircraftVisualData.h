@@ -14,6 +14,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <utility>
@@ -52,6 +53,32 @@ struct FGTPropSpinSpec
 	double MaxStepFraction = 0.4;
 };
 
+/**
+ * A moving control surface (elevon, rudder; 2026-11-28, boost session): its own mesh, turned about a hinge line in the aircraft frame (Unreal cm,
+ * the body's origin) by a deflection mixed from the pitch, roll and yaw demand. Positive deflection is a turn of +angle about the unit axis
+ * HingeA -> HingeB (FQuat(Axis, +Angle)); the data orders the two points so that positive is trailing edge up (elevons) or trailing edge right (rudders).
+ */
+struct FGTControlSurface
+{
+	FGTVisualPart Part;
+	double HingeACm[3] = { 0.0, 0.0, 0.0 };
+	double HingeBCm[3] = { 0.0, 0.0, 0.0 };
+	/** Degrees of deflection per unit demand (demand is -1..1: pitch up, roll right, yaw right positive). */
+	double PitchDeg = 0.0;
+	double RollDeg = 0.0;
+	double YawDeg = 0.0;
+	/** The deflection never exceeds this, degrees. */
+	double MaxDeg = 20.0;
+};
+
+/** Pitch, roll and yaw demand for the control surfaces, each -1..1 (pitch up, roll right, yaw right positive). */
+struct FGTSurfaceDemand
+{
+	double Pitch = 0.0;
+	double Roll = 0.0;
+	double Yaw = 0.0;
+};
+
 struct FGTAircraftVisualSpec
 {
 	std::string Name;
@@ -69,6 +96,13 @@ struct FGTAircraftVisualSpec
 	/** Shown only while the gear is down (skids, landing gear). */
 	std::vector<FGTVisualPart> GroundParts;
 	FGTPropSpinSpec Spin;
+	/** Moving control surfaces. When present, Body is the model with the surfaces cut out; if any surface mesh is missing, BodyWithoutSurfaces
+	 *  (the uncut model) is shown instead and nothing moves. */
+	std::vector<FGTControlSurface> Surfaces;
+	FGTVisualPart BodyWithoutSurfaces;
+	bool bHasBodyWithoutSurfaces = false;
+	/** Seconds for a surface to close about 63 percent of a change in deflection (servo lag on screen). */
+	double SurfaceSeconds = 0.08;
 };
 
 struct FGTAircraftVisualTable
@@ -134,6 +168,37 @@ inline double GTWrapDegrees(double Degrees)
 	double R = std::fmod(Degrees, 360.0);
 	if (R < 0.0) { R += 360.0; }
 	return R;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Control surface rules
+// ---------------------------------------------------------------------------------------------------------------------
+
+inline double GTClampUnit(double V) { return std::isfinite(V) ? std::min(1.0, std::max(-1.0, V)) : 0.0; }
+
+/**
+ * The surface demand from the stick and the aircraft's body rates, so the surfaces lead with the stick (the player) and also follow what the aircraft
+ * actually does (scripted pilots, the autopilot, the attract loop, where the stick is zero). Rates are radians per second in the body frame,
+ * pitch up, roll right and yaw right positive. Presentation only.
+ */
+inline FGTSurfaceDemand GTSurfaceDemandFrom(double StickPitch, double StickRoll, double StickYaw, double PitchRate, double RollRate, double YawRate)
+{
+	const double Stick = 0.55;
+	auto Rate = [](double R, double Ref) { return std::isfinite(R) ? R / Ref : 0.0; };
+	FGTSurfaceDemand D;
+	D.Pitch = GTClampUnit(Stick * GTClampUnit(StickPitch) + Rate(PitchRate, 0.35));
+	D.Roll = GTClampUnit(Stick * GTClampUnit(StickRoll) + Rate(RollRate, 1.2));
+	// A little rudder with the roll stick (an aileron-rudder interconnect): a bank-to-turn aircraft still shows its rudders in a turn.
+	D.Yaw = GTClampUnit(Stick * GTClampUnit(StickYaw) + 0.3 * GTClampUnit(StickRoll) + Rate(YawRate, 0.4));
+	return D;
+}
+
+/** The deflection a surface goes to for a demand, degrees, within +-MaxDeg. */
+inline double GTSurfaceTargetDeg(const FGTControlSurface& S, const FGTSurfaceDemand& D)
+{
+	const double Raw = S.PitchDeg * GTClampUnit(D.Pitch) + S.RollDeg * GTClampUnit(D.Roll) + S.YawDeg * GTClampUnit(D.Yaw);
+	const double Max = std::max(0.0, S.MaxDeg);
+	return std::isfinite(Raw) ? std::min(Max, std::max(-Max, Raw)) : 0.0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -308,6 +373,49 @@ inline bool GTParseAircraftVisuals(const std::string& Text, FGTAircraftVisualTab
 				FGTVisualPart Part;
 				if (!ReadPart(Ground->Items[G], Name + ".ground_parts[" + std::to_string(G) + "]", false, Part, Error)) { return false; }
 				Spec.GroundParts.push_back(Part);
+			}
+		}
+		if (const FGTJsonValue* Surfaces = Node.Find("surfaces"))
+		{
+			if (!Surfaces->IsArray()) { return Fail(Error, Name, "surfaces must be an array"); }
+			for (size_t S = 0; S < Surfaces->Items.size(); ++S)
+			{
+				const std::string Where = Name + ".surfaces[" + std::to_string(S) + "]";
+				const FGTJsonValue& SNode = Surfaces->Items[S];
+				FGTControlSurface Surface;
+				if (!ReadPart(SNode, Where, false, Surface.Part, Error)) { return false; }
+				bool bA = false, bB = false;
+				if (!ReadNumbers(SNode, "hinge_a_cm", 3, Surface.HingeACm, bA) || !ReadNumbers(SNode, "hinge_b_cm", 3, Surface.HingeBCm, bB) || !bA || !bB)
+				{
+					return Fail(Error, Where, "hinge_a_cm and hinge_b_cm must each be three finite numbers");
+				}
+				const double DX = Surface.HingeBCm[0] - Surface.HingeACm[0], DY = Surface.HingeBCm[1] - Surface.HingeACm[1], DZ = Surface.HingeBCm[2] - Surface.HingeACm[2];
+				if (std::sqrt(DX * DX + DY * DY + DZ * DZ) < 1.0) { return Fail(Error, Where, "hinge_a_cm and hinge_b_cm must be at least 1 cm apart"); }
+				for (const std::pair<const char*, double*>& Gain : { std::pair<const char*, double*>("pitch_deg", &Surface.PitchDeg),
+					std::pair<const char*, double*>("roll_deg", &Surface.RollDeg), std::pair<const char*, double*>("yaw_deg", &Surface.YawDeg) })
+				{
+					if (SNode.Find(Gain.first) && (!SNode.GetNumber(Gain.first, *Gain.second) || !Finite(*Gain.second) || std::fabs(*Gain.second) > 45.0))
+					{
+						return Fail(Error, Where, std::string(Gain.first) + " must be a number in [-45, 45]");
+					}
+				}
+				if (SNode.Find("max_deg") && (!SNode.GetNumber("max_deg", Surface.MaxDeg) || !Finite(Surface.MaxDeg) || Surface.MaxDeg <= 0.0 || Surface.MaxDeg > 45.0))
+				{
+					return Fail(Error, Where, "max_deg must be in (0, 45]");
+				}
+				Spec.Surfaces.push_back(Surface);
+			}
+		}
+		if (const FGTJsonValue* Uncut = Node.Find("body_without_surfaces"))
+		{
+			if (!ReadPart(*Uncut, Name + ".body_without_surfaces", false, Spec.BodyWithoutSurfaces, Error)) { return false; }
+			Spec.bHasBodyWithoutSurfaces = true;
+		}
+		if (Node.Find("surface_seconds"))
+		{
+			if (!Node.GetNumber("surface_seconds", Spec.SurfaceSeconds) || !Finite(Spec.SurfaceSeconds) || Spec.SurfaceSeconds < 0.01 || Spec.SurfaceSeconds > 1.0)
+			{
+				return Fail(Error, Name, "surface_seconds must be in [0.01, 1]");
 			}
 		}
 		if (!Spec.Rotors.empty())

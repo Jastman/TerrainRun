@@ -168,15 +168,25 @@ GT_TEST(real_missions_json_lists_the_locked_missions_first_and_hides_the_superse
 	std::string Error;
 	GT_CHECK_MSG(GTListGreyboxMissions(Text, L, Error), "%s", Error.c_str());
 	GT_CHECK(GTListGreyboxMissions(Text, All, Error, true));
-	GT_CHECK(All.size() >= 9 && L.size() == All.size() - 4);      // hidden: Milford r1 and r2, the Hells gully and the Snake variant. The unbuilt TR-01 Manhattan, TR-02 Aurland and TR-03 Wadi Rum candidates are listed (locked pins) but never chosen (2026-11-13)
+	GT_CHECK(All.size() >= 9 && L.size() == All.size() - 4);      // [Gemini GEM-UI-1] hidden: Milford r1 and r2, Hells, Snake (4); both real_lantern_zion and real_lantern_manhattan are visible alongside Waimea & Lauterbrunnen
 	for (const FGTMissionListing& M : L)
 	{
 		GT_CHECK_MSG(M.MissionId.rfind("real_petrel_milford", 0) != 0 && M.MissionId != "real_petrel_hells", "%s is visible", M.MissionId.c_str());
 	}
-	GT_CHECK(L[0].MissionId == "vr_petrel_kauai_waimea" && L[1].MissionId == "real_lantern_zion");    // PLAN v0.8.8: Waimea Canyon first (Na Pali parked, box fix pending)
+	GT_CHECK(L[0].MissionId == "vr_petrel_kauai_waimea");    // PLAN v0.8.8: Waimea Canyon first (Na Pali parked, box fix pending)
 	GT_CHECK(GTChooseMissionIdForAircraft(L, "PETREL", true) == "vr_petrel_kauai_waimea");
+	// Both real_lantern_zion and real_lantern_manhattan are visible for LANTERN (Choose offers both; Zion precedes Manhattan in missions.json).
+	{
+		bool bHasZion = false, bHasManhattan = false;
+		for (const FGTMissionListing& M : L)
+		{
+			if (M.MissionId == "real_lantern_zion") { bHasZion = true; }
+			if (M.MissionId == "real_lantern_manhattan") { bHasManhattan = true; }
+		}
+		GT_CHECK(bHasZion && bHasManhattan);
+	}
 	GT_CHECK(GTChooseMissionIdForAircraft(L, "LANTERN", true) == "real_lantern_zion");
-	GT_CHECK(GTChooseMissionIdForAircraft(L, "HALCYON", true) == "real_halcyon_wadirum");          // promoted from candidate 2026-11-17 (first complete draft: one real mission per aircraft)
+	GT_CHECK(GTChooseMissionIdForAircraft(L, "HALCYON", true) == "real_halcyon_lauterbrunnen");    // promoted from candidate 2026-11-17 (Wadi Rum); moved to Lauterbrunnen 2026-11-28
 	GT_CHECK(GTChooseMissionIdForAircraft(L, "HALCYON", false) == "synthetic_halcyon");
 	{
 		int Candidates = 0;
@@ -186,23 +196,26 @@ GT_TEST(real_missions_json_lists_the_locked_missions_first_and_hides_the_superse
 			++Candidates;
 			GT_CHECK_MSG(M.bHasOrigin && !M.PinLabel.empty(), "%s needs an origin and a pin_label to be a locked pin", M.MissionId.c_str());
 		}
-		GT_CHECK(Candidates >= 2);   // Manhattan and Aurland stay candidates; Wadi Rum is a mission now
+		GT_CHECK(Candidates >= 1);   // Aurland stays a candidate; HALCYON's TR-03 is a mission (Lauterbrunnen) and so is TR-01 Manhattan (Glass Canyon, 2026-11-29)
 	}
 	GT_CHECK(GTChooseMissionIdForAircraft(L, "PETREL", false) == "synthetic_petrel");
 	GT_CHECK(GTChooseMissionIdForAircraft(L, "LANTERN", false) == "synthetic_lantern");
 	for (const FGTMissionListing& M : All)
 	{
-		if (M.MissionId == "vr_petrel_kauai_waimea" || M.MissionId == "real_lantern_zion") { GT_CHECK(!M.bHidden && !M.bSynthetic && M.bHasRelay && M.ParSeconds > 40.0); }
-		if (M.MissionId == "real_petrel_snake") { GT_CHECK(M.bHidden && !M.bSynthetic); }     // a variant: loads by its exact id only
+		if (M.MissionId == "vr_petrel_kauai_waimea") { GT_CHECK(!M.bHidden && !M.bSynthetic && M.bHasRelay && M.ParSeconds > 30.0); }  // S5 shortened Waimea to 929 m, par 33.2 s
+		if (M.MissionId == "real_lantern_manhattan" || M.MissionId == "real_lantern_zion") { GT_CHECK(!M.bHidden && !M.bSynthetic && M.bHasRelay && M.ParSeconds > 40.0); }
+		if (M.MissionId == "real_petrel_snake") { GT_CHECK(M.bHidden && !M.bSynthetic); }     // variant: loads by its exact id only
 	}
-	// By aircraft the loader gets the locked missions; the hidden ones load only by their exact id.
+	// By aircraft the loader gets the visible missions; hidden ones load only by their exact id.
 	FGTGreyboxMission M;
 	GT_CHECK_MSG(GTLoadGreyboxMission(Text, GTRMReader(), "PETREL", "", M, Error), "%s", Error.c_str());
 	GT_CHECK(M.MissionId == "vr_petrel_kauai_waimea");
 	GT_CHECK_MSG(GTLoadGreyboxMission(Text, GTRMReader(), "PETREL", "real_petrel_snake", M, Error), "%s", Error.c_str());
 	GT_CHECK(M.MissionId == "real_petrel_snake" && M.bHasCorridor);
-	GT_CHECK_MSG(GTLoadGreyboxMission(Text, GTRMReader(), "LANTERN", "", M, Error), "%s", Error.c_str());
-	GT_CHECK(M.MissionId == "real_lantern_zion");
+	GT_CHECK_MSG(GTLoadGreyboxMission(Text, GTRMReader(), "LANTERN", "real_lantern_manhattan", M, Error), "%s", Error.c_str());
+	GT_CHECK(M.MissionId == "real_lantern_manhattan" && M.bHasCorridor && M.Spec.Gates.size() == 8);      // Glass Canyon NYC (6th Avenue -> Rockefeller Center at 120 m, 2026-12-01), 8 slalom gates at 110 m
+	GT_CHECK_MSG(GTLoadGreyboxMission(Text, GTRMReader(), "LANTERN", "real_lantern_zion", M, Error), "%s", Error.c_str());
+	GT_CHECK(M.MissionId == "real_lantern_zion" && M.bHasCorridor && M.Spec.Gates.size() == 7);           // Zion Slot Canyon, also visible in Choose
 	GT_CHECK_MSG(GTLoadGreyboxMission(Text, GTRMReader(), "PETREL", "real_petrel_milford_r2", M, Error), "%s", Error.c_str());
 	GT_CHECK(M.MissionId == "real_petrel_milford_r2" && !M.bHasCorridor && M.CorridorError.empty());      // old missions are unchanged: no corridor
 	GT_CHECK_MSG(GTLoadGreyboxMission(Text, GTRMReader(), "PETREL", "real_petrel_hells", M, Error), "%s", Error.c_str());
@@ -214,7 +227,8 @@ namespace
 	struct FExpected { const char* Id; const char* Aircraft; double LockSeconds; double StartAglM; double LevelAglM; double LengthM; };
 	const FExpected GTRMLocked[] = {
 		{"real_petrel_snake", "PETREL", 4.0, 22.0, 20.0, 1250.0},
-		{"real_lantern_zion", "LANTERN", 4.0, 9.0, 9.0, 648.1},
+		{"real_lantern_zion", "LANTERN", 4.0, 9.0, 9.0, 633.4},    // mesa-top route, 2026-11-28
+		{"real_lantern_manhattan", "LANTERN", 4.0, 120.0, 120.0, 1014.1},    // Glass Canyon, 6th Avenue -> Rockefeller Center at 120 m (35 storeys), 30 Rock (2026-12-01, stock LANTERN)
 	};
 }
 
@@ -318,10 +332,16 @@ namespace
 		GTAdjustStartHeight(Spec, Ground, Floor, 5.0, 0.6, nullptr);       // what the pawn does before each run
 		FGTFlightRun Run;
 		Run.SetCorridor(bCorridor ? &M.Corridor : nullptr);
-		Run.Start(Spec, &Ground, &Floor, 1, false);
+		Run.Start(Spec, &Ground, &Floor, 1, false, M.GetSpecOverride());
 		FGTRoutePilotConfig C;
 		C.PreferredAglM = HugM;
 		C.SpeedFraction = SpeedFraction;
+		if (std::strcmp(E.Id, "real_lantern_manhattan") == 0)
+		{
+			C.LookaheadSeconds = 0.65;
+			C.LookaheadMinM = 22.0;
+			C.HeightLookaheadSeconds = 0.45;
+		}
 		FGTRoutePilot Pilot(Spec.Route, C);
 		for (int I = 0; I < 120 * 400 && Run.IsRunning(); ++I) { Run.StepTick(Pilot.GetInput(Run)); }
 		const FGTRunSummary S = Run.GetSummary();
@@ -430,7 +450,7 @@ GT_TEST(gates_fixture_loads_as_the_snake_sidecar_and_bad_gates_never_block_the_m
 		GT_CHECK(GTLoadGreyboxMission(Outside, GTRMReader(), "PETREL", "real_petrel_snake", O, Error));
 		GT_CHECK(O.Spec.Gates.empty() && O.GatesError.find("outside") != std::string::npos);
 	}
-	// Zion (LANTERN, 2026-11-18): its own gates file, designed with the multirotor profile: 6 gates 100 m apart, 9 m radius, no error.
+	// Zion (LANTERN, 2026-11-28 mesa-top route): its own gates file, 7 gates 85 m apart weaving left/right and 9-21 m AGL, 9 m radius, no error.
 	FGTGreyboxMission Z;
 	GT_CHECK(GTLoadGreyboxMission(GTRMMissions(), GTRMReader(), "LANTERN", "real_lantern_zion", Z, Error));
 	GT_CHECK_MSG(Z.GatesError.empty() && !Z.GatesSource.empty(), "%s", Z.GatesError.c_str());
@@ -517,6 +537,35 @@ GT_TEST(petrel_waimea_valley_run_loads_with_gates_and_the_autopilot_completes_it
 	}
 }
 
+// 2026-11-28: the packaged flow autopilot (20 m, 1.5 x cruise, gates, ceiling) hit the valley wall after HALCYON's Lauterbrunnen hairpin
+// (gate 3 -> 4) at 35.8 s, every run. At cruise it made it; the route pilot now holds cruise into sharp turns.
+GT_TEST(halcyon_lauterbrunnen_flow_autopilot_makes_the_hairpin_at_cruise_and_at_one_and_a_half)
+{
+	FGTGreyboxMission M;
+	std::string Error;
+	GT_CHECK_MSG(GTLoadGreyboxMission(GTRMMissions(), GTRMReader(), "HALCYON", "real_halcyon_lauterbrunnen", M, Error), "%s", Error.c_str());
+	FGTGridGroundQuery Ground(&M.Ground);
+	FGTGridFloorQuery Floor(&M.Floor);
+	for (double Speed : {1.0, 1.5})
+	{
+		FGTMissionSpec Spec = M.Spec;
+		FGTFlightRun Run;
+		Run.SetCorridor(M.bHasCorridor ? &M.Corridor : nullptr);
+		Run.Start(Spec, &Ground, &Floor, 1, false);
+		FGTRoutePilotConfig C;
+		C.PreferredAglM = 20.0;
+		C.SpeedFraction = Speed;
+		C.bFlyGates = true;
+		C.Ceiling = &Floor;
+		FGTRoutePilot Pilot(Spec.Route, C);
+		while (Run.IsRunning()) { Run.StepTick(Pilot.GetInput(Run)); }
+		const FGTRunSummary S = Run.GetSummary();
+		GT_INFO("Lauterbrunnen autopilot %.1fx: %s in %.1f s, gates %d of %d, contacts %d", Speed, GTOutcomeText(S.Outcome), S.FlightSeconds, S.GatesPassed, S.GatesTotal, S.Contacts);
+		GT_CHECK(S.Outcome == EGTRunOutcome::Complete);
+		GT_CHECK(S.Contacts == 0);
+	}
+}
+
 // Route claims (2026-11-09, review: a hand-written "crest and a long drop" was not backed by the route): visitor screens claim bends, a crest, a drop,
 // exposed stretches and gates only from MEASURED route facts above data thresholds, and never a fact that is not measured.
 GT_TEST(route_claims_come_only_from_measured_facts_above_thresholds)
@@ -563,4 +612,57 @@ GT_TEST(route_claims_come_only_from_measured_facts_above_thresholds)
 	// A synthetic mission has no measured facts: no claims except loaded gates.
 	GT_CHECK_MSG(GTLoadGreyboxMission(GTRMMissions(), GTRMReader(), "PETREL", "synthetic_petrel", M, Error), "%s", Error.c_str());
 	GT_CHECK(!M.RouteFacts.bKnown && GTRouteClaims(M.RouteFacts, M.RouteClaims, 0).empty());
+}
+
+GT_TEST(mission_lighting_is_parsed_so_each_mission_gets_its_own_sun)
+{
+	const std::string Text = GTRMMissions();
+	FGTGreyboxMission Petrel, Halcyon;
+	std::string Error;
+	GT_CHECK_MSG(GTLoadGreyboxMission(Text, GTRMReader(), "PETREL", "vr_petrel_kauai_waimea", Petrel, Error), "%s", Error.c_str());
+	GT_CHECK_MSG(GTLoadGreyboxMission(Text, GTRMReader(), "HALCYON", "real_halcyon_lauterbrunnen", Halcyon, Error), "%s", Error.c_str());
+	GT_CHECK(Petrel.Lighting.bPresent && Halcyon.Lighting.bPresent);
+	GT_CHECK_NEAR(Petrel.Lighting.TimeZone, -10.0, 1e-9);          // Hawaii
+	GT_CHECK(Halcyon.Lighting.TimeZone > 0.0 && Halcyon.Lighting.TimeZone != Petrel.Lighting.TimeZone);   // Lauterbrunnen (CET) is east of UTC, not the startup map's zone
+	GT_CHECK(Halcyon.Lighting.SolarTime >= 0.0 && Halcyon.Lighting.SolarTime < 24.0 && Halcyon.Lighting.Year >= 2026);
+	GT_CHECK(Halcyon.Lighting.CloudBottomKm > 2.4 && Halcyon.Lighting.CloudHeightKm > 0.0);   // per-mission clouds: base above the run's 2.3 km top
+	GT_CHECK(Petrel.Lighting.CloudBottomKm <= 0.0);                                             // no clouds unless the mission asks
+	// WINDOWS-FIX 2026-11-29: Lauterbrunnen moves the baked height fog down to the valley floor (the descent was 30 to 60 times denser than authored); PETREL keeps the map's fog.
+	GT_CHECK(Halcyon.Lighting.bHasFogRef && Halcyon.Lighting.FogRefHeightM > 800.0 && Halcyon.Lighting.FogRefHeightM < 1200.0);
+	GT_CHECK(!Petrel.Lighting.bHasFogRef);
+	FGTJsonValue Doc;
+	std::string ParseError;
+	GT_CHECK(GTParseJson("{\"lighting\":{\"time_zone\":3,\"solar_time\":99}}", Doc, ParseError));
+	GT_CHECK(!GTParseMissionLighting(Doc).bPresent);                 // out-of-range solar time is ignored
+	GT_CHECK(GTParseJson("{}", Doc, ParseError) && !GTParseMissionLighting(Doc).bPresent);
+	GT_CHECK(GTParseJson("{\"lighting\":{\"time_zone\":1,\"solar_time\":14,\"fog_ref_height_m\":962.4}}", Doc, ParseError));
+	GT_CHECK(GTParseMissionLighting(Doc).bHasFogRef && std::fabs(GTParseMissionLighting(Doc).FogRefHeightM - 962.4) < 1e-9);
+	GT_CHECK(GTParseJson("{\"lighting\":{\"time_zone\":1,\"solar_time\":14,\"fog_ref_height_m\":99999}}", Doc, ParseError));
+	GT_CHECK(!GTParseMissionLighting(Doc).bHasFogRef);               // an absurd height is ignored (map fog as baked)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// TR-01 GLASS CANYON (2026-12-01): the scripted route follower at about 35 storeys between the Rockefeller Center towers (real_lantern_manhattan), stock LANTERN.
+// ---------------------------------------------------------------------------------------------------------------------
+
+GT_TEST(glass_canyon_scripted_pilot_flies_the_street_and_the_radar_exposure_matters)
+{
+	const FExpected* Found = nullptr;
+	for (const FExpected& E : GTRMLocked) { if (std::strcmp(E.Id, "real_lantern_manhattan") == 0) { Found = &E; } }
+	GT_CHECK(Found != nullptr);
+	if (!Found) { return; }
+	for (const double Hug : {105.0})   // 2026-12-01: the Central Park radar looks down 6th Avenue; the floor there is 109 to 119 m up, so the run is flown just under it
+	{
+		const FRunResult R = GTRMFly(*Found, Hug, 1.0, true);
+		GT_INFO("%s hug %.0f m at 1.0x: %s in %.1f s, exposed %.2f s, peak lock %.2f s, wall contacts %d, ground contacts %d, near misses %d, min wall clearance %.1f m", Found->Id, Hug,
+			GTOutcomeText(R.Outcome), R.Seconds, R.ExposureSeconds, R.PeakLockSeconds, R.WallContacts, R.Contacts, R.NearMisses, R.MinClearanceM);
+		GT_CHECK(R.Outcome == EGTRunOutcome::Complete && R.WallContacts == 0 && R.Contacts == 0);
+		GT_CHECK(R.PeakLockSeconds < 4.0);
+		GT_CHECK_RANGE(R.Seconds, 55.0, 150.0);   // 1018 m at the stock 14 m/s top speed
+		GT_CHECK(R.MinClearanceM > 0.5);
+	}
+	const FRunResult High = GTRMFly(*Found, 140.0, 1.0, true);
+	GT_INFO("%s hug 140 m at 1.0x: %s in %.1f s, exposed %.2f s, peak lock %.2f s", Found->Id,
+		GTOutcomeText(High.Outcome), High.Seconds, High.ExposureSeconds, High.PeakLockSeconds);
+	GT_CHECK(High.Outcome == EGTRunOutcome::Locked && High.PeakLockSeconds >= 3.9);
 }

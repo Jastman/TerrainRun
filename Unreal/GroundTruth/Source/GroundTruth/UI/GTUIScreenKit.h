@@ -15,6 +15,8 @@ public:
 	void Footer();
 	void GalleryTag();
 	void DevHints();
+	/** The settings menu (Tab or Start, development builds): a modal panel of rows over a scrim; rows are click targets (UI/GTUIInput.h SettingsRow). */
+	void SettingsMenu();
 	void Cursor();
 	void Swatches();
 
@@ -34,6 +36,9 @@ public:
 	void Scan();
 	void Debrief();
 	void Recap();
+	/** Debrief and Recap only: in the last 30 s before the booth returns to the Wall by itself, a small centred "Returning to start in N s" line and a draining bar
+	 *  in the free band under the content. Nothing is drawn before that (snapshot PostMissionReturnSecondsRemaining < 0). */
+	void PostMissionCountdown();
 
 private:
 	static FString U(const std::string& Utf8) { return FString(UTF8_TO_TCHAR(Utf8.c_str())); }
@@ -53,6 +58,8 @@ private:
 	void DrawBar(FVector2f Pos, float Fraction, const GTUI::FRgba& On, const GTUI::FRgba& Off);
 	void DrawStatBlock(FVector2f Pos, const FString& LabelText, const FString& Value, const GTUI::FRgba& ValueColor, float ValuePx);
 	void DrawMiniMap(FVector2f Pos, FVector2f Size, bool bSeen);
+	/** The Brief's route map: imagery, the route, numbered gates, the start and the target (2026-11-28). */
+	void DrawBriefMap(FVector2f Pos, FVector2f Size);
 	void DrawStructurePlan(FVector2f Pos, FVector2f Size);
 	/** A prompt pill for an action or a Fly prompt, with the device-aware glyph and second line. */
 	FVector2f PromptPill(const GTUI::FPrompt& Prompt, const FString& Label, FVector2f Pos, const FGTUITarget& Target, bool bPulse = false, bool bAmberEdge = false);
@@ -65,6 +72,10 @@ private:
 	 *  seconds left, how to get out, a bearing arrow to the radar and the ILLUSTRATIVE tag. Gate counter, pips, streak and flash. 2026-11-10. */
 	void DrawRadarWarning();
 	void DrawGatesPanel();
+	/** The live score (2026-12-02, UI/GTUIScoreHud.cpp): the score panel left of the clock on every mission (banked points, combo chip, what is paying or costing
+	 *  now) and the score pops over the middle of the view (+points on a gate, GATE MISSED, COMBO LOST). */
+	void DrawScorePanel();
+	void DrawScorePops();
 
 	FGTUIPainter& P;
 	const FGTUIPaintContext& C;

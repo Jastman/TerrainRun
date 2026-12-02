@@ -4,6 +4,8 @@
   python3 -B halcyon_mission.py design --raster <f.fobhgt> --mission-id real_halcyon_wadirum --out missions/real_halcyon_wadirum.json [--seeds 400]
   python3 -B generate.py build --mission missions/real_halcyon_wadirum.json
   python3 -B halcyon_mission.py report --mission-id real_halcyon_wadirum         # numbers recomputed from the BAKED outputs
+  python3 -B halcyon_mission.py valley --raster <f.fobhgt> --mission-id real_halcyon_lauterbrunnen --out missions/real_halcyon_lauterbrunnen.json \
+      --waypoints '[[lon, lat], ...]' [--radius 650]                              # hand-routed valley run (2026-11-28, Lauterbrunnen)
 
 Why a separate tool: valley_mission.py is sized for PETREL (1.5 km, 28 m/s, 4.2 km box). HALCYON flies about 24 km at 211 m/s (410 kt, par about
 114 s) at about 120 m above ground. The route is NOT a flow line (the 30 m class raster has no valley to follow): it is a smooth snake made by
@@ -235,6 +237,81 @@ def baked_report(mission_id):
             "ground_min_m": round(float(g.min()), 1), "ground_max_m": round(float(g.max()), 1)}
 
 
+def fillet_route(pts, radius, step):
+    """Polyline (ENU) with every corner replaced by a circular arc of the given radius, resampled every step metres. The arc radius is the
+    smallest radius on the route (straight legs between arcs); raises if two arcs would overlap on one leg."""
+    pts = np.asarray(pts, float)
+    out, tangents = [pts[0]], []
+    for i in range(1, len(pts) - 1):
+        a, b, c = pts[i - 1], pts[i], pts[i + 1]
+        u, v = (b - a) / np.linalg.norm(b - a), (c - b) / np.linalg.norm(c - b)
+        th = math.acos(max(-1.0, min(1.0, float(u @ v))))
+        if th < 1e-3:
+            tangents.append(0.0)
+            continue
+        t = radius * math.tan(th / 2.0)
+        tangents.append(t)
+        cross = u[0] * v[1] - u[1] * v[0]
+        p1, p2 = b - u * t, b + v * t
+        ctr = p1 + np.array([-u[1], u[0]]) * (1.0 if cross > 0 else -1.0) * radius
+        a0, a1 = math.atan2(*(p1 - ctr)[::-1]), math.atan2(*(p2 - ctr)[::-1])
+        da = a1 - a0
+        if cross > 0 and da < 0:
+            da += 2 * math.pi
+        if cross < 0 and da > 0:
+            da -= 2 * math.pi
+        out.append(p1)
+        k = max(8, int(abs(da) * radius / (step / 4.0)))
+        out.extend(ctr + radius * np.array([math.cos(a0 + da * j / k), math.sin(a0 + da * j / k)]) for j in range(1, k))
+        out.append(p2)
+    out.append(pts[-1])
+    legs = np.hypot(*np.diff(pts, axis=0).T)
+    t_in, t_out = [0.0] + tangents, tangents + [0.0]
+    for i, L in enumerate(legs):
+        if t_in[i] + t_out[i] > L:
+            raise SystemExit("leg %d (%.0f m) too short for the %.0f m arcs at its ends; move a waypoint or lower --radius" % (i, L, radius))
+    out = np.array(out)
+    d = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(out, axis=0).T))])
+    s = np.arange(0.0, d[-1] + 1e-6, step)
+    return np.stack([np.interp(s, d, out[:, 0]), np.interp(s, d, out[:, 1])], axis=1)
+
+
+def valley(raster, mission_id, out, description, waypoints, radius):
+    """Hand-routed valley run: lon/lat waypoints (picked against the raster, e.g. down a glacial trough) joined by arcs of one radius. The radar
+    site is still chosen by the long-run pattern search (loose), falling back to the site whose exposed share is closest to the target;
+    with radar rules off in the booth it only feeds the baked floor."""
+    site = T.load_site(raster)
+    grid = site["grid"]
+    seg = fillet_route(T.lonlat_to_enu(site, waypoints), radius, H["step_m"])
+    if not grid.contains(seg[:, 0], seg[:, 1]).all():
+        raise SystemExit("route leaves the raster")
+    rad, bends = bend_stats(seg, H["step_m"])
+    V = dict(H, standoff_m=(1500.0, 6000.0), site_above_m=600.0)
+    best = None
+    for st in sites_for(grid, seg, V):
+        for ant in H["antennas"]:
+            f = D.floor_profile(grid, st, ant, seg, geo.EARTH_RADIUS_M)
+            r = pattern(f, V, loose=True)
+            frac = float((f < H["hide_floor_m"]).mean())
+            key = (1, r[0]) if r else (0, -abs(frac - 0.275))
+            if best is None or key > best[0]:
+                best = (key, st, ant, r[1] if r else {"exposed_fraction": round(frac, 3), "pattern": "fallback"})
+    if best is None:
+        raise SystemExit("no radar site candidate; widen standoff_m")
+    _, st, ant, det = best
+    par = {"mode": "valley", "waypoints_lonlat": waypoints, "radius_m": radius}
+    cfg = make_config(seg, st, ant, det, 0.0, par, site, grid, raster, mission_id, out, description)
+    cfg["_design"]["mode"] = "halcyon_valley_run"
+    cfg["_design"]["r_min_design_m"] = radius
+    cfg["start"]["note"] = "valley head, flying down the trough"
+    cfg["goal"]["note"] = "route end"
+    cfg["relay"]["note"] = "the relay sits at the route end"
+    Path(out).write_text(json.dumps(cfg, indent=1) + "\n")
+    print(json.dumps({"mission_id": mission_id, "length_m": cfg["_design"]["route_length_m"], "par_s": cfg["par_time_s"], "bends": len(bends),
+                      "min_radius_m": round(float(rad.min())), "site_enu": [round(st[0]), round(st[1])], "antenna_m": ant, "pattern": det}, indent=1))
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -244,9 +321,18 @@ def main(argv=None):
     d.add_argument("--out", required=True)
     d.add_argument("--description", default="")
     d.add_argument("--seeds", type=int, default=400)
+    v = sub.add_parser("valley", help="hand-routed valley run from lon/lat waypoints")
+    v.add_argument("--raster", required=True)
+    v.add_argument("--mission-id", required=True)
+    v.add_argument("--out", required=True)
+    v.add_argument("--description", default="")
+    v.add_argument("--waypoints", required=True, help='JSON [[lon, lat], ...] in flying order')
+    v.add_argument("--radius", type=float, default=650.0, help="arc radius at every corner, metres (the smallest radius on the route)")
     r = sub.add_parser("report")
     r.add_argument("--mission-id", required=True)
     a = p.parse_args(argv)
+    if a.cmd == "valley":
+        return valley(Path(a.raster), a.mission_id, a.out, a.description, json.loads(a.waypoints), a.radius)
     if a.cmd == "design":
         return design(Path(a.raster), a.mission_id, a.out, a.description, a.seeds)
     print(json.dumps(baked_report(a.mission_id), indent=1))

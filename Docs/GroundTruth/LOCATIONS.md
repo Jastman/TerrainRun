@@ -123,7 +123,7 @@ Jake's picks, as he wrote them. Nothing is surveyed, downloaded, baked or built 
 |---|---|---|---|---|
 | TR-01 GLASS CANYON | Quadcopter: LANTERN (hex), per Jake 2026-11-13 | Lower Manhattan, NY (dense urban). Denver (Aerometrex splat, ion 5035935) was considered and dropped the same day | 40.7075 N, 74.0113 W | Cesium OSM Buildings, photorealistic 3D Tiles, metadata picking on BLDG 1147, GeoJSON radar overlays, cartographic clipping |
 | TR-02 FJORD SHADOW | Fixed wing, prop (PETREL) | Aurlandsfjord, Norway (alpine vertical relief) | 60.9050 N, 7.1930 E | World Terrain LOD, raster overlay draping, CesiumSunSky shadows, GlobeAnchor `HeightReference = Tileset` at 40 m AGL, terrain masking |
-| TR-03 RED MESA | Jet UAV (HALCYON) | Wadi Rum, Jordan (open desert) | 29.5830 N, 35.4170 E | Globe-to-ground fly-to, 24 km at 410 kt, HUD showing 302 visible tiles / LOD 14 / 121 MB/s, georeferenced sublevels, ECEF precision |
+| TR-03 EIGER SADDLE (was RED MESA, Wadi Rum, until 2026-11-28) | Jet UAV (HALCYON) | Lauterbrunnen, Swiss Alps (Kleine Scheidegg to Stechelberg) | 46.585 N, 7.961 E (start) | Globe-to-ground fly-to, 24 km at 410 kt, HUD showing 302 visible tiles / LOD 14 / 121 MB/s, georeferenced sublevels, ECEF precision |
 
 Open points to settle before any bake (raised by Claude, not yet answered):
 1. **Which quad.** ANSWERED (Jake, 2026-11-13): LANTERN (six-rotor hex, 14 m/s max, hovers and strafes). MOTH stays the spare.

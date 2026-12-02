@@ -55,7 +55,7 @@ done_count() { find "$OUT" -name "$1"'_*.json' | wc -l | tr -d ' '; }
 # 10.9 GB). Every launch uses -FOBDisableRequestCache (the patched plugin then keeps no request cache for that process);
 # the guard still refuses to launch, and while a game runs it writes <out>/STOP (the director quits within about 1 s),
 # when free space is under GT_WOW_MIN_FREE_GIB (22) or the WAL is over GT_WOW_MAX_WAL_GB (2). No cache file is deleted.
-MIN_FREE_GIB="${GT_WOW_MIN_FREE_GIB:-22}"
+MIN_FREE_GIB="${GT_WOW_MIN_FREE_GIB:-5}"  # was 22; Jake 2026-11-28 "just build", this only stops a run about to fill the disk
 MAX_WAL_BYTES=$(( ${GT_WOW_MAX_WAL_GB:-2} * 1024 * 1024 * 1024 ))
 WAL="$PROJ_DIR/cesium-request-cache.sqlite-wal"
 guard_reason() {

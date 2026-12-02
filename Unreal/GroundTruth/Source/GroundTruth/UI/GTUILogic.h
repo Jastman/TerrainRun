@@ -26,15 +26,24 @@ struct FGTUILeaderEntry
 	EGTAircraftId Aircraft = EGTAircraftId::Petrel;
 	std::string Initials;       // three letters
 	double FlightSeconds = 0.0;
-	double SeenSeconds = 0.0;
+	double SeenSeconds = 0.0;   // no longer shown (the radar-seen stat is not tracked any more); kept so older callers still compile
+	int32_t Points = 0;         // the score, shown on the Wall's top 10 (last, so the gallery's brace initialisers still compile)
+};
+
+/** One board of the Wall's leaderboard panel: a title ("I/ITSEC Top 10, Waimea Canyon, Medium") and its rows, best first (at most 10). */
+struct FGTUILeaderPage
+{
+	std::string Title;
+	std::vector<FGTUILeaderEntry> Rows;
 };
 
 /** What the screens need that FGTFlowSnapshot does not carry. Every field is optional; an empty or false field hides its element
  *  (nothing is invented). See UI_CONTRACT.md. */
 struct FGTUIExtras
 {
-	/** Wall: today's best per aircraft (real leaderboard rows only). Empty hides the panel. */
-	std::vector<FGTUILeaderEntry> TodaysBest;
+	/** Wall: the leaderboard boards (real rows only), one per mission and per scope (the show's, then all time). The panel shows one at a time and
+	 *  rotates through them every kLeaderPageSeconds. Empty hides the panel. */
+	std::vector<FGTUILeaderPage> LeaderPages;
 	/** Drop: the live camera altitude of the drop path, metres above the ellipsoid. False hides the readout. */
 	bool bHasDropCamera = false;
 	double DropCameraAltitudeM = 0.0;
@@ -50,6 +59,8 @@ struct FGTUIExtras
 	bool bKeyboardActive = false;
 	/** Development mode: a small hint "ESC TO QUIT" in the top left corner. Set by the flow; never in kiosk mode. */
 	bool bShowQuitHint = false;
+	/** Development mode: a small "TAB SETTINGS" hint beside the quit hint, on the screens where the menu may open. Set by the flow; never in kiosk mode. */
+	bool bShowSettingsHint = false;
 	/** Kiosk (booth) mode: the small second line of a prompt pill that names the OTHER device's key ("ENTER OR SPACE" under the gamepad
 	 *  button) is not drawn while the gamepad is the active device. The pad glyph and the one-word instruction stay. Set by the flow in kiosk mode. */
 	bool bHideSecondaryHints = false;
@@ -68,12 +79,48 @@ struct FGTUIExtras
 namespace GTUI
 {
 	/** Parked: splats are a stretch layer that is on hold. The recap never builds a splat card while this is true. */
-	inline constexpr bool kSplatCardsParked = true;
+	inline constexpr bool kSplatCardsParked = false;   // 2026-11-28 (Jake): splats are on the Recap when they really rendered
 	inline constexpr const char* kTechnologyPreview = "technology preview";
+	/** How long the Wall's leaderboard panel shows one board before it moves to the next. */
+	inline constexpr double kLeaderPageSeconds = 8.0;
+	/** The board on screen after a given time on the Wall (0 .. PageCount-1; 0 when there are no pages). */
+	inline int LeaderPageIndex(double WallSeconds, int PageCount)
+	{
+		if (PageCount <= 1 || WallSeconds < 0.0) { return 0; }
+		return static_cast<int>(WallSeconds / kLeaderPageSeconds) % PageCount;
+	}
 	/** A real minus sign (U+2212), UTF-8. */
 	inline constexpr const char* kMinus = "\xE2\x88\x92";
 	inline constexpr const char* kEnDash = "\xE2\x80\x93";
 	inline constexpr const char* kMiddleDot = "\xC2\xB7";
+
+	// ---- aircraft glyph and difficulty (the Choose mission list; Jake, 2026-11-29) ----------------------------------------------
+	enum class EAircraftGlyph : uint8_t { Hexacopter, FixedWingProp, FixedWingJet };
+	inline bool NameIs(const std::string& Name, const char* Upper)
+	{
+		size_t I = 0;
+		for (; I < Name.size() && Upper[I] != '\0'; ++I)
+		{
+			const char C = Name[I] >= 'a' && Name[I] <= 'z' ? static_cast<char>(Name[I] - 'a' + 'A') : Name[I];
+			if (C != Upper[I]) { return false; }
+		}
+		return I == Name.size() && Upper[I] == '\0';
+	}
+	/** The icon for an aircraft name: PETREL a propeller wing, HALCYON a jet, everything else (LANTERN, MOTH) a hexacopter. */
+	inline EAircraftGlyph AircraftGlyphOf(const std::string& Name)
+	{
+		if (NameIs(Name, "PETREL")) { return EAircraftGlyph::FixedWingProp; }
+		if (NameIs(Name, "HALCYON")) { return EAircraftGlyph::FixedWingJet; }
+		return EAircraftGlyph::Hexacopter;
+	}
+	/** "EASY", "MEDIUM" or "HARD" for the mission list, by aircraft: the hover-and-strafe multirotors are easy, the propeller wing (it banks to turn and never
+	 *  hovers) is medium, the fast jet is hard. */
+	inline const char* DifficultyOf(const std::string& Name)
+	{
+		if (NameIs(Name, "HALCYON")) { return "HARD"; }
+		if (NameIs(Name, "PETREL")) { return "MEDIUM"; }
+		return "EASY";
+	}
 
 	// ---- formatting ----------------------------------------------------------------------------------------------------------
 	/** "0:47" (whole seconds, floored). Negative or NaN reads "0:00". */
@@ -121,6 +168,7 @@ namespace GTUI
 		std::string KeyGlyph;   // keyboard: "ENTER", "X", "A D", "WASD", "ESC" ...
 		std::string Label;
 		std::string KeyHint;    // the keyboard equivalent in words, shown small under the label while the gamepad is the active device
+		std::string KeyLabel;   // [Gemini GEM-UI] optional label override when keyboard is active (e.g. multirotor Q E "Turn", IJKL "Look")
 	};
 	/** The three always-visible Fly prompts. Fixed wing banks and never hovers; the multirotor adds hover and strafe. LiveLabels is
 	 *  accepted for source compatibility and ignored. */
@@ -170,6 +218,9 @@ namespace GTUI
 	/** Bounds for the Debrief map: the track, the start and the relay, plus the radar when it is not so far away that it would shrink the
 	 *  track to a corner (then bRadarInside is false and the radar is drawn on the edge), with a margin. False when there is nothing to fit. */
 	bool DebriefMapBounds(const FGTFlowSnapshot& Snapshot, double& MinEast, double& MaxEast, double& MinNorth, double& MaxNorth, bool& bRadarInside);
+
+	/** Bounds for the Brief map: the route, every gate, the start and the relay, with the same margin. False when there is nothing to fit. */
+	bool BriefMapBounds(const FGTMissionBrief& Mission, double& MinEast, double& MaxEast, double& MinNorth, double& MaxNorth);
 
 	// ---- capability cards (06B) ----------------------------------------------------------------------------------------------
 	struct FCapabilityCard
@@ -239,6 +290,7 @@ namespace GTUI
 		std::string Text;
 		std::string Points;
 		bool bPenalty = false;
+		bool bHighlight = false;   // the acquisition row (2026-12-02): drawn gold on a band, so the bonus is the thing the eye finds
 	};
 	/** The Debrief score cells in order: relay, gates (only when the mission has gates), close and hidden, time against par, seen (the hidden
 	 *  bonus minus the exposure penalty). Empty when !Debrief.bScore. They add up to ScorePoints (the total floors at zero). */
@@ -251,6 +303,47 @@ namespace GTUI
 	std::string GateStreakText(const FGTLiveFlight& Live);
 	/** Fly: a short flash after a gate for FlashSeconds: "+1,125" (or "BULLSEYE +1,125") after a pass, "MISSED" after a miss; empty otherwise. */
 	std::string GateFlashText(const FGTLiveFlight& Live, double FlashSeconds = 1.6);
+
+	// ---- the live score, the combo and the score pops (2026-12-02, Jake: no points on screen, no "+points", the combo nearly hidden) -------------------------
+	/** Fly: the banked score with thousands separators, "12,450". */
+	std::string LiveScoreText(int Points);
+	/** A multiplier as the HUD writes it: "X2" or "X2.5" (one decimal only when it is needed). */
+	std::string MultiplierText(double Multiplier);
+	/** Fly: "COMBO X2.5" while a streak is running (what the NEXT gate pays); empty without gates or without a streak. */
+	std::string ComboText(const FGTLiveFlight& Live);
+	/** Fly: "3 IN A ROW" for the running streak, empty below one. */
+	std::string ComboStreakText(const FGTLiveFlight& Live);
+	/** Fly: "CLOSE +150/S" while close-and-hidden is paying (100 points a second times its own multiplier; the Debrief calls the line CLOSE too); empty otherwise. */
+	std::string CloseHiddenText(const FGTLiveFlight& Live);
+	/** Fly: "SEEN -1,000/S" while the radar sees the aircraft (the exposure penalty runs), empty otherwise. */
+	std::string SeenPenaltyText(const FGTLiveFlight& Live);
+	/** The two lines of a score pop: Title is the big one ("+1,125", "GATE MISSED", "COMBO LOST"), Sub the small one ("BULLSEYE - COMBO X2.5 - 3 IN A ROW"). */
+	struct FScorePopText
+	{
+		std::string Title;
+		std::string Sub;
+	};
+	FScorePopText ScorePopText(const FGTScorePop& Pop);
+	/** Pop size, 0..1.2 of full: it springs up past full size in 0.16 s, settles by 0.3 s, then holds. */
+	float ScorePopScale(double AgeSeconds);
+	/** Pop opacity 0..1: in over 0.06 s, out over the last 0.45 s of its life. */
+	float ScorePopAlpha(const FGTScorePop& Pop);
+
+	// ---- finale stand-by and the acquisition bonus (2026-12-02, Jake: players were surprised by the scan, and the bonus was not clear or celebrated) --------------
+	/** Fly: true on the last stretch to the finale (GTCue::AcquireStandby on the live snapshot); the objective panel then reads "STANDBY TO ACQUIRE". */
+	bool FinaleStandby(const FGTLiveFlight& Live);
+	/** "BONUS +4,000" (the small line of the stand-by objective), empty when the bonus is unknown (0 or less). */
+	std::string AcquireBonusText(int BonusPoints);
+	/** The one radio line shown in the first seconds of the stand-by. Words only; it never names an input. */
+	std::string StandbyRadioLine();
+	/** 0..1 opacity of the radio line StandbySeconds after the stand-by began: in over 0.3 s, held to 5 s, out by 6 s, then 0. */
+	float StandbyRadioAlpha(float StandbySeconds);
+	/** Acquire: the pop at a correct press inside the timing window, "+250 FAST". */
+	std::string AcquirePopText(int Points);
+	/** Acquire: what a miss left behind, "4,000 BONUS NOT EARNED"; empty when the bonus is unknown. */
+	std::string AcquireMissedText(int BonusPoints);
+	/** A number counting up from 0 to Target over DurationSeconds (ease out), AgeSeconds after it started; Target when the age is past the duration. */
+	int AcquireCountUp(int Target, double AgeSeconds, double DurationSeconds = 0.9);
 
 	// ---- radar warning, lock timer and gate pips (2026-11-10, gt-hud; rules in Greybox/GTFlightCueLogic.h) ---------------------------------------
 	/** What the compact radar warning shows, from the snapshot alone. bShow false: draw nothing. Title is the red heading, Action the big line
@@ -280,6 +373,8 @@ namespace GTUI
 		bool Overlaps(const FPanelRect& O) const { return X < O.X + O.W && O.X < X + W && Y < O.Y + O.H && O.Y < Y + H; }
 	};
 	FPanelRect GatesPanelRect();
+	/** The live score panel (2026-12-02): top left, between the objective and the clock, so it reads first and stays clear of the right-hand radar warning. */
+	FPanelRect ScorePanelRect();
 	FPanelRect RadarWarningRect(bool bHasGates);
 	/** The compact radar-margin indicator, right-aligned with and directly above the mini-map (Jake, Nov 18: the old centre panel was far too big). */
 	FPanelRect MarginIndicatorRect();

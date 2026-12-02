@@ -22,6 +22,8 @@
 class ACesium3DTileset;
 class ACesiumCartographicPolygon;
 class ACesiumGeoreference;
+class UCesiumPolygonRasterOverlay;
+class UGTSplatPostScopeComponent;
 
 /** Broadcast when the scan starts or stops being on screen (true = a splat LOD is now showing). */
 DECLARE_MULTICAST_DELEGATE_OneParam(FGTSplatShowingChanged, bool /*bShowing*/);
@@ -97,8 +99,25 @@ struct FGTSplatTargetConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GroundTruth|SplatTarget")
 	double TerrainHoleRadiusM = 0.0;
 
+	/** WINDOWS-FIX 2026-12-02: multiplier on this scan's splat colours while it is on screen (cesium.Splat.ColorScale, put back to 1 afterwards). 1 = as captured.
+	 *  For a pale capture (the Byurakan dish) that reads washed out. JSON key: splat_color_scale. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GroundTruth|SplatTarget")
+	double SplatColorScale = 1.0;
+
+	/** Inside this camera distance (m) the finest LOD is always used, whatever the switch distances say. 0 = off (distance switching only). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GroundTruth|SplatTarget")
+	double FinestWithinM = 0.0;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GroundTruth|SplatTarget")
 	float MaximumScreenSpaceError = 16.0f;
+
+	/**
+	 * The scan target is part of the map itself (a real building drawn by the mission's tilesets and look layers): there is no splat to stream, so no actor is
+	 * spawned. The structure layout still applies: its volumes ghost over the building in the Scan and the Debrief and stay hidden otherwise (as over a splat).
+	 * JSON: "scene_target": true.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GroundTruth|SplatTarget")
+	bool bSceneTarget = false;
 };
 
 UCLASS()
@@ -123,6 +142,8 @@ public:
 
 	/** Fires when IsShowing changes. The flow hides the placeholder boxes on true and brings them back on false (out of range, load failure). */
 	FGTSplatShowingChanged OnShowingChanged;
+	/** Radius (m) of the live Cesium polygon-overlay clip cut in the terrain under the scan, or 0 when no clip exists (not configured or the terrain was not found). */
+	double GetTerrainClipRadiusM() const { return HolePolygon != nullptr ? Config.TerrainHoleRadiusM : 0.0; }
 
 	/** Index of the LOD currently shown, or -1. */
 	int32 GetShownLod() const { return ShownLod; }
@@ -147,6 +168,9 @@ public:
 	/** ParseStructureLayout over Config/splat_targets.json. Also false under -GTNoSplatTarget, so a run without the scan keeps the default compound. */
 	static bool LoadStructureLayout(const FString& MissionId, FGTRelayLayout& OutLayout, FGTLayoutPlacement& OutPlacement, FString& OutWhy);
 
+	/** True when this mission's entry in Config/splat_targets.json says "scene_target": true (a real building in the map; no splat is streamed). False under -GTNoSplatTarget. */
+	static bool LoadIsSceneTarget(const FString& MissionId);
+
 	/** Reads the scan's ion token (env, then file). Empty if neither exists. Never log the result. */
 	static FString ReadSplatToken();
 
@@ -156,7 +180,10 @@ public:
 private:
 	ACesium3DTileset* SpawnLod(int32 Lod);
 	void DestroyLod(int32 Lod);
-	void CreateTerrainHole();
+	/** Cuts the terrain hole once. True when it is done or not wanted; false when the terrain tileset or georeference is not there yet (try again later). */
+	bool CreateTerrainHole();
+	// [Gemini GEM-LOOK] Cleanly detach the Cesium polygon raster overlay from the terrain tileset and destroy the polygon actor.
+	void RemoveTerrainHole();
 	/** The one place ShownLod changes, so OnShowingChanged fires exactly when IsShowing flips. */
 	void SetShownLod(int32 Lod);
 
@@ -165,7 +192,10 @@ private:
 	FString Token;
 	bool bConfigured = false;
 	bool bFailedToken = false;
+	bool bFailedLoad = false;
 	bool bHoleDone = false;
+	float LoadStallSeconds = 0.0f;
+	float LoadWaitSeconds = 0.0f;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ACesium3DTileset>> Tilesets; // one slot per LOD, null until spawned
@@ -176,4 +206,11 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACesiumCartographicPolygon> HolePolygon;
+
+	// [Gemini GEM-LOOK] Tracked overlay so EndPlay and splat load-failure fallback cleanly call RemoveFromTileset() + DestroyComponent().
+	TWeakObjectPtr<UCesiumPolygonRasterOverlay> HoleOverlay;
+
+	// [Gemini GEM-LOOK] Drives AO / Lumen ShortRangeAO / DOF suppression while a splat LOD is actively shown.
+	UPROPERTY(Transient)
+	TObjectPtr<UGTSplatPostScopeComponent> PostScope;
 };

@@ -240,5 +240,6 @@ void {FunctionName}(
     }
 
     OutColor = InColor + float4(SHColor, 0.0);
+    OutColor.rgb *= {ColorScale};
   }
 }

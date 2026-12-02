@@ -12,7 +12,7 @@ GT_TEST(capability_log_lists_only_what_rendered_and_never_splats)
 	Log.BeginSession(12345, "synthetic_petrel", "PETREL", true);
 	// Nothing recorded: no card at all, and each entry says why where it can.
 	for (const FGTCapabilityEntry& E : Log.Entries()) { GT_CHECK_MSG(!E.bRendered, "%s rendered with no evidence", E.Id.c_str()); }
-	GT_CHECK_EQ(Log.Entries().size(), 4);
+	GT_CHECK_EQ(Log.Entries().size(), 8);
 	// Tiles streamed: only the tiles card appears.
 	Log.Advance(3.0);
 	Log.RecordTiles(0);
@@ -39,8 +39,38 @@ GT_TEST(capability_log_lists_only_what_rendered_and_never_splats)
 	E = Log.Entries();
 	GT_CHECK(E[1].bRendered && E[1].bTechnologyPreview && Log.VectorRendered());
 	GT_CHECK(E[1].Detail == "3 layers, 80 features on screen at peak");
-	// Splats can never render in this build; there is no API that could claim them.
-	GT_CHECK(!Log.SplatsRendered() && !E[2].bRendered && E[2].Detail == "not in this build");
+	// Splats render only after 2 s of the splat target really showing.
+	GT_CHECK(!Log.SplatsRendered() && !E[2].bRendered && E[2].Detail == "not in this flight");
+	Log.RecordSplatFrame(5.0, false);
+	GT_CHECK(!Log.SplatsRendered());
+	Log.RecordSplatFrame(1.0, true);
+	GT_CHECK(!Log.SplatsRendered());
+	Log.RecordSplatFrame(1.5, true);
+	E = Log.Entries();
+	GT_CHECK(Log.SplatsRendered() && E[2].bRendered && E[2].Detail == "captured scan streamed from Cesium ion, 2 s on screen");
+}
+
+GT_TEST(capability_log_imagery_sunsky_and_georef_render_only_on_their_own_evidence)
+{
+	FGTCapabilityLog Log;
+	Log.BeginSession(11, "synthetic_petrel", "PETREL", true);
+	Log.RecordImagery(0);                                   // no active overlay: nothing
+	GT_CHECK(!Log.ImageryRendered() && !Log.SunSkyRendered() && !Log.GeorefRendered());
+	Log.Advance(2.0);
+	Log.RecordImagery(1);
+	Log.RecordSunSky(14.5);
+	Log.RecordGeoreference(44.6, -167.9 + 0.0);
+	auto E = Log.Entries();
+	GT_CHECK(E[4].Id == "imagery" && E[4].bRendered && E[4].Detail == "1 imagery overlay on the terrain tileset");
+	GT_CHECK(E[5].Id == "sunsky" && E[5].bRendered && E[5].Detail == "solar time 14.5 h at the site");
+	GT_CHECK(E[6].Id == "georef" && E[6].bRendered);
+	GT_CHECK(!E[0].bRendered && !E[3].bRendered);           // tiles and styling still need their own evidence
+	GT_CHECK_NEAR(E[4].FirstSeenSeconds, 2.0, 1e-9);
+	// Clipping: needs a live clip (radius > 0) while the scan shows, for 2 s.
+	Log.RecordTerrainClipFrame(5.0, 0.0);
+	GT_CHECK(!Log.ClippingRendered());
+	Log.RecordTerrainClipFrame(2.5, 70.0);
+	GT_CHECK(Log.ClippingRendered() && Log.Entries()[7].Detail == "70 m radius clip under the scan");
 }
 
 GT_TEST(capability_log_placeholder_colouring_never_claims_cesium_styling)
@@ -94,8 +124,8 @@ GT_TEST(capability_log_session_id_short_code_and_json_round_trip)
 	GT_CHECK(Doc.GetString("session_id", S) && S == Log.GetSessionId());
 	GT_CHECK(Doc.GetString("short_code", S) && S == Log.GetShortCode());
 	const FGTJsonValue* Caps = Doc.Find("capabilities");
-	GT_CHECK(Caps && Caps->Items.size() == 4);
-	if (Caps && Caps->Items.size() == 4)
+	GT_CHECK(Caps && Caps->Items.size() == 8);
+	if (Caps && Caps->Items.size() == 8)
 	{
 		bool b = false;
 		GT_CHECK(Caps->Items[0].GetBool("rendered", b) && b);
@@ -164,10 +194,16 @@ GT_TEST(capability_log_records_corridor_evidence_without_making_a_card)
 	FGTCapabilityLog Log;
 	Log.BeginSession(777, "real_lantern_zion", "LANTERN", false);
 	Log.RecordCorridor(true, true, 900.0, 3, 1, 4.2, 12.5, 6.0, 600);
-	GT_CHECK_EQ(Log.Entries().size(), 4);                                         // still the four Cesium capabilities
+	GT_CHECK_EQ(Log.Entries().size(), 8);                                         // still the eight Cesium capabilities
 	for (const FGTCapabilityEntry& E : Log.Entries()) { GT_CHECK_MSG(!E.bRendered, "%s rendered from corridor evidence alone", E.Id.c_str()); }
 	const std::string Json = Log.ToJson();
 	GT_CHECK(Json.find("\"project_corridor\"") != std::string::npos);
+	Log.RecordAcquisition(true, 2, 500);                                          // 2 of 4 keypad slots right
+	FGTJsonValue AcqDoc;
+	std::string AcqError;
+	GT_CHECK_MSG(GTParseJson(Log.ToJson(), AcqDoc, AcqError), "%s", AcqError.c_str());
+	const FGTJsonValue* Correct = AcqDoc.FindPath({"acquisition", "correct_of_4"});
+	GT_CHECK(Correct && Correct->NumberValue == 2.0);
 	GT_CHECK(Json.find("never Google geometry") != std::string::npos);
 	GT_CHECK(Json.find("\"near_misses\":3") != std::string::npos && Json.find("\"wall_contacts\":1") != std::string::npos && Json.find("\"close_points\":600") != std::string::npos);
 	FGTJsonValue Doc;

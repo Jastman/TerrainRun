@@ -74,6 +74,7 @@ namespace
 			FGTMissionSpec Spec = M.Spec;
 			Spec.AssistMode = EGTAssistMode::Guard;
 			Spec.Lock.LockSeconds = 1.0e9;   // these tests are about the controls: the radar must not end a run that holds a stick for a while
+			Spec.BoostSecondsOverride = 1.0e9;   // nor the boost meter (2026-11-28) cut a held trigger: the meter has its own tests in Test_Boost.cpp
 			Run.SetCorridor(M.bHasCorridor ? &M.Corridor : nullptr);
 			Run.Start(Spec, Ground, Floor, 1, false);
 			FGTRoutePilotConfig PC;
@@ -230,9 +231,10 @@ GT_TEST(input_only_the_shown_button_advances_a_screen)
 // B. Climb and descend from the stick and the keys
 // ---------------------------------------------------------------------------------------------------------------------
 
-GT_TEST(gamepad_left_stick_y_climbs_and_descends_on_the_waimea_mission)
+GT_TEST(gamepad_right_stick_y_climbs_and_descends_on_the_waimea_mission)
 {
-	// From 5 s into the run (clear of the start, the guard idle), 3 s of left stick up, centred, or down.
+	// [Gemini GEM-FLIGHT] Gold-standard Xbox / Ace Combat 7 layout: LEFT stick flies (X banks, Y climbs/dives); RIGHT stick looks around.
+	// From 5 s into the run (clear of the start, the guard idle), 3 s of left stick up, centred, or down. The dive case climbs for 3 s first so it has height under it.
 	double Change[3] = {0, 0, 0};
 	const float Ys[3] = {1.0f, 0.0f, -1.0f};
 	double PeakVertical = 0.0;
@@ -242,6 +244,7 @@ GT_TEST(gamepad_left_stick_y_climbs_and_descends_on_the_waimea_mission)
 		GT_CHECK(F.bOk);
 		if (!F.bOk) { return; }
 		F.Hold(FGTRawInput(), 5.0);
+		if (K == 2) { FGTRawInput Up; Up.LeftY = 1.0f; F.Hold(Up, 3.0); F.Hold(FGTRawInput(), 1.0); }
 		const double Alt0 = F.Run.GetAltitudeM();
 		FGTRawInput Raw;
 		Raw.LeftY = Ys[K];
@@ -256,7 +259,7 @@ GT_TEST(gamepad_left_stick_y_climbs_and_descends_on_the_waimea_mission)
 	GT_CHECK(std::fabs(Change[1]) < 2.0);
 	GT_CHECK(PeakVertical <= GTGetAircraftSpec(EGTAircraftId::Petrel).MaxClimbMps * 1.3);   // never an unlimited climb or dive
 
-	// A partial stick climbs less than a full one, and a stick inside the dead zone does nothing at all.
+	// A partial stick climbs less than a full one, and a stick inside the 2D radial dead zone (0.12) does nothing at all.
 	FGTGPFlight Half, Rest, Idle;
 	GT_CHECK(Half.bOk && Rest.bOk && Idle.bOk);
 	if (!Half.bOk) { return; }
@@ -267,8 +270,8 @@ GT_TEST(gamepad_left_stick_y_climbs_and_descends_on_the_waimea_mission)
 	Half.Hold(H, 3.0);
 	for (int I = 0; I < 180; ++I)
 	{
-		Noise.LeftX = static_cast<float>(0.14 * std::sin(I * 0.7)); Noise.LeftY = static_cast<float>(0.14 * std::cos(I * 1.3));
-		Noise.RightX = static_cast<float>(0.14 * std::sin(I * 2.1)); Noise.RightY = -0.14f; Noise.LeftTrigger = 0.05f; Noise.RightTrigger = 0.05f;
+		Noise.LeftX = static_cast<float>(0.07 * std::sin(I * 0.7)); Noise.LeftY = static_cast<float>(0.07 * std::cos(I * 1.3));
+		Noise.RightX = static_cast<float>(0.07 * std::sin(I * 2.1)); Noise.RightY = -0.07f; Noise.LeftTrigger = 0.05f; Noise.RightTrigger = 0.05f;
 		Rest.Frame(Noise, false);
 		Idle.Frame(FGTRawInput(), false);
 	}
@@ -277,7 +280,7 @@ GT_TEST(gamepad_left_stick_y_climbs_and_descends_on_the_waimea_mission)
 	GT_CHECK_NEAR(Rest.Run.GetAltitudeM(), Idle.Run.GetAltitudeM(), 1e-9);
 	GT_CHECK_NEAR(Rest.Run.GetSpeedMps(), Idle.Run.GetSpeedMps(), 1e-9);
 	GT_CHECK_NEAR(Rest.Run.GetTrackRadians(), Idle.Run.GetTrackRadians(), 1e-9);
-	GT_INFO("half stick %+.1f m in 3 s; a stick resting at 0.14 and triggers at 0.05 change nothing (dead zones %.2f and %.2f)", HalfChange,
+	GT_INFO("half stick %+.1f m in 3 s; radial stick noise <= 0.10 and triggers at 0.05 change nothing (dead zones %.2f and %.2f)", HalfChange,
 		FGTFlightInputMapper::StickDeadZone, FGTFlightInputMapper::TriggerDeadZone);
 }
 
@@ -290,13 +293,17 @@ GT_TEST(keyboard_w_s_and_up_down_climb_and_descend_the_wing_and_the_stick_x_stee
 		GT_CHECK(F.bOk);
 		if (!F.bOk) { return; }
 		F.Hold(FGTRawInput(), 5.0);
+		if (K.Sign < 0.0) { F.Hold(GTGPKeys({C::KeyW}), 2.5); F.Hold(FGTRawInput(), 1.0); }  // gain altitude before full dive so ground contact does not reset the speed setpoint
 		const double Alt0 = F.Run.GetAltitudeM();
 		F.Hold(GTGPKeys({K.Key}), 3.0);
 		const double D = F.Run.GetAltitudeM() - Alt0;
 		GT_CHECK_MSG(D * K.Sign > 9.0, "key %d moved the height by %+.1f m", static_cast<int>(K.Key), D);
-		GT_CHECK(std::fabs(F.Run.GetSpeedMps() - GTGetAircraftSpec(EGTAircraftId::Petrel).CruiseSpeedMps) < 2.0);   // W and S are not speed any more
+		// W and S are not speed any more: the speed SETPOINT stays at cruise. (The speed itself follows physics now that a full stick climbs or dives steeply: a dive gains some, a climb
+		// loses some, so it is bounded to the aircraft's own range instead of to cruise +- 2 m/s.)
+		GT_CHECK_NEAR(F.Run.GetPilot().SpeedSetpointMps, GTGetAircraftSpec(EGTAircraftId::Petrel).CruiseSpeedMps, 1e-6);
+		GT_CHECK(F.Run.GetSpeedMps() > GTGetAircraftSpec(EGTAircraftId::Petrel).MinSpeedMps && F.Run.GetSpeedMps() < GTGetAircraftSpec(EGTAircraftId::Petrel).MaxSpeedMps * 1.25);
 	}
-	// The left stick X turns the wing (bank to turn); the right stick does nothing on a wing (no instant yaw; the left stick already turns).
+	// [Gemini GEM-FLIGHT] LEFT stick X turns the wing (bank to turn); RIGHT stick only looks around (the camera), never banks or pitches the wing.
 	auto TurnAfter = [](const FGTRawInput& Raw)
 	{
 		FGTGPFlight F;
@@ -307,9 +314,9 @@ GT_TEST(keyboard_w_s_and_up_down_climb_and_descend_the_wing_and_the_stick_x_stee
 	};
 	FGTRawInput Right; Right.LeftX = 1.0f;
 	FGTRawInput Left; Left.LeftX = -1.0f;
-	FGTRawInput RightStick; RightStick.RightX = 1.0f;
+	FGTRawInput RightStick; RightStick.RightX = 1.0f; RightStick.RightY = 1.0f;
 	const double TR = TurnAfter(Right), TL = TurnAfter(Left), TN = TurnAfter(FGTRawInput()), TRS = TurnAfter(RightStick);
-	GT_INFO("1.5 s of stick: left stick right %+.1f deg, left %+.1f deg, centred %+.1f deg, right stick %+.1f deg", GT::RadToDeg(TR), GT::RadToDeg(TL), GT::RadToDeg(TN), GT::RadToDeg(TRS));
+	GT_INFO("1.5 s of stick: left stick right %+.1f deg, left %+.1f deg, centred %+.1f deg, right stick (look) %+.1f deg", GT::RadToDeg(TR), GT::RadToDeg(TL), GT::RadToDeg(TN), GT::RadToDeg(TRS));
 	GT_CHECK(GT::RadToDeg(TR) > 10.0 && GT::RadToDeg(TL) < -10.0);
 	GT_CHECK_NEAR(TRS, TN, 1e-9);
 }
@@ -392,7 +399,9 @@ GT_TEST(chase_camera_is_closer_tilts_with_climbs_and_responds_to_speed)
 	const double ClimbPitch = std::asin(Pose.ForwardDir.Z);
 	const FGTVec3 ToAircraft = (P - Pose.PositionM).GetSafeNormal();
 	GT_CHECK(GT::RadToDeg(ClimbPitch - LevelPitch) > 5.0);
-	GT_CHECK(std::acos(GT::Clamp(ToAircraft.Dot(Pose.ForwardDir), -1.0, 1.0)) < GT::DegToRad(1.0));
+	// [Gemini GEM-FLIGHT] PETREL frames aircraft AircraftBelowCentreDegrees (4.5 deg) below centre of view.
+	const double OffAxisDeg = GT::RadToDeg(std::acos(GT::Clamp(ToAircraft.Dot(Pose.ForwardDir), -1.0, 1.0)));
+	GT_CHECK_NEAR(OffAxisDeg, S.AircraftBelowCentreDegrees, 1.0);
 	GT_CHECK(P.Z - (Pose.PositionM.Z - S.HeightM) <= S.MaxVerticalLagM + 1e-6);
 	// Boost speed: wider and a little further back; slow: narrower and closer.
 	for (int I = 0; I < 180; ++I) { P.X += 35.0 / 60.0; Pose = Cam.Update(1.0 / 60.0, P, East * 35.0, East, FGTVec3::Up(), false, 0.0); }
@@ -422,7 +431,7 @@ GT_TEST(input_script_parses_and_drives_the_same_mapper_as_a_pad)
 		"Wall 1.0 PadA\n"
 		"Brief 1.0 KeyEnter 1 0.2\n"
 		"Fly 2.0 shot level\n"
-		"Fly 3.0 LeftY 1.0 3.0   # climb\n"
+		"Fly 3.0 LeftY 1.0 3.0   # climb (Xbox / Ace Combat 7: left stick flies)\n"
 		"Fly 3.5 RT 1 2\n"
 		"Fly 6.5 shot climb\n"
 		"Any 300 quit\n";

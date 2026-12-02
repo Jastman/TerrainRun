@@ -142,26 +142,25 @@ void AGTRadarCueActor::BuildCue(const AGTGreyboxPawn& Pawn)
 			// cover edge is where the floor meets the terrain), full strength at the foot and thinning toward the top. Height grows with distance.
 			const double HeightA = FMath::Clamp(Dist3(S.AE, S.AN, ZA) * 0.07, 15.0, 55.0);
 			const double HeightB = FMath::Clamp(Dist3(S.BE, S.BN, ZB) * 0.07, 15.0, 55.0);
-			const FColor CA(Base.R, Base.G, Base.B, static_cast<uint8>(AlphaA * 255.0f));
-			const FColor CB(Base.R, Base.G, Base.B, static_cast<uint8>(AlphaB * 255.0f));
-			const FColor TA(Base.R, Base.G, Base.B, static_cast<uint8>(AlphaA * 0.12f * 255.0f));
-			const FColor TB(Base.R, Base.G, Base.B, static_cast<uint8>(AlphaB * 0.12f * 255.0f));
-			const uint32 First = AddV(S.AE, S.AN, ZA + 10.0, CA);
-			AddV(S.BE, S.BN, ZB + 10.0, CB);
-			AddV(S.AE, S.AN, ZA + 10.0 + HeightA, TA);
-			AddV(S.BE, S.BN, ZB + 10.0 + HeightB, TB);
-			Indices.Append({First, First + 2, First + 1, First + 1, First + 2, First + 3});
-			// A thin bright rail along the foot gives the edge a crisp line; the faint skirt above it only shows which side is cover.
-			const double RailA = FMath::Clamp(Dist3(S.AE, S.AN, ZA) * 0.02, 5.0, 14.0);
-			const double RailB = FMath::Clamp(Dist3(S.BE, S.BN, ZB) * 0.02, 5.0, 14.0);
-			const FColor RailColour = Base;
-			const FColor RA(RailColour.R, RailColour.G, RailColour.B, static_cast<uint8>(AlphaA * 255.0f));
-			const FColor RB(RailColour.R, RailColour.G, RailColour.B, static_cast<uint8>(AlphaB * 255.0f));
+			// A thin solid rail along the foot is the line; a faint skirt rises from its top edge and fades to nothing, so it only hints which side is cover.
+			const double RailA = FMath::Clamp(Dist3(S.AE, S.AN, ZA) * 0.015, 4.0, 10.0);
+			const double RailB = FMath::Clamp(Dist3(S.BE, S.BN, ZB) * 0.015, 4.0, 10.0);
+			const FColor RA(Base.R, Base.G, Base.B, static_cast<uint8>(AlphaA * 255.0f));
+			const FColor RB(Base.R, Base.G, Base.B, static_cast<uint8>(AlphaB * 255.0f));
 			const uint32 RailFirst = AddV(S.AE, S.AN, ZA + 10.0, RA);
 			AddV(S.BE, S.BN, ZB + 10.0, RB);
 			AddV(S.AE, S.AN, ZA + 10.0 + RailA, RA);
 			AddV(S.BE, S.BN, ZB + 10.0 + RailB, RB);
 			Indices.Append({RailFirst, RailFirst + 2, RailFirst + 1, RailFirst + 1, RailFirst + 2, RailFirst + 3});
+			const FColor CA(Base.R, Base.G, Base.B, static_cast<uint8>(AlphaA * 0.3f * 255.0f));
+			const FColor CB(Base.R, Base.G, Base.B, static_cast<uint8>(AlphaB * 0.3f * 255.0f));
+			const FColor TA(Base.R, Base.G, Base.B, 0);
+			const FColor TB(Base.R, Base.G, Base.B, 0);
+			const uint32 First = AddV(S.AE, S.AN, ZA + 10.0 + RailA, CA);
+			AddV(S.BE, S.BN, ZB + 10.0 + RailB, CB);
+			AddV(S.AE, S.AN, ZA + 10.0 + RailA + HeightA, TA);
+			AddV(S.BE, S.BN, ZB + 10.0 + RailB + HeightB, TB);
+			Indices.Append({First, First + 2, First + 1, First + 1, First + 2, First + 3});
 		}
 	}
 

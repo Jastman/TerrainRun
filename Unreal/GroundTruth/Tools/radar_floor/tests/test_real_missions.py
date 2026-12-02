@@ -183,9 +183,11 @@ class Common:
                 d = lv[side][i]
                 la, lo, _ = f.enu_to_llh(e[i] + sgn * nx[i] * d, n_[i] + sgn * ny[i] * d, 0.0)
                 zg = float(ground.sample(lo, la))
+                if not np.isfinite(zg):
+                    continue                                    # width clipped at the box edge (mesa-top route, 2026-11-28): no terrain to check
                 checked += 1
                 ok += zg >= g0[i] + lv["agl_m"] - 0.35 * lv["agl_m"] - 4.0                # alt is smoothed; allow slack
-        self.assertGreater(checked, 40)
+        self.assertGreater(checked, 15)    # 2026-11-28 mesa-top route: most sides are open, only the knolls and rim close a side
         self.assertGreater(ok / checked, 0.9)
 
     def test_margin_query_agrees_with_the_raster_and_rebuild_is_identical(self):

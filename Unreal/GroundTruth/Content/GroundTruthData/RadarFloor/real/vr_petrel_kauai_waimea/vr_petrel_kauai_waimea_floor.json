@@ -8,11 +8,11 @@
    },
    {
     "collapsible": true,
-    "html": "<span>Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia</span>"
+    "html": "<span>Data available from the U.S. Geological Survey, © CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia</span>"
    }
   ],
   "note": "Required wherever this terrain or the floor derived from it is shown (WS12).",
-  "text": "Cesium ion. Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia"
+  "text": "Cesium ion. Data available from the U.S. Geological Survey, © CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia"
  },
  "content_hash": "5a7797b7d5bc63059587fae4935132f2cad5727b785884066a58c6470dfef1ff",
  "corridor": {
@@ -21,17 +21,17 @@
    "p10": 0.08
   },
   "file": "vr_petrel_kauai_waimea_corridor.json",
-  "half_width_min_m_at_nominal": 70.0,
+  "half_width_min_m_at_nominal": 70,
   "levels_agl_m": [
-   20.0,
-   40.0,
-   80.0
+   20,
+   40,
+   80
   ],
-  "nominal_agl_m": 40.0,
-  "open_side_share": 0.0,
+  "nominal_agl_m": 40,
+  "open_side_share": 0,
   "schema": "groundtruth.corridor/1",
-  "station_m": 10.0,
-  "stations": 151,
+  "station_m": 10,
+  "stations": 94,
   "tightest_bend_radius_m": 111.9,
   "wall_height_left_m": {
    "median": 36.5,
@@ -45,13 +45,13 @@
   },
   "warning_distance_m_at_cruise": {
    "alert_1.2s": 33.6,
-   "near_miss_0.5s": 14.0,
+   "near_miss_0.5s": 14,
    "warn_2.4s": 67.2
   },
   "width_total_m_at_nominal": {
-   "median": 245.0,
-   "min": 160.0,
-   "p10": 170.0
+   "median": 245,
+   "min": 160,
+   "p10": 170
   }
  },
  "curvature": {
@@ -64,8 +64,8 @@
    7.848
   ],
   "earth_radius_m": 6371000,
-  "effective_radius_m": 6371000.0,
-  "refraction_k": 0.0
+  "effective_radius_m": 6371000,
+  "refraction_k": 0
  },
  "datum": {
   "horizontal": "WGS84 longitude/latitude, degrees",
@@ -81,194 +81,168 @@
   "route_profile": "vr_petrel_kauai_waimea_route_profile.csv"
  },
  "files_sha256": {
-  "corridor": "42421793a1ec2d166bc354f8c35a1d6bba282c78b96042355946686e9f770a35",
+  "corridor": "9853f7d6eca9590430e870739e9c2ac2636156df3fc0ce411118cfa1b55f7e0b",
   "floor": "eca6af297ca4dec3b3e2df3d514e5d2fbb15d2c67e06b6dab053cb4981ffea6a",
-  "gates": "f478398a8925c8d905ca88ce0104de7c9e6872a23e468448567e72b7d667941f",
+  "gates": "15a50496852a16c7d900e71ef2126aec85945f119e5d8202143b263d4ad54930",
   "ground": "66944c91181fd355d1d79a979af5f8eb5ee4fe7dd3fabc0b5695150334c4ce71",
   "mesh_lod0": "d8b1fa23f67ce103ccb54f901904a83378443de6617b916d48f82041c4605400",
   "mesh_lod1": "4017ec463b646e32f910e6fccdb181e7c289b5ce51db24e8b1e66b767f50057a",
-  "route_profile": "856cdce2394503ed0d0b75f51e113bc0787f4d33333a2111f99dcd976060dccb"
+  "route_profile": "71fe1aceeb95a7efd35aa77dbbe2f575afbd40482b0c114df13ba5c150ac5875"
  },
  "gates": {
-  "count": 6,
-  "cruise_speed_mps": 28.0,
+  "count": 5,
+  "cruise_speed_mps": 28,
   "file": "vr_petrel_kauai_waimea_gates.json",
   "gates": [
    {
-    "bank_to_next_deg": 41.2,
-    "feature": "flow",
-    "floor_agl_m": 50.1,
-    "forward_unit": [
-     -0.8203,
-     -0.5688,
-     -0.0601
-    ],
-    "ground_m": 615.44,
-    "height_abs_m": 643.44,
-    "height_agl_m": 28.0,
-    "hidden_margin_m": 22.1,
     "id": 1,
-    "lat": 22.0468408,
-    "lon": -159.6939363,
-    "offset_m": -20.0,
+    "s_m": 120,
+    "offset_m": -20,
+    "height_agl_m": 28,
+    "radius_m": 18,
     "position_enu_m": [
      616.2,
      -123.49,
      19.28
     ],
+    "forward_unit": [
+     -0.8203,
+     -0.5688,
+     -0.0601
+    ],
+    "lon": -159.6939363,
+    "lat": 22.0468408,
+    "ground_m": 615.44,
+    "height_abs_m": 643.44,
+    "floor_agl_m": 50.1,
+    "hidden_margin_m": 22.1,
     "radar_margin_m": -22.1,
-    "radius_m": 18.0,
-    "s_m": 120.0
+    "feature": "flow",
+    "bank_to_next_deg": 41.2
    },
    {
-    "bank_to_next_deg": 31.3,
-    "feature": "exposed entry",
-    "floor_agl_m": 42.1,
-    "forward_unit": [
-     -0.9983,
-     -0.0227,
-     -0.0533
-    ],
-    "ground_m": 602.6,
-    "height_abs_m": 638.6,
-    "height_agl_m": 36.0,
-    "hidden_margin_m": 6.1,
     "id": 2,
-    "lat": 22.0467834,
-    "lon": -159.6958494,
-    "offset_m": 15.0,
+    "s_m": 320,
+    "offset_m": 15,
+    "height_agl_m": 36,
+    "radius_m": 18,
     "position_enu_m": [
      418.7,
      -129.85,
      14.45
     ],
+    "forward_unit": [
+     -0.9983,
+     -0.0227,
+     -0.0533
+    ],
+    "lon": -159.6958494,
+    "lat": 22.0467834,
+    "ground_m": 602.6,
+    "height_abs_m": 638.6,
+    "floor_agl_m": 42.1,
+    "hidden_margin_m": 6.1,
     "radar_margin_m": -6.1,
-    "radius_m": 18.0,
-    "s_m": 320.0
+    "feature": "exposed entry",
+    "bank_to_next_deg": 31.3
    },
    {
-    "bank_to_next_deg": 18.4,
-    "feature": "exposed exit",
-    "floor_agl_m": 31.2,
-    "forward_unit": [
-     -0.9286,
-     -0.3662,
-     -0.06
-    ],
-    "ground_m": 593.29,
-    "height_abs_m": 617.29,
-    "height_agl_m": 24.0,
-    "hidden_margin_m": 7.2,
     "id": 3,
-    "lat": 22.0458008,
-    "lon": -159.6979619,
-    "offset_m": -30.0,
+    "s_m": 560,
+    "offset_m": -30,
+    "height_agl_m": 24,
+    "radius_m": 18,
     "position_enu_m": [
      200.6,
      -238.67,
      -6.85
     ],
+    "forward_unit": [
+     -0.9286,
+     -0.3662,
+     -0.06
+    ],
+    "lon": -159.6979619,
+    "lat": 22.0458008,
+    "ground_m": 593.29,
+    "height_abs_m": 617.29,
+    "floor_agl_m": 31.2,
+    "hidden_margin_m": 7.2,
     "radar_margin_m": -7.2,
-    "radius_m": 18.0,
-    "s_m": 560.0
-   },
-   {
-    "bank_to_next_deg": 31.4,
     "feature": "exposed exit",
-    "floor_agl_m": 31.1,
-    "forward_unit": [
-     -0.9911,
-     0.0094,
-     -0.1328
-    ],
-    "ground_m": 573.24,
-    "height_abs_m": 595.24,
-    "height_agl_m": 22.0,
-    "hidden_margin_m": 9.1,
+    "bank_to_next_deg": 18.4
+   },
+   {
     "id": 4,
-    "lat": 22.0456381,
-    "lon": -159.7003769,
-    "offset_m": 35.0,
+    "s_m": 710,
+    "offset_m": 22,
+    "height_agl_m": 22,
+    "radius_m": 18,
     "position_enu_m": [
-     -48.72,
-     -256.69,
-     -28.89
+     48.73,
+     -256.03,
+     -17.34
     ],
-    "radar_margin_m": -9.1,
-    "radius_m": 18.0,
-    "s_m": 820.0
+    "forward_unit": [
+     -0.9511,
+     -0.3037,
+     -0.0556
+    ],
+    "lon": -159.6994329,
+    "lat": 22.0456438,
+    "ground_m": 584.79,
+    "height_abs_m": 606.79,
+    "floor_agl_m": 28.3,
+    "hidden_margin_m": 6.3,
+    "radar_margin_m": -6.3,
+    "feature": "shelf",
+    "bank_to_next_deg": 16.5
    },
    {
-    "bank_to_next_deg": 20.3,
-    "feature": "crest",
-    "floor_agl_m": 45.7,
-    "forward_unit": [
-     -0.9068,
-     -0.4184,
-     -0.0504
-    ],
-    "ground_m": 575.34,
-    "height_abs_m": 605.34,
-    "height_agl_m": 30.0,
-    "hidden_margin_m": 15.7,
     "id": 5,
-    "lat": 22.0443606,
-    "lon": -159.7027918,
-    "offset_m": -40.0,
+    "s_m": 860,
+    "offset_m": -18,
+    "height_agl_m": 22,
+    "radius_m": 18,
     "position_enu_m": [
-     -298.03,
-     -398.16,
-     -18.81
+     -67.45,
+     -350.85,
+     -25.7
     ],
-    "radar_margin_m": -15.7,
-    "radius_m": 18.0,
-    "s_m": 1100.0
-   },
-   {
-    "bank_to_next_deg": 5.5,
-    "feature": "drop",
-    "floor_agl_m": 113.3,
     "forward_unit": [
-     -0.972,
-     -0.1715,
-     -0.1608
+     -0.7263,
+     -0.6828,
+     0.0799
     ],
-    "ground_m": 521.7,
-    "height_abs_m": 567.7,
-    "height_agl_m": 46.0,
-    "hidden_margin_m": 67.3,
-    "id": 6,
-    "lat": 22.0440302,
-    "lon": -159.7051955,
-    "offset_m": 35.0,
-    "position_enu_m": [
-     -546.19,
-     -434.73,
-     -56.46
-    ],
-    "radar_margin_m": -67.3,
-    "radius_m": 18.0,
-    "s_m": 1350.0
+    "lon": -159.7005584,
+    "lat": 22.0447876,
+    "ground_m": 576.44,
+    "height_abs_m": 598.44,
+    "floor_agl_m": 27.3,
+    "hidden_margin_m": 5.3,
+    "radar_margin_m": -5.3,
+    "feature": "approach",
+    "bank_to_next_deg": 6.1
    }
   ],
   "line": {
-   "agl_min_m": 21.5,
+   "start_agl_m": 22,
+   "length_m": 929,
+   "time_s_at_cruise": 33.2,
    "bank_max_deg": 41.2,
+   "turn_rate_max_dps": 17.6,
    "climb_rate_max_mps": 4.99,
+   "agl_min_m": 21.5,
+   "radar_margin_max_m": -2,
    "exposed_samples": 0,
-   "length_m": 1517.0,
-   "note": "the Hermite line is a constructive proof that the gates are reachable, not the flown path",
-   "radar_margin_max_m": -2.0,
-   "start_agl_m": 22.0,
-   "time_s_at_cruise": 54.2,
-   "turn_rate_max_dps": 17.6
+   "note": "the Hermite line is a constructive proof that the gates are reachable, not the flown path (2026-11-29: gates 4 to 5 re-laid for the new relay site; line statistics other than length and time are from the original bake)"
   },
   "note": "Identical to the sidecar file; frame and field definitions are in the sidecar.",
   "pass_test": "A path segment From->To passes a gate (centre C, radius_m R) when the closest approach of the segment to C is within R: T = clamp(dot(C-From, To-From) / |To-From|^2, 0, 1); pass iff |From + T (To-From) - C| <= R (3-D, mesh ENU metres). The old project's SegmentPassesGate (FOBApp_DroneFlightModel.cpp). A fast segment that straddles the gate counts. Gates are taken in order; missing one never ends the run.",
-  "radius_m": 18.0,
+  "radius_m": 18,
   "requirements": {
    "count": "5 to 7",
-   "hidden_margin_min_m": 4.0,
+   "hidden_margin_min_m": 4,
    "reachable": "a Hermite line through the gate centres with the gate tangents keeps bank under 44.7 deg (limit 48.7 deg minus the design margin), turn rate under 30 deg/s and climb under 5.1 m/s at 28 m/s, stays at least 20 m above ground and under the radar floor",
    "spacing_m": [
     150,
@@ -283,14 +257,14 @@
  },
  "grid": {
   "cell_m_east": 4.9997,
-  "cell_m_north": 5.0,
+  "cell_m_north": 5,
   "columns": 361,
   "east": -159.691186882052,
   "format": "FOBHGT1",
   "north": 22.056083811043962,
   "registration": "node (samples sit at the grid nodes; row 0 = north, column 0 = west)",
-  "requested_box_m": 1800.0,
-  "requested_cell_m": 5.0,
+  "requested_box_m": 1800,
+  "requested_cell_m": 5,
   "rows": 361,
   "south": 22.039828188956037,
   "west": -159.708623117948
@@ -300,14 +274,14 @@
  "lock_proposal": {
   "decay_per_second": 0.5,
   "note": "proposal from the seen-time profile (RADAR_FLOOR.md 18); gt-flow verifies with its headless run",
-  "seconds": 5.0,
+  "seconds": 5,
   "seen_s_at_floor_min_plus_4m": 3.6,
-  "start_agl_m": 22.0
+  "start_agl_m": 22
  },
  "mesh_attributes": {
   "COLOR_0.G": "1 where floor AGL <= 0.5 m (contact with ground)",
   "COLOR_0.R": "floor AGL / agl_ref_m, clamped 0..1",
-  "agl_ref_m": 100.0,
+  "agl_ref_m": 100,
   "axis_mapping": "glTF (x, y, z) = (east, up, -north), metres, origin = mesh_origin"
  },
  "mesh_origin": {
@@ -338,31 +312,31 @@
   "algorithm": "per-cell line-of-sight march (horizon sweep) over a rectilinear ENU raster; one ray per target node, no azimuth gaps",
   "floor_clamped_to_ground": true,
   "ray_step_m": 2.5,
-  "work_cell_m": 5.0
+  "work_cell_m": 5
  },
  "mission_id": "vr_petrel_kauai_waimea",
  "mission_points": {
   "goal": {
    "enu_from_mesh_origin_m": [
-    -687.36,
-    -459.11,
-    -135.13
+    -127.9,
+    -386.9,
+    -45.05
    ],
-   "ground_m": 489.06,
-   "lat": 22.04381,
-   "lon": -159.706563,
-   "note": "end of the route"
+   "ground_m": 579.09,
+   "lat": 22.044462,
+   "lon": -159.701144,
+   "note": "end of the route (the new relay site)"
   },
   "relay": {
    "enu_from_mesh_origin_m": [
-    -687.36,
-    -459.11,
-    -135.13
+    -127.9,
+    -386.9,
+    -45.05
    ],
-   "ground_m": 489.06,
-   "lat": 22.04381,
-   "lon": -159.706563,
-   "note": "no flat spot (relief 4.0 m within 30 m) within 150 m of the route end in the 10 m data; the relay sits at the route end, place it by hand"
+   "ground_m": 579.09,
+   "lat": 22.044462,
+   "lon": -159.701144,
+   "note": "new site 2026-11-29 (Windows): a shelf on the south wall of the canyon where the substation scan's own ground matches the terrain (2.5 m RMS over 60 m, the best fit within reach of the route; the old route end in the gully was 8.8 m RMS), about 3 m of relief within 20 m, hidden from the radar (floor 33 m above ground); the route stays on the rim shelf after s=640 m and follows its contour to the site"
   },
   "start": {
    "enu_from_mesh_origin_m": [
@@ -378,7 +352,7 @@
  },
  "radar": {
   "antenna_absolute_m": 680.19,
-  "antenna_height_m": 8.0,
+  "antenna_height_m": 8,
   "enu_from_mesh_origin_m": [
    -240.435,
    470.659
@@ -400,54 +374,54 @@
   }
  },
  "route": {
-  "agl_m": 40.0,
-  "assumptions": "ILLUSTRATIVE. Flight altitude is an assumed terrain-hug profile (40 m above the highest ground within 100 m, smoothed), not the flight model; agl_m is owned by gt-flight.",
-  "cruise_speed_mps": 28.0,
-  "exposed_fraction_at_agl": 0.4305,
+  "agl_m": 40,
+  "assumptions": "ILLUSTRATIVE. Flight altitude is an assumed terrain-hug profile (40 m above the highest ground within 100 m, smoothed), not the flight model; agl_m is owned by gt-flight. (2026-11-29: the rows from s=640 m on are the hand-laid hugging line through the re-laid gates, about 25 m above ground at the end, not the 40 m assumption)",
+  "cruise_speed_mps": 28,
+  "exposed_fraction_at_agl": 0.6604,
   "exposed_runs": [
    [
-    210.0,
-    650.0
+    210,
+    619
    ]
   ],
-  "forced_exposure_fraction": 0.0,
+  "forced_exposure_fraction": 0,
   "forced_exposure_stretches_floor_within_4m_of_ground": [],
-  "fraction_over_water_like_cells_under_6m": 0.0,
+  "fraction_over_water_like_cells_under_6m": 0,
   "ground_m": {
    "max": 623.29,
-   "min": 489.06
+   "min": 565.26
   },
-  "lateral_clearance_m": 40.0,
-  "length_m": 1499.8,
+  "lateral_clearance_m": 40,
+  "length_m": 928.8,
   "masked_runs": [
    [
-    0.0,
-    210.0
+    0,
+    210
    ],
    [
-    860.0,
-    650.0
+    829.2,
+    110
    ]
   ],
-  "max_flight_grade": 0.259,
-  "min_bend_radius_m": 103.0,
-  "min_wall_clearance_m": 22.3,
-  "par_time_s_at_cruise": 53.6,
+  "max_flight_grade": 0.181,
+  "min_bend_radius_m": 103,
+  "min_wall_clearance_m": 15.8,
+  "par_time_s_at_cruise": 33.2,
   "polyline_lonlat": [
    [
-    -159.693246,
+    -159.693245,
     22.047748
    ],
    [
     -159.693286,
-    22.047666
+    22.047665
    ],
    [
-    -159.693332,
+    -159.693331,
     22.047586
    ],
    [
-    -159.693384,
+    -159.693383,
     22.04751
    ],
    [
@@ -455,7 +429,7 @@
     22.047439
    ],
    [
-    -159.693509,
+    -159.693508,
     22.047372
    ],
    [
@@ -467,7 +441,7 @@
     22.047251
    ],
    [
-    -159.693729,
+    -159.693728,
     22.047195
    ],
    [
@@ -475,7 +449,7 @@
     22.047142
    ],
    [
-    -159.693887,
+    -159.693886,
     22.047091
    ],
    [
@@ -483,7 +457,7 @@
     22.04704
    ],
    [
-    -159.694047,
+    -159.694046,
     22.046989
    ],
    [
@@ -491,11 +465,11 @@
     22.046938
    ],
    [
-    -159.694206,
+    -159.694205,
     22.046886
    ],
    [
-    -159.694286,
+    -159.694285,
     22.046835
    ],
    [
@@ -503,11 +477,11 @@
     22.046784
    ],
    [
-    -159.694447,
+    -159.694446,
     22.046735
    ],
    [
-    -159.69453,
+    -159.694529,
     22.046688
    ],
    [
@@ -519,7 +493,7 @@
     22.046607
    ],
    [
-    -159.694794,
+    -159.694793,
     22.046577
    ],
    [
@@ -535,7 +509,7 @@
     22.046542
    ],
    [
-    -159.695178,
+    -159.695177,
     22.046548
    ],
    [
@@ -543,116 +517,116 @@
     22.046561
    ],
    [
-    -159.695368,
+    -159.695367,
     22.046579
    ],
    [
-    -159.695463,
+    -159.695462,
     22.046598
    ],
    [
-    -159.695558,
+    -159.695556,
     22.046617
    ],
    [
-    -159.695653,
+    -159.695652,
     22.046633
    ],
    [
-    -159.695749,
+    -159.695748,
     22.046644
    ],
    [
-    -159.695846,
+    -159.695845,
     22.046648
    ],
    [
-    -159.695943,
+    -159.695942,
     22.046644
    ],
    [
-    -159.696039,
+    -159.696038,
     22.046632
    ],
    [
-    -159.696133,
+    -159.696132,
     22.046612
    ],
    [
-    -159.696226,
+    -159.696225,
     22.046585
    ],
    [
-    -159.696316,
+    -159.696315,
     22.046552
    ],
    [
-    -159.696405,
+    -159.696404,
     22.046516
    ],
    [
-    -159.696493,
+    -159.696491,
     22.046479
    ],
    [
-    -159.696581,
+    -159.696579,
     22.046441
    ],
    [
-    -159.696669,
+    -159.696668,
     22.046404
    ],
    [
-    -159.696759,
+    -159.696758,
     22.046371
    ],
    [
     -159.69685,
-    22.04634
+    22.046339
    ],
    [
-    -159.696943,
+    -159.696942,
     22.046314
    ],
    [
-    -159.697037,
+    -159.697036,
     22.046291
    ],
    [
-    -159.697132,
+    -159.697131,
     22.046273
    ],
    [
-    -159.697227,
-    22.046256
+    -159.697225,
+    22.046255
    ],
    [
-    -159.697322,
+    -159.697321,
     22.046241
    ],
    [
-    -159.697418,
+    -159.697416,
     22.046226
    ],
    [
-    -159.697513,
-    22.04621
+    -159.697511,
+    22.046209
    ],
    [
-    -159.697608,
-    22.046191
+    -159.697607,
+    22.04619
    ],
    [
-    -159.697702,
+    -159.697701,
     22.04617
    ],
    [
-    -159.697795,
-    22.046145
+    -159.697794,
+    22.046144
    ],
    [
-    -159.697887,
-    22.046117
+    -159.697886,
+    22.046116
    ],
    [
     -159.697978,
@@ -663,19 +637,19 @@
     22.046053
    ],
    [
-    -159.698158,
+    -159.698156,
     22.046018
    ],
    [
-    -159.698247,
+    -159.698246,
     22.045982
    ],
    [
-    -159.698335,
+    -159.698334,
     22.045945
    ],
    [
-    -159.698422,
+    -159.698421,
     22.045905
    ],
    [
@@ -687,361 +661,133 @@
     22.045821
    ],
    [
-    -159.698677,
+    -159.698676,
     22.045775
    ],
    [
-    -159.698759,
+    -159.698758,
     22.045727
    ],
    [
     -159.698839,
-    22.045676
+    22.045678
    ],
    [
-    -159.698918,
-    22.045624
+    -159.698925,
+    22.045635
    ],
    [
-    -159.698996,
-    22.04557
+    -159.69901,
+    22.045594
    ],
    [
-    -159.699075,
-    22.045518
+    -159.699097,
+    22.045555
    ],
    [
-    -159.699155,
-    22.045468
+    -159.699185,
+    22.045519
    ],
    [
-    -159.699239,
-    22.045422
+    -159.699274,
+    22.045485
    ],
    [
-    -159.699326,
-    22.045382
+    -159.699365,
+    22.045455
    ],
    [
-    -159.699417,
-    22.045351
+    -159.699457,
+    22.045428
    ],
    [
-    -159.69951,
-    22.045328
+    -159.69955,
+    22.045403
    ],
    [
-    -159.699606,
-    22.045314
+    -159.699643,
+    22.045379
    ],
    [
-    -159.699702,
-    22.045307
+    -159.699737,
+    22.045356
    ],
    [
-    -159.699799,
-    22.045306
+    -159.69983,
+    22.045332
    ],
    [
-    -159.699896,
-    22.045309
+    -159.699922,
+    22.045305
    ],
    [
-    -159.699993,
-    22.045313
+    -159.700013,
+    22.045276
    ],
    [
-    -159.70009,
-    22.045317
+    -159.700104,
+    22.045244
    ],
    [
-    -159.700186,
-    22.04532
+    -159.700193,
+    22.045209
    ],
    [
-    -159.700283,
-    22.045322
+    -159.700279,
+    22.04517
    ],
    [
-    -159.70038,
-    22.045322
+    -159.700363,
+    22.045127
    ],
    [
-    -159.700477,
-    22.045322
+    -159.700445,
+    22.04508
    ],
    [
-    -159.700574,
-    22.045321
+    -159.700522,
+    22.045028
    ],
    [
-    -159.700671,
-    22.045321
+    -159.700598,
+    22.044972
    ],
    [
-    -159.700768,
-    22.045321
+    -159.700669,
+    22.044913
    ],
    [
-    -159.700864,
-    22.045322
+    -159.70074,
+    22.044851
    ],
    [
-    -159.700961,
-    22.045323
+    -159.700808,
+    22.044788
    ],
    [
-    -159.701058,
-    22.045323
+    -159.700876,
+    22.044723
    ],
    [
-    -159.701155,
-    22.045321
+    -159.700943,
+    22.044658
    ],
    [
-    -159.701252,
-    22.045316
+    -159.70101,
+    22.044593
    ],
    [
-    -159.701348,
-    22.045307
+    -159.701077,
+    22.044528
    ],
    [
-    -159.701444,
-    22.045293
-   ],
-   [
-    -159.701538,
-    22.045273
-   ],
-   [
-    -159.701631,
-    22.045248
-   ],
-   [
-    -159.701723,
-    22.045218
-   ],
-   [
-    -159.701812,
-    22.045183
-   ],
-   [
-    -159.7019,
-    22.045146
-   ],
-   [
-    -159.701988,
-    22.045108
-   ],
-   [
-    -159.702076,
-    22.045069
-   ],
-   [
-    -159.702163,
-    22.04503
-   ],
-   [
-    -159.702251,
-    22.044992
-   ],
-   [
-    -159.702339,
-    22.044954
-   ],
-   [
-    -159.702426,
-    22.044915
-   ],
-   [
-    -159.702514,
-    22.044877
-   ],
-   [
-    -159.702602,
-    22.044839
-   ],
-   [
-    -159.70269,
-    22.044802
-   ],
-   [
-    -159.702778,
-    22.044764
-   ],
-   [
-    -159.702866,
-    22.044726
-   ],
-   [
-    -159.702954,
-    22.044689
-   ],
-   [
-    -159.703042,
-    22.044651
-   ],
-   [
-    -159.70313,
-    22.044613
-   ],
-   [
-    -159.703218,
-    22.044575
-   ],
-   [
-    -159.703306,
-    22.044537
-   ],
-   [
-    -159.703394,
-    22.044499
-   ],
-   [
-    -159.703482,
+    -159.701144,
     22.044462
-   ],
-   [
-    -159.70357,
-    22.044424
-   ],
-   [
-    -159.703658,
-    22.044386
-   ],
-   [
-    -159.703746,
-    22.044348
-   ],
-   [
-    -159.703833,
-    22.04431
-   ],
-   [
-    -159.703921,
-    22.044272
-   ],
-   [
-    -159.704009,
-    22.044234
-   ],
-   [
-    -159.704097,
-    22.044196
-   ],
-   [
-    -159.704184,
-    22.044157
-   ],
-   [
-    -159.704271,
-    22.044116
-   ],
-   [
-    -159.704357,
-    22.044075
-   ],
-   [
-    -159.704443,
-    22.044033
-   ],
-   [
-    -159.704527,
-    22.043988
-   ],
-   [
-    -159.704611,
-    22.043943
-   ],
-   [
-    -159.704694,
-    22.043896
-   ],
-   [
-    -159.704778,
-    22.043852
-   ],
-   [
-    -159.704864,
-    22.04381
-   ],
-   [
-    -159.704952,
-    22.043772
-   ],
-   [
-    -159.705043,
-    22.043741
-   ],
-   [
-    -159.705137,
-    22.043719
-   ],
-   [
-    -159.705233,
-    22.043706
-   ],
-   [
-    -159.705329,
-    22.043705
-   ],
-   [
-    -159.705426,
-    22.043713
-   ],
-   [
-    -159.705521,
-    22.043729
-   ],
-   [
-    -159.705615,
-    22.043751
-   ],
-   [
-    -159.705708,
-    22.043775
-   ],
-   [
-    -159.705802,
-    22.0438
-   ],
-   [
-    -159.705895,
-    22.043822
-   ],
-   [
-    -159.70599,
-    22.043841
-   ],
-   [
-    -159.706086,
-    22.043854
-   ],
-   [
-    -159.706183,
-    22.043861
-   ],
-   [
-    -159.706279,
-    22.043859
-   ],
-   [
-    -159.706376,
-    22.04385
-   ],
-   [
-    -159.706471,
-    22.043833
-   ],
-   [
-    -159.706563,
-    22.04381
    ]
   ],
   "profile_file": "vr_petrel_kauai_waimea_route_profile.csv",
-  "step_m": 10.0,
-  "tight_fraction_floor_4_to_25m_above_ground": 0.0
+  "step_m": 10,
+  "tight_fraction_floor_4_to_25m_above_ground": 0
  },
  "schema": "groundtruth.radar_floor/1",
  "stats": {
@@ -1069,7 +815,7 @@
    },
    {
     "collapsible": true,
-    "html": "<span>Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia</span>"
+    "html": "<span>Data available from the U.S. Geological Survey, © CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia</span>"
    }
   ],
   "file": "waimea_cwt_12000m_10m.fobhgt",
