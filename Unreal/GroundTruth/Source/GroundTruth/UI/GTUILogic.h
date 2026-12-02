@@ -329,15 +329,7 @@ namespace GTUI
 	/** Pop opacity 0..1: in over 0.06 s, out over the last 0.45 s of its life. */
 	float ScorePopAlpha(const FGTScorePop& Pop);
 
-	// ---- finale stand-by and the acquisition bonus (2026-12-02, Jake: players were surprised by the scan, and the bonus was not clear or celebrated) --------------
-	/** Fly: true on the last stretch to the finale (GTCue::AcquireStandby on the live snapshot); the objective panel then reads "STANDBY TO ACQUIRE". */
-	bool FinaleStandby(const FGTLiveFlight& Live);
-	/** "BONUS +4,000" (the small line of the stand-by objective), empty when the bonus is unknown (0 or less). */
-	std::string AcquireBonusText(int BonusPoints);
-	/** The one radio line shown in the first seconds of the stand-by. Words only; it never names an input. */
-	std::string StandbyRadioLine();
-	/** 0..1 opacity of the radio line StandbySeconds after the stand-by began: in over 0.3 s, held to 5 s, out by 6 s, then 0. */
-	float StandbyRadioAlpha(float StandbySeconds);
+	// ---- the acquisition bonus on the Acquire screen (2026-12-02, Jake: the bonus was not clear or celebrated) --------------
 	/** Acquire: the pop at a correct press inside the timing window, "+250 FAST". */
 	std::string AcquirePopText(int Points);
 	/** Acquire: what a miss left behind, "4,000 BONUS NOT EARNED"; empty when the bonus is unknown. */

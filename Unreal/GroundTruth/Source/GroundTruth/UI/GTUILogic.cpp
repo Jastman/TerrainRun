@@ -901,26 +901,6 @@ namespace GTUI
 		return Clamp01(Age / 0.06f) * Clamp01((Life - Age) / 0.45f);
 	}
 
-	bool FinaleStandby(const FGTLiveFlight& L)
-	{
-		return GTCue::AcquireStandby(L.bGates, L.GatesTotal, L.NextGateIndex, L.DistanceToGoalM, L.bClockRunning, L.bCrashed);
-	}
-
-	std::string AcquireBonusText(int BonusPoints)
-	{
-		return BonusPoints > 0 ? "BONUS +" + FormatCount(BonusPoints) : std::string();   // short: the Objective label has about 262 px (flown 2026-12-02: the long form was clipped)
-	}
-
-	std::string StandbyRadioLine() { return "Approaching target. Stand by to acquire."; }
-
-	float StandbyRadioAlpha(float S)
-	{
-		if (!(S > 0.0f) || S >= 6.0f) { return 0.0f; }
-		if (S < 0.3f) { return S / 0.3f; }
-		if (S <= 5.0f) { return 1.0f; }
-		return 6.0f - S;
-	}
-
 	std::string AcquirePopText(int Points) { return Points > 0 ? "+" + FormatCount(Points) + " FAST" : std::string(); }
 
 	std::string AcquireMissedText(int BonusPoints)

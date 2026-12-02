@@ -516,14 +516,10 @@ void FGTUIScreenKit::Fly()
 
 	// Objective, top left.
 	Enter(0);
-	// Finale stand-by (2026-12-02, Jake: players were surprised by the 4-input scan after the last gate): on the last stretch the panel widens and reads "STANDBY TO ACQUIRE",
-	// with the acquisition bonus in gold where "Objective" was. Two items, no new panel; it never names an input.
-	const bool bStandby = FinaleStandby(L);
-	const FString BonusLine = U(AcquireBonusText(S.AcquisitionBonusPoints));
-	P.Glass(FVector2f(kMargin, kMargin), FVector2f(310.0f, 164.0f));   // the banked-score panel sits right of it (first flown 2026-12-02: a 440 px panel ran under it), so the panel never widens
-	if (bStandby && !BonusLine.IsEmpty()) { P.Label(BonusLine, FVector2f(kMargin + 24.0f, kMargin + 16.0f), Yellow); }
-	else { P.Label(TEXT("Objective"), FVector2f(kMargin + 24.0f, kMargin + 16.0f)); }
-	P.Text(bStandby ? TEXT("STANDBY TO ACQUIRE") : TEXT("RELAY SITE"), EGTUIFont::Mono, bStandby ? kMinTextPx : 30.0f, FVector2f(kMargin + 24.0f, kMargin + (bStandby ? 50.0f : 46.0f)), bStandby ? Green : White, EGTUIAlign::Left, 0.02f);   // 22 px: 18 characters fit the 262 px inside the panel
+	// (2026-12-02, Jake) No stand-by variant of this panel: the finale hints before the last gate were clutter. The green tint on the last two gates and the four pips stay.
+	P.Glass(FVector2f(kMargin, kMargin), FVector2f(310.0f, 164.0f));
+	P.Label(TEXT("Objective"), FVector2f(kMargin + 24.0f, kMargin + 16.0f));
+	P.Text(TEXT("RELAY SITE"), EGTUIFont::Mono, 30.0f, FVector2f(kMargin + 24.0f, kMargin + 46.0f), White, EGTUIAlign::Left, 0.04f);
 	const FVector2f DistSize = P.Text(U(FormatDistance(L.DistanceToGoalM)).ToUpper(), EGTUIFont::Display, 64.0f, FVector2f(kMargin + 24.0f, kMargin + 84.0f), Amber);
 	P.FillTriangle(FVector2f(kMargin + 24.0f + DistSize.X + 14.0f, kMargin + 100.0f), FVector2f(kMargin + 24.0f + DistSize.X + 14.0f, kMargin + 132.0f),
 		FVector2f(kMargin + 24.0f + DistSize.X + 38.0f, kMargin + 116.0f), Amber);
@@ -604,20 +600,7 @@ void FGTUIScreenKit::Fly()
 	Enter(4);
 	DrawMiniMap(FVector2f(kDesignWidth - kMargin - GTUIMiniMapW, GTUIFlightBottom - GTUIMiniMapH), FVector2f(GTUIMiniMapW, GTUIMiniMapH), bSeen);   // P2 declutter 250 px; legibility pass 2026-11-12: 330
 
-	// The radio line (2026-12-02): for the first seconds of the finale stand-by, a caption at the bottom centre. Words only, in the fiction; the voice take is a later sound task.
-	{
-		const float RadioAlpha = StandbyRadioAlpha(A.StandbySeconds);
-		if (RadioAlpha > 0.01f)
-		{
-			constexpr float PlateW = 760.0f, PlateH = 64.0f;
-			const FVector2f PlatePos(0.5f * (kDesignWidth - PlateW), GTUIFlightBottom - PlateH - 20.0f);
-			P.SetGroup(RadioAlpha, 0.0f);
-			P.Glass(PlatePos, FVector2f(PlateW, PlateH));
-			P.Label(TEXT("Radio"), FVector2f(PlatePos.X + 22.0f, PlatePos.Y + 20.0f), Mute);
-			P.Text(U(StandbyRadioLine()), EGTUIFont::Sans, 30.0f, FVector2f(PlatePos.X + 120.0f, PlatePos.Y + 14.0f), White, EGTUIAlign::Left);
-			P.ClearGroup();
-		}
-	}
+	// 2026-12-02 (Jake): no radio line before the last gate; it was clutter.
 
 	// Controls card, bottom left (Jake, 2026-11-30): one compact card at the start of each mission that lists the controls of the
 	// ACTIVE device only (gamepad buttons or keyboard keys, never both, no second line), each key as its own amber cap. It follows

@@ -1057,33 +1057,12 @@ GT_TEST(ui_bing_level_choice_respects_resolution_and_tile_cap)
 	GT_CHECK(Coarse < 18 && GTBing::TilesCovering(Lon - 0.5, Lon + 0.5, Lat - 0.5, Lat + 0.5, Coarse).Count() <= 100);
 }
 
-GT_TEST(ui_finale_standby_words_radio_fade_and_bonus_count_up)
+GT_TEST(ui_acquire_bonus_words_count_up_and_debrief_row)
 {
 	using namespace GTUI;
-	// The stand-by follows the cue rule on the live snapshot.
-	FGTLiveFlight L;
-	L.bClockRunning = true; L.bGates = true; L.GatesTotal = 5; L.NextGateIndex = 3; L.DistanceToGoalM = 800.0;
-	GT_CHECK(!FinaleStandby(L));
-	L.NextGateIndex = 4;
-	GT_CHECK(FinaleStandby(L));
-	L.bCrashed = true;
-	GT_CHECK(!FinaleStandby(L));
-	// The bonus line names the number from the data, and is empty when the bonus is unknown.
-	GT_CHECK(AcquireBonusText(4000) == "BONUS +4,000");
-	GT_CHECK(AcquireBonusText(0).empty());
+	// The words come from the scoring data, and are empty when the number is unknown.
 	GT_CHECK(AcquirePopText(250) == "+250 FAST" && AcquirePopText(0).empty());
 	GT_CHECK(AcquireMissedText(4000) == "4,000 BONUS NOT EARNED" && AcquireMissedText(0).empty());
-	// The radio line is words only: it names no input.
-	const std::string Radio = StandbyRadioLine();
-	GT_CHECK(!Radio.empty());
-	for (const char* Key : {" A ", " B ", " X ", " Y ", "LB", "RB", "LT", "RT", "press", "Press"}) { GT_CHECK_MSG(Radio.find(Key) == std::string::npos, "radio line names an input: %s", Key); }
-	// The radio line fades in over 0.3 s, holds to 5 s, is gone by 6 s.
-	GT_CHECK_NEAR(StandbyRadioAlpha(0.0f), 0.0, 1e-6);
-	GT_CHECK_NEAR(StandbyRadioAlpha(0.15f), 0.5, 1e-5);
-	GT_CHECK_NEAR(StandbyRadioAlpha(2.0f), 1.0, 1e-6);
-	GT_CHECK_NEAR(StandbyRadioAlpha(5.5f), 0.5, 1e-5);
-	GT_CHECK_NEAR(StandbyRadioAlpha(6.0f), 0.0, 1e-6);
-	GT_CHECK_NEAR(StandbyRadioAlpha(60.0f), 0.0, 1e-6);
 	// The bonus counts up from 0 to the target, never backwards, never past it, and lands exactly.
 	GT_CHECK_EQ(AcquireCountUp(4000, 0.0), 0);
 	GT_CHECK_EQ(AcquireCountUp(4000, -1.0), 0);
