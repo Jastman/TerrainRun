@@ -1,0 +1,20 @@
+{
+ "note": "Final Waimea gate plan (2026-11-29): keep the first 3 original gates, then these; copy to <scratch>/petrel_new/gate_plan.json for pb_gates.mjs and pb_rest.mjs. 2026-12-01: gate 4 730 -> 710 and gate 5 885 -> 860 so the 55 m finish circle can enclose the substation splat (gate 5 centre 70 m from the goal); spacing 153 / 150 m. Apply the generated gates, floor header (keep its min_wall_clearance_m 15.8) and route profile by hand: pb_apply.mjs would rewrite the Waimea missions.json entry from its 2026-11-29 templates and drop later edits.",
+ "keep": 3,
+ "endAgl": 25,
+ "gates": [
+  {
+   "s_m": 710,
+   "offset_m": 22,
+   "height_agl_m": 22,
+   "feature": "shelf"
+  },
+  {
+   "s_m": 860,
+   "offset_m": -18,
+   "height_agl_m": 22,
+   "feature": "approach"
+  }
+ ],
+ "siteNote": "new site 2026-11-29 (Windows): a shelf on the south wall of the canyon where the substation scan's own ground matches the terrain (2.5 m RMS over 60 m, the best fit within reach of the route; the old route end in the gully was 8.8 m RMS), about 3 m of relief within 20 m, hidden from the radar (floor 33 m above ground); the route stays on the rim shelf after s=640 m and follows its contour to the site"
+}

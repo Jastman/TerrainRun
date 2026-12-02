@@ -1,0 +1,103 @@
+{
+  "schema": "gt-splat-spike/1",
+  "label": "TEST STAND-IN, NOT FOR BOOTH",
+  "_comment": "Spike S data (WS14 gt-splat). Every tileset here is a test-only stand-in for internal rendering, placement, terrain-integration and frame-time tests. Never in a booth screenshot, recap, capability card shown to visitors or provenance entry. Do not name the stand-ins' real subjects on screen. Sites are synthetic placeholders until gt-world's missions.json has real relay sites. See Docs/GroundTruth/SPIKE_SPLATS.md.",
+  "tilesets": [
+    {
+      "id": "standin_6136402",
+      "ion_asset_id": 6136402,
+      "primary": true,
+      "test_stand_in": true,
+      "lod_hierarchy": false,
+      "notes": "Primary stand-in (coordinator, 2026-11-09). Video-derived, rights unconfirmed, NOT cleared for the booth. Not georeferenced; 3 tiles (root without content, two leaves with geometric error 0): no LOD hierarchy, so it can only show streamed splats, never LOD refinement. Scale and up axis unknown: first run is a placement run; measure the dish (real size about 54 m) in source units and set uniform_scale = 54 / that.",
+      "source_anchor": {
+        "mode": "bbox_bottom",
+        "local_up_axis": "+Y",
+        "heading_deg": 0.0,
+        "vertical_offset_source_units": 0.0,
+        "uniform_scale": 1.0
+      }
+    },
+    {
+      "id": "standin_5011045",
+      "ion_asset_id": 5011045,
+      "primary": false,
+      "test_stand_in": true,
+      "lod_hierarchy": true,
+      "notes": "Second stand-in, Jake's July capture (not cleared for the booth). Not georeferenced. tileset.json (read 2026-11-09 via the ion connector): content at depths 0, 1 and 3 (geometric error 0.150, 0.075, 0.0376 source units), REPLACE refinement, SPZ-compressed splats. Source box about 3.5 x 1.2 x 4.1 units. uniform_scale 10 is chosen so LOD refinement falls between 128 m and 30 m; it is not a real-world size.",
+      "source_anchor": {
+        "mode": "bbox_bottom",
+        "local_up_axis": "+Y",
+        "heading_deg": 0.0,
+        "vertical_offset_source_units": 0.0,
+        "uniform_scale": 10.0
+      }
+    }
+  ],
+  "sites": [
+    {
+      "id": "PETREL_placeholder",
+      "synthetic": true,
+      "lon": 167.9236,
+      "lat": -44.6733,
+      "height_m": 0.0,
+      "sample_height_from_terrain": true,
+      "heading_deg": 0.0,
+      "pad_check_radius_m": 15.0,
+      "prewarm_distance_m": 1000.0,
+      "terrain_hole_radius_m": 0.0,
+      "_note": "Synthetic placeholder near Milford Sound (PETREL's unconfirmed first-choice area per LOCATIONS.md); coordinates approximate, chosen as a likely flat area. Height sampled from Cesium World Terrain for the spike only; the booth uses the radar floor's terrain source via missions.json."
+    },
+    {
+      "id": "PETREL_placeholder_hole",
+      "synthetic": true,
+      "lon": 167.9236,
+      "lat": -44.6733,
+      "height_m": 0.0,
+      "sample_height_from_terrain": true,
+      "heading_deg": 0.0,
+      "pad_check_radius_m": 15.0,
+      "prewarm_distance_m": 1000.0,
+      "terrain_hole_radius_m": 35.0,
+      "_note": "Same site with an octagonal hole of 35 m radius cut in Cesium World Terrain only (never Google tiles). Set the radius from the placed scan size."
+    },
+    {
+      "id": "PETREL_placeholder_hole_auto",
+      "synthetic": true,
+      "lon": 167.9236,
+      "lat": -44.6733,
+      "height_m": 0.0,
+      "sample_height_from_terrain": true,
+      "heading_deg": 0.0,
+      "pad_check_radius_m": 15.0,
+      "prewarm_distance_m": 1000.0,
+      "terrain_hole_radius_m": -0.8,
+      "_note": "Negative radius = automatic: 0.8 x the placed scan's smaller horizontal half extent, so the scan's own ground overlaps the terrain past the hole edge and the soft splat edge feathers it. Cesium World Terrain only."
+    }
+  ],
+  "run": {
+    "sse_sweep": [64, 48, 32, 24, 16, 8],
+    "sweep_radius_m": 128,
+    "settle_s": 4,
+    "measure_s": 6,
+    "descent_sse": [24, 16],
+    "descent_start_m": 128,
+    "descent_end_m": 30,
+    "descent_s": 20,
+    "hold_s": 5,
+    "orbit_deg_per_s": 12,
+    "elevation_deg": 25,
+    "prewarm_timeout_s": 60,
+    "root_timeout_s": 60,
+    "terrain_ion_asset_id": 1,
+    "imagery_ion_asset_id": 2,
+    "occlusion_test": true,
+    "occlusion_camera_distance_m": 80,
+    "playable_p95_ms": 33.3,
+    "booth_p95_ms": 16.7
+  },
+  "proxies": {
+    "standin_6136402": [{"auto_bbox": true}],
+    "standin_5011045": [{"auto_bbox": true}]
+  }
+}

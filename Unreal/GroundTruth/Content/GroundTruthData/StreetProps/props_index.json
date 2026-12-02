@@ -1,0 +1,1220 @@
+{
+ "generator": "Tools/street_props/gen_props.py",
+ "units": "metres",
+ "axes": "authored in ENU (+x east, +y north, +z up), written to glTF as (east, up, -north) exactly like Tools/osm_landmarks/gen_landmarks.py write_glb (imported by Scripts/look_osm.py)",
+ "origin": "ground level (z = 0), centre of the footprint",
+ "forward": "+y ENU (north): car/bus/truck nose, lamp arm reach, signal mast arm reach. Signal heads face -x (west).",
+ "material_convention": {
+  "COLOR_0.rgb": "linear albedo (sRGB design colours converted to linear before 8-bit quantisation)",
+  "COLOR_0.a": "roughness (0 = mirror, 1 = rough)",
+  "one_material_per_mesh": true,
+  "roughness_reference": {
+   "car_paint": 0.35,
+   "glass": 0.05,
+   "tyres": 0.9,
+   "chrome_trim": 0.2,
+   "bark": 0.95,
+   "leaves": 0.75,
+   "lamp_lens": 0.1
+  },
+  "normals": "flat (per-face) on hard surfaces, smooth on tree canopies; do not recompute normals on import"
+ },
+ "budgets_lod0": {
+  "car": 1500,
+  "bus": 2000,
+  "truck": 2000,
+  "tree": 3000,
+  "lamp": 400,
+  "signal": 600
+ },
+ "types": {
+  "car_sedan": {
+   "lod0": [
+    "car_sedan_white.glb",
+    "car_sedan_black.glb",
+    "car_sedan_silver.glb",
+    "car_sedan_darkblue.glb",
+    "car_sedan_red.glb",
+    "car_sedan_darkgrey.glb"
+   ],
+   "lod1": [
+    "car_sedan_white_lod1.glb",
+    "car_sedan_black_lod1.glb",
+    "car_sedan_silver_lod1.glb",
+    "car_sedan_darkblue_lod1.glb",
+    "car_sedan_red_lod1.glb",
+    "car_sedan_darkgrey_lod1.glb"
+   ]
+  },
+  "car_suv": {
+   "lod0": [
+    "car_suv_black.glb",
+    "car_suv_white.glb",
+    "car_suv_grey.glb",
+    "car_suv_darkgreen.glb"
+   ],
+   "lod1": [
+    "car_suv_black_lod1.glb",
+    "car_suv_white_lod1.glb",
+    "car_suv_grey_lod1.glb",
+    "car_suv_darkgreen_lod1.glb"
+   ]
+  },
+  "taxi": {
+   "lod0": [
+    "taxi.glb"
+   ],
+   "lod1": [
+    "taxi_lod1.glb"
+   ]
+  },
+  "van": {
+   "lod0": [
+    "van_white.glb",
+    "van_silver.glb"
+   ],
+   "lod1": [
+    "van_white_lod1.glb",
+    "van_silver_lod1.glb"
+   ]
+  },
+  "box_truck": {
+   "lod0": [
+    "box_truck.glb"
+   ],
+   "lod1": [
+    "box_truck_lod1.glb"
+   ]
+  },
+  "bus": {
+   "lod0": [
+    "bus.glb"
+   ],
+   "lod1": [
+    "bus_lod1.glb"
+   ]
+  },
+  "tree_plane": {
+   "lod0": [
+    "tree_plane.glb"
+   ],
+   "lod1": [
+    "tree_plane_lod1.glb"
+   ]
+  },
+  "tree_locust": {
+   "lod0": [
+    "tree_locust.glb"
+   ],
+   "lod1": [
+    "tree_locust_lod1.glb"
+   ]
+  },
+  "tree_park": {
+   "lod0": [
+    "tree_park.glb"
+   ],
+   "lod1": [
+    "tree_park_lod1.glb"
+   ]
+  },
+  "street_lamp": {
+   "lod0": [
+    "street_lamp.glb"
+   ],
+   "lod1": [
+    "street_lamp_lod1.glb"
+   ]
+  },
+  "traffic_signal": {
+   "lod0": [
+    "traffic_signal.glb"
+   ],
+   "lod1": [
+    "traffic_signal_lod1.glb"
+   ]
+  }
+ },
+ "files": [
+  {
+   "file": "car_sedan_white.glb",
+   "placement_type": "car_sedan",
+   "variant": "white",
+   "lod": 0,
+   "triangles": 866,
+   "vertices": 2598,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.125,
+     -2.44,
+     0.0
+    ],
+    "max": [
+     1.125,
+     2.43,
+     1.45
+    ]
+   },
+   "size_m": {
+    "east_west": 2.25,
+    "north_south": 4.87,
+    "height": 1.45
+   },
+   "sha256": "539fe2f29522c42cc4191a4d5656955f4dcb377d4aaf39287dd7cc4683996f98"
+  },
+  {
+   "file": "car_sedan_white_lod1.glb",
+   "placement_type": "car_sedan",
+   "variant": "white",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.226,
+   "bounds_enu_m": {
+    "min": [
+     -0.94,
+     -2.4,
+     0.0
+    ],
+    "max": [
+     0.94,
+     2.4,
+     1.44
+    ]
+   },
+   "size_m": {
+    "east_west": 1.88,
+    "north_south": 4.8,
+    "height": 1.44
+   },
+   "sha256": "b555a86ef3099da487ed3dea90d53fc55a818c7c00406e2e31d1a23005a948a8"
+  },
+  {
+   "file": "car_sedan_black.glb",
+   "placement_type": "car_sedan",
+   "variant": "black",
+   "lod": 0,
+   "triangles": 866,
+   "vertices": 2598,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.125,
+     -2.44,
+     0.0
+    ],
+    "max": [
+     1.125,
+     2.43,
+     1.45
+    ]
+   },
+   "size_m": {
+    "east_west": 2.25,
+    "north_south": 4.87,
+    "height": 1.45
+   },
+   "sha256": "bf84a2295f1218bebb14a440bb640998527e5f42cdba0795842385a767c6c431"
+  },
+  {
+   "file": "car_sedan_black_lod1.glb",
+   "placement_type": "car_sedan",
+   "variant": "black",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.226,
+   "bounds_enu_m": {
+    "min": [
+     -0.94,
+     -2.4,
+     0.0
+    ],
+    "max": [
+     0.94,
+     2.4,
+     1.44
+    ]
+   },
+   "size_m": {
+    "east_west": 1.88,
+    "north_south": 4.8,
+    "height": 1.44
+   },
+   "sha256": "61d779cef7702b432938d012906489ff748c50457ca4de36dc7ad897f3236939"
+  },
+  {
+   "file": "car_sedan_silver.glb",
+   "placement_type": "car_sedan",
+   "variant": "silver",
+   "lod": 0,
+   "triangles": 866,
+   "vertices": 2598,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.125,
+     -2.44,
+     0.0
+    ],
+    "max": [
+     1.125,
+     2.43,
+     1.45
+    ]
+   },
+   "size_m": {
+    "east_west": 2.25,
+    "north_south": 4.87,
+    "height": 1.45
+   },
+   "sha256": "7098c93160475e133f382d6f40678e7db394e28a6f4dcf10125d084a1d110694"
+  },
+  {
+   "file": "car_sedan_silver_lod1.glb",
+   "placement_type": "car_sedan",
+   "variant": "silver",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.226,
+   "bounds_enu_m": {
+    "min": [
+     -0.94,
+     -2.4,
+     0.0
+    ],
+    "max": [
+     0.94,
+     2.4,
+     1.44
+    ]
+   },
+   "size_m": {
+    "east_west": 1.88,
+    "north_south": 4.8,
+    "height": 1.44
+   },
+   "sha256": "c64f2b191516b43467bef165a410c116b6dceba0548fe684258f51eaba074bbd"
+  },
+  {
+   "file": "car_sedan_darkblue.glb",
+   "placement_type": "car_sedan",
+   "variant": "darkblue",
+   "lod": 0,
+   "triangles": 866,
+   "vertices": 2598,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.125,
+     -2.44,
+     0.0
+    ],
+    "max": [
+     1.125,
+     2.43,
+     1.45
+    ]
+   },
+   "size_m": {
+    "east_west": 2.25,
+    "north_south": 4.87,
+    "height": 1.45
+   },
+   "sha256": "c393db8e7feb3f3b728334727216ac5098feb1495d3f697a9f5c65b66a3b38aa"
+  },
+  {
+   "file": "car_sedan_darkblue_lod1.glb",
+   "placement_type": "car_sedan",
+   "variant": "darkblue",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.226,
+   "bounds_enu_m": {
+    "min": [
+     -0.94,
+     -2.4,
+     0.0
+    ],
+    "max": [
+     0.94,
+     2.4,
+     1.44
+    ]
+   },
+   "size_m": {
+    "east_west": 1.88,
+    "north_south": 4.8,
+    "height": 1.44
+   },
+   "sha256": "0a6ac8ca55e78f1a6271eb6fc9f92f12f80687da9f77eaf596010c5c556260c5"
+  },
+  {
+   "file": "car_sedan_red.glb",
+   "placement_type": "car_sedan",
+   "variant": "red",
+   "lod": 0,
+   "triangles": 866,
+   "vertices": 2598,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.125,
+     -2.44,
+     0.0
+    ],
+    "max": [
+     1.125,
+     2.43,
+     1.45
+    ]
+   },
+   "size_m": {
+    "east_west": 2.25,
+    "north_south": 4.87,
+    "height": 1.45
+   },
+   "sha256": "b0f8c22c8597b6761c5e8aa62652118c174d1daa36beb0c5eae96521acdd4bb7"
+  },
+  {
+   "file": "car_sedan_red_lod1.glb",
+   "placement_type": "car_sedan",
+   "variant": "red",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.226,
+   "bounds_enu_m": {
+    "min": [
+     -0.94,
+     -2.4,
+     0.0
+    ],
+    "max": [
+     0.94,
+     2.4,
+     1.44
+    ]
+   },
+   "size_m": {
+    "east_west": 1.88,
+    "north_south": 4.8,
+    "height": 1.44
+   },
+   "sha256": "3d8cbc8cceb45e670f2f2b8d964ec0b91d3d1b04f5dd1c12f9c219db3a9c30f4"
+  },
+  {
+   "file": "car_sedan_darkgrey.glb",
+   "placement_type": "car_sedan",
+   "variant": "darkgrey",
+   "lod": 0,
+   "triangles": 866,
+   "vertices": 2598,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.125,
+     -2.44,
+     0.0
+    ],
+    "max": [
+     1.125,
+     2.43,
+     1.45
+    ]
+   },
+   "size_m": {
+    "east_west": 2.25,
+    "north_south": 4.87,
+    "height": 1.45
+   },
+   "sha256": "28f0de2d87a22f0356af4305f3087331824700085eb60cd71f82905f5e6adb59"
+  },
+  {
+   "file": "car_sedan_darkgrey_lod1.glb",
+   "placement_type": "car_sedan",
+   "variant": "darkgrey",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.226,
+   "bounds_enu_m": {
+    "min": [
+     -0.94,
+     -2.4,
+     0.0
+    ],
+    "max": [
+     0.94,
+     2.4,
+     1.44
+    ]
+   },
+   "size_m": {
+    "east_west": 1.88,
+    "north_south": 4.8,
+    "height": 1.44
+   },
+   "sha256": "53adf0dbefaf4749edb942ef7a64c93f7bc088dc50b215e628ffeffb7d3ffe88"
+  },
+  {
+   "file": "car_suv_black.glb",
+   "placement_type": "car_suv",
+   "variant": "black",
+   "lod": 0,
+   "triangles": 846,
+   "vertices": 2538,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.2,
+     -2.55,
+     0.0
+    ],
+    "max": [
+     1.2,
+     2.54,
+     1.85
+    ]
+   },
+   "size_m": {
+    "east_west": 2.4,
+    "north_south": 5.09,
+    "height": 1.85
+   },
+   "sha256": "8da212339a0df700aa87365ebbcc7f6d98a5b7f73e0780b5cf7b7783868859fc"
+  },
+  {
+   "file": "car_suv_black_lod1.glb",
+   "placement_type": "car_suv",
+   "variant": "black",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.232,
+   "bounds_enu_m": {
+    "min": [
+     -1.015,
+     -2.5,
+     0.0
+    ],
+    "max": [
+     1.015,
+     2.5,
+     1.79
+    ]
+   },
+   "size_m": {
+    "east_west": 2.03,
+    "north_south": 5.0,
+    "height": 1.79
+   },
+   "sha256": "ec955b69e1f6463dc24818867cbe7540f8b7158cb1f671c1895558bfe531978b"
+  },
+  {
+   "file": "car_suv_white.glb",
+   "placement_type": "car_suv",
+   "variant": "white",
+   "lod": 0,
+   "triangles": 846,
+   "vertices": 2538,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.2,
+     -2.55,
+     0.0
+    ],
+    "max": [
+     1.2,
+     2.54,
+     1.85
+    ]
+   },
+   "size_m": {
+    "east_west": 2.4,
+    "north_south": 5.09,
+    "height": 1.85
+   },
+   "sha256": "2c918a022eafa1e834ca2da66c6182c4358dc0b819dbc4d9d2d5506ab8669bc0"
+  },
+  {
+   "file": "car_suv_white_lod1.glb",
+   "placement_type": "car_suv",
+   "variant": "white",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.232,
+   "bounds_enu_m": {
+    "min": [
+     -1.015,
+     -2.5,
+     0.0
+    ],
+    "max": [
+     1.015,
+     2.5,
+     1.79
+    ]
+   },
+   "size_m": {
+    "east_west": 2.03,
+    "north_south": 5.0,
+    "height": 1.79
+   },
+   "sha256": "03702a16b97b0bf120eb6be28aca75c2e290adf00555a5a8f706beab42475d9d"
+  },
+  {
+   "file": "car_suv_grey.glb",
+   "placement_type": "car_suv",
+   "variant": "grey",
+   "lod": 0,
+   "triangles": 846,
+   "vertices": 2538,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.2,
+     -2.55,
+     0.0
+    ],
+    "max": [
+     1.2,
+     2.54,
+     1.85
+    ]
+   },
+   "size_m": {
+    "east_west": 2.4,
+    "north_south": 5.09,
+    "height": 1.85
+   },
+   "sha256": "3140dc7047cdec441a8ae8a38a997f97864b2c637d97bacab6fc63087ff2b6e9"
+  },
+  {
+   "file": "car_suv_grey_lod1.glb",
+   "placement_type": "car_suv",
+   "variant": "grey",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.232,
+   "bounds_enu_m": {
+    "min": [
+     -1.015,
+     -2.5,
+     0.0
+    ],
+    "max": [
+     1.015,
+     2.5,
+     1.79
+    ]
+   },
+   "size_m": {
+    "east_west": 2.03,
+    "north_south": 5.0,
+    "height": 1.79
+   },
+   "sha256": "3d42f42a78c2cb3d4ee1e105e2758fc4a135938ca4b1e9e5ed8027228a0ba033"
+  },
+  {
+   "file": "car_suv_darkgreen.glb",
+   "placement_type": "car_suv",
+   "variant": "darkgreen",
+   "lod": 0,
+   "triangles": 846,
+   "vertices": 2538,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.2,
+     -2.55,
+     0.0
+    ],
+    "max": [
+     1.2,
+     2.54,
+     1.85
+    ]
+   },
+   "size_m": {
+    "east_west": 2.4,
+    "north_south": 5.09,
+    "height": 1.85
+   },
+   "sha256": "14daf4e4b70cd6584e04c1bb720b8a019b155fae442ea9dec909bedcfe35e896"
+  },
+  {
+   "file": "car_suv_darkgreen_lod1.glb",
+   "placement_type": "car_suv",
+   "variant": "darkgreen",
+   "lod": 1,
+   "triangles": 196,
+   "vertices": 588,
+   "lod1_ratio": 0.232,
+   "bounds_enu_m": {
+    "min": [
+     -1.015,
+     -2.5,
+     0.0
+    ],
+    "max": [
+     1.015,
+     2.5,
+     1.79
+    ]
+   },
+   "size_m": {
+    "east_west": 2.03,
+    "north_south": 5.0,
+    "height": 1.79
+   },
+   "sha256": "6e4ad442fff2268178a6e06b9e3e8b313d8c33173054b86689e156372b0f2d2d"
+  },
+  {
+   "file": "taxi.glb",
+   "placement_type": "taxi",
+   "variant": "yellow",
+   "lod": 0,
+   "triangles": 926,
+   "vertices": 2778,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.125,
+     -2.44,
+     0.0
+    ],
+    "max": [
+     1.125,
+     2.43,
+     1.78
+    ]
+   },
+   "size_m": {
+    "east_west": 2.25,
+    "north_south": 4.87,
+    "height": 1.78
+   },
+   "sha256": "2599ac47d7ced0c48dba996864071ba1012d486fd340e70a73467206de9981da"
+  },
+  {
+   "file": "taxi_lod1.glb",
+   "placement_type": "taxi",
+   "variant": "yellow",
+   "lod": 1,
+   "triangles": 206,
+   "vertices": 618,
+   "lod1_ratio": 0.222,
+   "bounds_enu_m": {
+    "min": [
+     -0.94,
+     -2.4,
+     0.0
+    ],
+    "max": [
+     0.94,
+     2.4,
+     1.78
+    ]
+   },
+   "size_m": {
+    "east_west": 1.88,
+    "north_south": 4.8,
+    "height": 1.78
+   },
+   "sha256": "1c21939362b9759f55c55e1898e9f431dc88ee563905f2bbee540f0c0838fd37"
+  },
+  {
+   "file": "van_white.glb",
+   "placement_type": "van",
+   "variant": "white",
+   "lod": 0,
+   "triangles": 792,
+   "vertices": 2376,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.2,
+     -2.7,
+     0.0
+    ],
+    "max": [
+     1.2,
+     2.7,
+     2.3
+    ]
+   },
+   "size_m": {
+    "east_west": 2.4,
+    "north_south": 5.4,
+    "height": 2.3
+   },
+   "sha256": "acd8b40874d6e9d6f68fce8a2749c3df91deb190b0cb391b5aa049ab1253d6d9"
+  },
+  {
+   "file": "van_white_lod1.glb",
+   "placement_type": "van",
+   "variant": "white",
+   "lod": 1,
+   "triangles": 148,
+   "vertices": 444,
+   "lod1_ratio": 0.187,
+   "bounds_enu_m": {
+    "min": [
+     -1.015,
+     -2.67,
+     0.0
+    ],
+    "max": [
+     1.015,
+     2.65,
+     2.24
+    ]
+   },
+   "size_m": {
+    "east_west": 2.03,
+    "north_south": 5.32,
+    "height": 2.24
+   },
+   "sha256": "56370ec629158bb42161eb1b9d48565b2cbc44e999936b213692589190aca51d"
+  },
+  {
+   "file": "van_silver.glb",
+   "placement_type": "van",
+   "variant": "silver",
+   "lod": 0,
+   "triangles": 792,
+   "vertices": 2376,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.2,
+     -2.7,
+     0.0
+    ],
+    "max": [
+     1.2,
+     2.7,
+     2.3
+    ]
+   },
+   "size_m": {
+    "east_west": 2.4,
+    "north_south": 5.4,
+    "height": 2.3
+   },
+   "sha256": "3f9dcfdfcf738da24cbc0c8476bcd73da0fd65377688d949996463995e84b2e4"
+  },
+  {
+   "file": "van_silver_lod1.glb",
+   "placement_type": "van",
+   "variant": "silver",
+   "lod": 1,
+   "triangles": 148,
+   "vertices": 444,
+   "lod1_ratio": 0.187,
+   "bounds_enu_m": {
+    "min": [
+     -1.015,
+     -2.67,
+     0.0
+    ],
+    "max": [
+     1.015,
+     2.65,
+     2.24
+    ]
+   },
+   "size_m": {
+    "east_west": 2.03,
+    "north_south": 5.32,
+    "height": 2.24
+   },
+   "sha256": "eeb6aacdbac4f83182dc839f5e695ab51d4bdff6116d7a2b566fcc97ed2404eb"
+  },
+  {
+   "file": "box_truck.glb",
+   "placement_type": "box_truck",
+   "variant": "white",
+   "lod": 0,
+   "triangles": 826,
+   "vertices": 2478,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.3,
+     -4.15,
+     0.0
+    ],
+    "max": [
+     1.3,
+     4.1,
+     3.62
+    ]
+   },
+   "size_m": {
+    "east_west": 2.6,
+    "north_south": 8.25,
+    "height": 3.62
+   },
+   "sha256": "a39361e84a5dcc1dbfc6fbc06a711afa56bf8f225b8ba2e01974876b9ae500a0"
+  },
+  {
+   "file": "box_truck_lod1.glb",
+   "placement_type": "box_truck",
+   "variant": "white",
+   "lod": 1,
+   "triangles": 186,
+   "vertices": 558,
+   "lod1_ratio": 0.225,
+   "bounds_enu_m": {
+    "min": [
+     -1.25,
+     -4.01,
+     0.0
+    ],
+    "max": [
+     1.25,
+     4.0,
+     3.6
+    ]
+   },
+   "size_m": {
+    "east_west": 2.5,
+    "north_south": 8.01,
+    "height": 3.6
+   },
+   "sha256": "271b7d61bf0dc33d2ada94acbfb980fd1efb8d285ff407d54197a501b409d556"
+  },
+  {
+   "file": "bus.glb",
+   "placement_type": "bus",
+   "variant": "white_blue",
+   "lod": 0,
+   "triangles": 1104,
+   "vertices": 3312,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -1.5,
+     -6.24,
+     0.0
+    ],
+    "max": [
+     1.5,
+     6.24,
+     3.42
+    ]
+   },
+   "size_m": {
+    "east_west": 3.0,
+    "north_south": 12.48,
+    "height": 3.42
+   },
+   "sha256": "d2c1f0a2d804c353ed173bfee0b479caf72687b094cb807abf94404a8f0bdf19"
+  },
+  {
+   "file": "bus_lod1.glb",
+   "placement_type": "bus",
+   "variant": "white_blue",
+   "lod": 1,
+   "triangles": 150,
+   "vertices": 450,
+   "lod1_ratio": 0.136,
+   "bounds_enu_m": {
+    "min": [
+     -1.315,
+     -6.11,
+     0.0
+    ],
+    "max": [
+     1.315,
+     6.11,
+     3.2
+    ]
+   },
+   "size_m": {
+    "east_west": 2.63,
+    "north_south": 12.22,
+    "height": 3.2
+   },
+   "sha256": "f6eec0f93c83334f0f31ba5ec59299dabf39c13fd8fb7da35c3c60eae041b669"
+  },
+  {
+   "file": "tree_plane.glb",
+   "placement_type": "tree_plane",
+   "variant": null,
+   "lod": 0,
+   "triangles": 2854,
+   "vertices": 1986,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -4.289,
+     -4.031,
+     0.0
+    ],
+    "max": [
+     4.021,
+     4.473,
+     10.852
+    ]
+   },
+   "size_m": {
+    "east_west": 8.31,
+    "north_south": 8.505,
+    "height": 10.852
+   },
+   "sha256": "912266125b21f0cb96a2dc27a228747926d99fbdd5a321c8f2806224ddc33633"
+  },
+  {
+   "file": "tree_plane_lod1.glb",
+   "placement_type": "tree_plane",
+   "variant": null,
+   "lod": 1,
+   "triangles": 730,
+   "vertices": 564,
+   "lod1_ratio": 0.256,
+   "bounds_enu_m": {
+    "min": [
+     -4.529,
+     -4.434,
+     0.0
+    ],
+    "max": [
+     3.984,
+     4.272,
+     11.306
+    ]
+   },
+   "size_m": {
+    "east_west": 8.513,
+    "north_south": 8.706,
+    "height": 11.306
+   },
+   "sha256": "0b3312f886f85123d9d646b6f9a93c42046644f0486ad423b27f181adbaf7be5"
+  },
+  {
+   "file": "tree_locust.glb",
+   "placement_type": "tree_locust",
+   "variant": null,
+   "lod": 0,
+   "triangles": 2802,
+   "vertices": 2034,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -4.646,
+     -4.02,
+     0.0
+    ],
+    "max": [
+     4.663,
+     4.551,
+     10.823
+    ]
+   },
+   "size_m": {
+    "east_west": 9.309,
+    "north_south": 8.571,
+    "height": 10.823
+   },
+   "sha256": "14daf88da85a9b26881225880d4a77e335894ed0f0ad1d651ad5a101c2ed4c9a"
+  },
+  {
+   "file": "tree_locust_lod1.glb",
+   "placement_type": "tree_locust",
+   "variant": null,
+   "lod": 1,
+   "triangles": 718,
+   "vertices": 582,
+   "lod1_ratio": 0.256,
+   "bounds_enu_m": {
+    "min": [
+     -4.552,
+     -4.532,
+     0.0
+    ],
+    "max": [
+     4.574,
+     4.377,
+     11.079
+    ]
+   },
+   "size_m": {
+    "east_west": 9.126,
+    "north_south": 8.909,
+    "height": 11.079
+   },
+   "sha256": "9ddd53fdd599a18c49b5f4a5d32a29006f34cd252fd745e143f85783c808509c"
+  },
+  {
+   "file": "tree_park.glb",
+   "placement_type": "tree_park",
+   "variant": null,
+   "lod": 0,
+   "triangles": 2746,
+   "vertices": 1860,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -4.0,
+     -4.149,
+     0.0
+    ],
+    "max": [
+     4.847,
+     4.007,
+     11.417
+    ]
+   },
+   "size_m": {
+    "east_west": 8.847,
+    "north_south": 8.157,
+    "height": 11.417
+   },
+   "sha256": "beb0aa8e32995c39647201f8114e8abbb9e511896c1fab917e852e7028f8e3e3"
+  },
+  {
+   "file": "tree_park_lod1.glb",
+   "placement_type": "tree_park",
+   "variant": null,
+   "lod": 1,
+   "triangles": 702,
+   "vertices": 528,
+   "lod1_ratio": 0.256,
+   "bounds_enu_m": {
+    "min": [
+     -4.127,
+     -4.034,
+     0.0
+    ],
+    "max": [
+     4.996,
+     4.393,
+     11.74
+    ]
+   },
+   "size_m": {
+    "east_west": 9.123,
+    "north_south": 8.427,
+    "height": 11.74
+   },
+   "sha256": "e3ce35c7f742be757bdccc85201f17eb57971f5e3d86f15441552f406f9abde1"
+  },
+  {
+   "file": "street_lamp.glb",
+   "placement_type": "street_lamp",
+   "variant": null,
+   "lod": 0,
+   "triangles": 176,
+   "vertices": 528,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -0.242,
+     -0.203,
+     0.0
+    ],
+    "max": [
+     0.242,
+     3.36,
+     9.22
+    ]
+   },
+   "size_m": {
+    "east_west": 0.483,
+    "north_south": 3.563,
+    "height": 9.22
+   },
+   "sha256": "563d74b24794556ea29f4ce81ddc806d0aef2ae45ad1a77fbdd8a88a0cae658d"
+  },
+  {
+   "file": "street_lamp_lod1.glb",
+   "placement_type": "street_lamp",
+   "variant": null,
+   "lod": 1,
+   "triangles": 50,
+   "vertices": 150,
+   "lod1_ratio": 0.284,
+   "bounds_enu_m": {
+    "min": [
+     -0.23,
+     -0.156,
+     0.0
+    ],
+    "max": [
+     0.23,
+     3.36,
+     9.17
+    ]
+   },
+   "size_m": {
+    "east_west": 0.46,
+    "north_south": 3.516,
+    "height": 9.17
+   },
+   "sha256": "0265c70c9ad856b617a2f77fe2cfccd7a1c4837ccbb3397dc28883672324d741"
+  },
+  {
+   "file": "traffic_signal.glb",
+   "placement_type": "traffic_signal",
+   "variant": null,
+   "lod": 0,
+   "triangles": 320,
+   "vertices": 960,
+   "lod1_ratio": null,
+   "bounds_enu_m": {
+    "min": [
+     -0.505,
+     -0.24,
+     0.0
+    ],
+    "max": [
+     0.228,
+     6.402,
+     6.75
+    ]
+   },
+   "size_m": {
+    "east_west": 0.733,
+    "north_south": 6.642,
+    "height": 6.75
+   },
+   "sha256": "225fcd05b353e30c9ae05b13407b0c4fe62689c008461dead22a67e6ab78188a"
+  },
+  {
+   "file": "traffic_signal_lod1.glb",
+   "placement_type": "traffic_signal",
+   "variant": null,
+   "lod": 1,
+   "triangles": 96,
+   "vertices": 288,
+   "lod1_ratio": 0.3,
+   "bounds_enu_m": {
+    "min": [
+     -0.5,
+     -0.2,
+     0.0
+    ],
+    "max": [
+     0.228,
+     6.402,
+     6.6
+    ]
+   },
+   "size_m": {
+    "east_west": 0.728,
+    "north_south": 6.602,
+    "height": 6.6
+   },
+   "sha256": "b688c27c8462382b13c6c7aaf17196b0ce02280e0e552c114814466895493649"
+  }
+ ]
+}

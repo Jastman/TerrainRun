@@ -1,0 +1,12 @@
+{
+ "what": "PROPOSAL for gt-radar, not used by the game: the Cesium World Terrain raster with the cliff-bounded plateau ('lid') at the Milford Sound head and its wall cells set to the water level.",
+ "source_raster": "Content/GroundTruthData/RadarFloor/real/milford_cwt_8km_10m.fobhgt",
+ "source_sha256": "889abd673f3f3c99ddb5f24b915a6affbfb25b628a70e1bf678d725aa7cc1fc5",
+ "sha256": "e87a04e16e67022ba88dbdf7cedec0f9616b1ee70d917ae9a94c313c4181974c",
+ "water_level_m": 3.71,
+ "cells_changed": 114214,
+ "method": "Scripts/look_terrain_diag.py (see Docs/GroundTruth/LOOK.md)",
+ "datum": "WGS84 ellipsoidal metres",
+ "attribution": "Cesium ion. Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia",
+ "caveat": "Heights alone cannot say whether every lid cell is water or a low valley floor; the look-check pictures decide. The inferred north water (low flat fill north of the lid, LOOK.md) is set to the water level too; the other low flat areas at 5 to 30 m (airport flats, the south-west valley) are not changed."
+}

@@ -1,0 +1,622 @@
+{
+ "mission_id": "vr_petrel_kauai_waimea",
+ "aircraft_id": "PETREL",
+ "illustrative": true,
+ "description": "PETREL valley run on Kauai in the Waimea Canyon area (Cesium World Terrain level 14, 10 m raster, inland, no sea in the raster); the pass-all-criteria alternative to the Na Pali coast raster. ILLUSTRATIVE.",
+ "terrain": {
+  "kind": "fobhgt1",
+  "path": "../../../Content/GroundTruthData/RadarFloor/real/waimea_cwt_12000m_10m.fobhgt"
+ },
+ "box": {
+  "size_m": 1800.0,
+  "cell_m": 5.0,
+  "center_lat": 22.047956,
+  "center_lon": -159.699905
+ },
+ "radar": {
+  "lat": 22.052206,
+  "lon": -159.702234,
+  "antenna_height_m": 8.0,
+  "max_range_m": null
+ },
+ "curvature": {
+  "earth_radius_m": 6371000,
+  "refraction_k": 0.0
+ },
+ "mesh": {
+  "cell_m": 10.0,
+  "lod_factor": 4,
+  "agl_ref_m": 100
+ },
+ "route": {
+  "polyline_lonlat": [
+   [
+    -159.693245,
+    22.047748
+   ],
+   [
+    -159.693286,
+    22.047665
+   ],
+   [
+    -159.693331,
+    22.047586
+   ],
+   [
+    -159.693383,
+    22.04751
+   ],
+   [
+    -159.693444,
+    22.047439
+   ],
+   [
+    -159.693508,
+    22.047372
+   ],
+   [
+    -159.693578,
+    22.047309
+   ],
+   [
+    -159.693652,
+    22.047251
+   ],
+   [
+    -159.693728,
+    22.047195
+   ],
+   [
+    -159.693807,
+    22.047142
+   ],
+   [
+    -159.693886,
+    22.047091
+   ],
+   [
+    -159.693966,
+    22.04704
+   ],
+   [
+    -159.694046,
+    22.046989
+   ],
+   [
+    -159.694126,
+    22.046938
+   ],
+   [
+    -159.694205,
+    22.046886
+   ],
+   [
+    -159.694285,
+    22.046835
+   ],
+   [
+    -159.694366,
+    22.046784
+   ],
+   [
+    -159.694446,
+    22.046735
+   ],
+   [
+    -159.694529,
+    22.046688
+   ],
+   [
+    -159.694615,
+    22.046645
+   ],
+   [
+    -159.694703,
+    22.046607
+   ],
+   [
+    -159.694793,
+    22.046577
+   ],
+   [
+    -159.694888,
+    22.046555
+   ],
+   [
+    -159.694984,
+    22.046544
+   ],
+   [
+    -159.695081,
+    22.046542
+   ],
+   [
+    -159.695177,
+    22.046548
+   ],
+   [
+    -159.695273,
+    22.046561
+   ],
+   [
+    -159.695367,
+    22.046579
+   ],
+   [
+    -159.695462,
+    22.046598
+   ],
+   [
+    -159.695556,
+    22.046617
+   ],
+   [
+    -159.695652,
+    22.046633
+   ],
+   [
+    -159.695748,
+    22.046644
+   ],
+   [
+    -159.695845,
+    22.046648
+   ],
+   [
+    -159.695942,
+    22.046644
+   ],
+   [
+    -159.696038,
+    22.046632
+   ],
+   [
+    -159.696132,
+    22.046612
+   ],
+   [
+    -159.696225,
+    22.046585
+   ],
+   [
+    -159.696315,
+    22.046552
+   ],
+   [
+    -159.696404,
+    22.046516
+   ],
+   [
+    -159.696491,
+    22.046479
+   ],
+   [
+    -159.696579,
+    22.046441
+   ],
+   [
+    -159.696668,
+    22.046404
+   ],
+   [
+    -159.696758,
+    22.046371
+   ],
+   [
+    -159.69685,
+    22.046339
+   ],
+   [
+    -159.696942,
+    22.046314
+   ],
+   [
+    -159.697036,
+    22.046291
+   ],
+   [
+    -159.697131,
+    22.046273
+   ],
+   [
+    -159.697225,
+    22.046255
+   ],
+   [
+    -159.697321,
+    22.046241
+   ],
+   [
+    -159.697416,
+    22.046226
+   ],
+   [
+    -159.697511,
+    22.046209
+   ],
+   [
+    -159.697607,
+    22.04619
+   ],
+   [
+    -159.697701,
+    22.04617
+   ],
+   [
+    -159.697794,
+    22.046144
+   ],
+   [
+    -159.697886,
+    22.046116
+   ],
+   [
+    -159.697978,
+    22.046086
+   ],
+   [
+    -159.698068,
+    22.046053
+   ],
+   [
+    -159.698156,
+    22.046018
+   ],
+   [
+    -159.698246,
+    22.045982
+   ],
+   [
+    -159.698334,
+    22.045945
+   ],
+   [
+    -159.698421,
+    22.045905
+   ],
+   [
+    -159.698508,
+    22.045864
+   ],
+   [
+    -159.698593,
+    22.045821
+   ],
+   [
+    -159.698676,
+    22.045775
+   ],
+   [
+    -159.698758,
+    22.045727
+   ],
+   [
+    -159.698839,
+    22.045678
+   ],
+   [
+    -159.698925,
+    22.045635
+   ],
+   [
+    -159.69901,
+    22.045594
+   ],
+   [
+    -159.699097,
+    22.045555
+   ],
+   [
+    -159.699185,
+    22.045519
+   ],
+   [
+    -159.699274,
+    22.045485
+   ],
+   [
+    -159.699365,
+    22.045455
+   ],
+   [
+    -159.699457,
+    22.045428
+   ],
+   [
+    -159.69955,
+    22.045403
+   ],
+   [
+    -159.699643,
+    22.045379
+   ],
+   [
+    -159.699737,
+    22.045356
+   ],
+   [
+    -159.69983,
+    22.045332
+   ],
+   [
+    -159.699922,
+    22.045305
+   ],
+   [
+    -159.700013,
+    22.045276
+   ],
+   [
+    -159.700104,
+    22.045244
+   ],
+   [
+    -159.700193,
+    22.045209
+   ],
+   [
+    -159.700279,
+    22.04517
+   ],
+   [
+    -159.700363,
+    22.045127
+   ],
+   [
+    -159.700445,
+    22.04508
+   ],
+   [
+    -159.700522,
+    22.045028
+   ],
+   [
+    -159.700598,
+    22.044972
+   ],
+   [
+    -159.700669,
+    22.044913
+   ],
+   [
+    -159.70074,
+    22.044851
+   ],
+   [
+    -159.700808,
+    22.044788
+   ],
+   [
+    -159.700876,
+    22.044723
+   ],
+   [
+    -159.700943,
+    22.044658
+   ],
+   [
+    -159.70101,
+    22.044593
+   ],
+   [
+    -159.701077,
+    22.044528
+   ],
+   [
+    -159.701144,
+    22.044462
+   ]
+  ],
+  "step_m": 10.0,
+  "agl_m": 40.0,
+  "cruise_speed_mps": 28.0,
+  "lateral_clearance_m": 40.0
+ },
+ "start": {
+  "lon": -159.693246,
+  "lat": 22.047748,
+  "note": "hidden start"
+ },
+ "goal": {
+  "lon": -159.701144,
+  "lat": 22.044462,
+  "note": "end of the route (the new relay site, 2026-11-29)"
+ },
+ "relay": {
+  "lon": -159.701144,
+  "lat": 22.044462,
+  "note": "new site 2026-11-29 (Windows): a shelf on the south wall of the canyon where the substation scan's own ground matches the terrain (2.5 m RMS over 60 m, the best fit within reach of the route; the old route end in the gully was 8.8 m RMS), about 3 m of relief within 20 m, hidden from the radar (floor 33 m above ground); the route stays on the rim shelf after s=640 m and follows its contour to the site"
+ },
+ "corridor": {
+  "levels_agl_m": [
+   20.0,
+   40.0,
+   80.0
+  ],
+  "station_m": 10.0,
+  "scan_step_m": 5.0,
+  "reach_m": 800.0,
+  "wall_window_m": 400.0,
+  "assist": {
+   "warn_s": 2.4,
+   "alert_s": 1.2,
+   "near_miss_s": 0.5,
+   "restitution": 0.3,
+   "speed_loss": 0.15
+  }
+ },
+ "gates": {
+  "count": 5,
+  "radius_m": 18.0,
+  "hide_margin_min_m": 4.0,
+  "cruise_speed_mps": 28.0,
+  "start_agl_m": 22.0,
+  "end_agl_m": 25.0,
+  "list": [
+   {
+    "s_m": 120.0,
+    "offset_m": -20.0,
+    "height_agl_m": 28.0,
+    "feature": "flow"
+   },
+   {
+    "s_m": 320.0,
+    "offset_m": 15.0,
+    "height_agl_m": 36.0,
+    "feature": "exposed entry"
+   },
+   {
+    "s_m": 560.0,
+    "offset_m": -30.0,
+    "height_agl_m": 24.0,
+    "feature": "exposed exit"
+   },
+   {
+    "s_m": 730.0,
+    "offset_m": 22.0,
+    "height_agl_m": 22.0,
+    "feature": "shelf"
+   },
+   {
+    "s_m": 885.0,
+    "offset_m": -18.0,
+    "height_agl_m": 22.0,
+    "feature": "approach"
+   }
+  ]
+ },
+ "par_time_s": 33.2,
+ "lock_proposal": {
+  "seconds": 5.0,
+  "decay_per_second": 0.5,
+  "start_agl_m": 22.0,
+  "seen_s_at_floor_min_plus_4m": 3.6,
+  "note": "proposal from the seen-time profile (RADAR_FLOOR.md 18); gt-flow verifies with its headless run"
+ },
+ "_design": {
+  "mode": "valley_run",
+  "route_length_m": 928.8,
+  "window_start_station": 438,
+  "reversed": false,
+  "site_enu_in_raster_frame": [
+   -4360.0,
+   -1970.0
+  ],
+  "radar_ground_m": 672.2,
+  "radar_standoff_m": 807.0,
+  "pattern": {
+   "exposed_fraction": 0.265,
+   "stretches": 2,
+   "stretch_s_m": [
+    [
+     290.0,
+     550.0
+    ],
+    [
+     680.0,
+     820.0
+    ]
+   ],
+   "floor_min_agl_m": 32.3,
+   "forced_m": 0.0
+  },
+  "robust_moves_of_8": 8.0,
+  "skill_at_design": {
+   "bends": 8,
+   "banks": [
+    25.8,
+    36.3,
+    31.6,
+    13.6,
+    33.5,
+    22.8,
+    37.5,
+    23.9
+   ],
+   "max_bank_needed_deg": 37.5,
+   "tightest_radius_m": 104.0,
+   "crest_m": 16.6,
+   "crest_s_m": 1100.0,
+   "drop_m": 132.0,
+   "s_curves": 4,
+   "abs_turn_deg_per_km": 176.0
+  },
+  "sea": {
+   "sea_level_m": null,
+   "sea_share_of_raster": 0.0,
+   "min_distance_to_sea_m": Infinity,
+   "ground_above_sea_min_m": null,
+   "share_of_route_within_100m_of_sea": 0.0,
+   "share_of_route_within_200m_of_sea": 0.0,
+   "share_of_route_within_500m_of_sea": 0.0,
+   "share_of_route_within_1000m_of_sea": 0.0
+  },
+  "half_width_20m_min_m": 40.0,
+  "half_width_40m_min_m": 70.0,
+  "crest_in_exposed_stretch": false,
+  "deficit": 0.0,
+  "criteria": [
+   {
+    "criterion": "bends 6 to 10",
+    "value": 8.0,
+    "met": true
+   },
+   {
+    "criterion": "bank classes (6 deg bins) at least 4",
+    "value": 5.0,
+    "met": true
+   },
+   {
+    "criterion": "bank spread at least 15 deg",
+    "value": 23.9,
+    "met": true
+   },
+   {
+    "criterion": "a bend over 30 deg of bank",
+    "value": 4.0,
+    "met": true
+   },
+   {
+    "criterion": "every bend within 46 deg of bank at 28 m/s",
+    "value": 37.5,
+    "met": true
+   },
+   {
+    "criterion": "a crest of 12 to 45 m on the main line",
+    "value": 16.6,
+    "met": true
+   },
+   {
+    "criterion": "a drop of at least 40 m",
+    "value": 132.0,
+    "met": true
+   },
+   {
+    "criterion": "exposure 20 to 35 percent at 40 m",
+    "value": 0.265,
+    "met": true
+   },
+   {
+    "criterion": "2 or 3 exposed stretches",
+    "value": 2.0,
+    "met": true
+   },
+   {
+    "criterion": "no unavoidable seen stretch over 60 m (floor under 26 m above ground)",
+    "value": 0.0,
+    "met": true
+   },
+   {
+    "criterion": "radar moves of 20 m keep the pattern in at least half of 8",
+    "value": 8.0,
+    "met": true
+   },
+   {
+    "criterion": "corridor half width at 40 m at least 35 m",
+    "value": 70.0,
+    "met": true
+   }
+  ],
+  "criteria_not_met": []
+ }
+}

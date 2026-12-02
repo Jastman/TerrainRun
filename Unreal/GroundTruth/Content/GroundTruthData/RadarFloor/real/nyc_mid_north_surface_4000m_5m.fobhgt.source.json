@@ -1,0 +1,92 @@
+{
+ "assumptions": {
+  "assumed_height_m": 18.0,
+  "level_height_m": 3.3,
+  "min_height_ignored": true,
+  "skipped_building_values": [
+   "bridge",
+   "collapsed",
+   "construction",
+   "no",
+   "proposed",
+   "roof",
+   "ruins"
+  ]
+ },
+ "attribution": [
+  {
+   "collapsible": false,
+   "html": "<span><a href=\"https://cesium.com\" target=\"_blank\"><img src=\"https://assets.ion.cesium.com/ion-credit.png\" alt=\"Cesium ion\"></a></span>"
+  },
+  {
+   "collapsible": true,
+   "html": "<span>Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia</span>"
+  },
+  {
+   "collapsible": true,
+   "html": "<span>\u00a9 OpenStreetMap contributors (ODbL 1.0, https://www.openstreetmap.org/copyright)</span>"
+  }
+ ],
+ "coverage": {
+  "area_share_by_source": {
+   "assumed": 0.0208,
+   "height_tag": 0.961,
+   "levels_tag": 0.0182
+  },
+  "area_share_real_height": 0.9792,
+  "building_area_m2": 5797558,
+  "building_cells": 232125,
+  "counts_detail": {
+   "outline": {
+    "assumed": 647,
+    "empty": 61,
+    "height": 9656,
+    "levels": 102,
+    "skipped": 95
+   },
+   "part": {
+    "empty": 1456,
+    "height": 6817,
+    "levels": 64,
+    "no_height_ignored": 72
+   }
+  },
+  "footprint_share_assumed": 0.0622,
+  "footprint_share_real_height": 0.9378,
+  "footprints_by_source": {
+   "assumed": 647,
+   "height_tag": 9656,
+   "levels_tag": 102
+  },
+  "footprints_rasterized": 10405,
+  "height_agl_m": {
+   "max": 471.6,
+   "median": 34.5,
+   "min": 0.0,
+   "p90": 104.7
+  }
+ },
+ "grid": {
+  "bytes": 2775604,
+  "cell_m_east": 4.991,
+  "cell_m_north": 5.004,
+  "columns": 833,
+  "rows": 833
+ },
+ "level": 15,
+ "note": "Derived raster only. Terrain tiles and OSM data are not kept beyond the compact footprint file. Show the attribution wherever this surface or the floor is shown. ILLUSTRATIVE: heights of buildings without a height or levels tag are assumed (18.0 m).",
+ "osm": {
+  "buildings_file": "nyc_mid_north_buildings.json.gz",
+  "buildings_file_sha256": "6917715a179e92083fb6d828565069dba702a3549b0f03238b15cd1faa4a8380",
+  "endpoint": "https://overpass-api.de/api/interpreter",
+  "features_in_file": 18970,
+  "fetched_utc": "2026-12-01T12:55:13Z",
+  "osm_base": "2026-12-01T12:53:50Z"
+ },
+ "sha256": "d4b6ca810d8ac0b3f729fa3e22cdb8775e9fdaee84c99a61bb731a59b7ed1bf2",
+ "source": "Cesium World Terrain (Cesium ion asset 1, quantized-mesh) with OpenStreetMap building heights (max of terrain and building top)",
+ "terrain_raster": "nyc_mid_north_cwt_4000m_5m.fobhgt",
+ "terrain_raster_sha256": "0a57ac584a8aaa6c38333d207bc2fa6b78e5df51c3929fc8f00daa87dad60439",
+ "tiles": 80,
+ "vertical_datum": "WGS84 ellipsoidal metres: terrain as downloaded; building top = terrain at the footprint (mean) + OSM height above ground"
+}

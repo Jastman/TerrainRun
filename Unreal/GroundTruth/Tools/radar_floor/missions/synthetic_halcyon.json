@@ -1,0 +1,32 @@
+{
+ "mission_id": "synthetic_halcyon",
+ "aircraft_id": "HALCYON",
+ "illustrative": true,
+ "terrain": {
+  "kind": "synthetic",
+  "type": "valley",
+  "seed": 37,
+  "dem_cell_m": 25.0
+ },
+ "box": {
+  "size_m": 10000,
+  "cell_m": 25
+ },
+ "radar": {
+  "enu": [
+   -1500,
+   500
+  ],
+  "antenna_height_m": 18,
+  "max_range_m": 7000
+ },
+ "curvature": {
+  "earth_radius_m": 6371000,
+  "refraction_k": 0.0
+ },
+ "mesh": {
+  "cell_m": 25,
+  "lod_factor": 4,
+  "agl_ref_m": 200
+ }
+}

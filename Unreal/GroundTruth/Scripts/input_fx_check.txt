@@ -1,0 +1,13 @@
+# Ground Truth FX picture check (2026-11-12): proximity warning and crash flash/debris frames (same turns as input_crash_check.txt). Run:
+#   PLAY_INPUT_SCRIPT=Scripts/input_fx_check.txt Scripts/play_petrel.sh
+Wall 2.5 PadA
+Brief 2.0 PadA
+Fly 1.0 LeftX 1.0 2.5
+Fly 4.0 LeftX -1.0 2.0
+Fly 7.0 LeftY -1.0 20.0
+Fly 8.8 shot fx_warn_a
+Fly 9.4 shot fx_warn_b
+Fly 10.17 shot fx_crash_beat_a
+Fly 10.45 shot fx_crash_beat_b
+Debrief 4.0 PadA
+Any 60 quit

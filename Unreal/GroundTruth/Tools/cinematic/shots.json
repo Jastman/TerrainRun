@@ -1,0 +1,1148 @@
+{
+ "defaults": {
+  "kind": "terrain",
+  "fps": 30,
+  "res": "2560x1440",
+  "samples": 64,
+  "sun": {
+   "az": 250,
+   "el": 16
+  },
+  "sky": 0.05
+ },
+ "shots": [
+  {
+   "id": "test_sky_sun",
+   "loc": "waimea",
+   "seconds": 1,
+   "sun": {
+    "az": 120,
+    "el": 10
+   },
+   "cam": {
+    "mode": "keys",
+    "lens": 24,
+    "agl": false,
+    "look_agl": false,
+    "keys": [
+     [
+      0,
+      [
+       0,
+       0,
+       1500
+      ],
+      [
+       8660,
+       -5000,
+       2700
+      ]
+     ],
+     [
+      1,
+      [
+       0,
+       0,
+       1500
+      ],
+      [
+       8660,
+       -5000,
+       2700
+      ]
+     ]
+    ]
+   },
+   "skip": true
+  },
+  {
+   "id": "petrel_canyon_chase",
+   "loc": "waimea",
+   "seconds": 4,
+   "aircraft": {
+    "name": "PETREL",
+    "path": {
+     "valley": {
+      "from": [
+       5000,
+       3200
+      ],
+      "to": [
+       5300,
+       -3200
+      ],
+      "band": 900,
+      "agl": 230
+     },
+     "s0": 1200,
+     "speed": 48
+    }
+   },
+   "cam": {
+    "mode": "chase",
+    "back": 9,
+    "side": -3.2,
+    "up": 1.6,
+    "back1": 7,
+    "side1": -2.2,
+    "lens": 30,
+    "fstop": 4,
+    "look_ahead": 6
+   }
+  },
+  {
+   "id": "petrel_canyon_flyby",
+   "loc": "waimea",
+   "seconds": 2.5,
+   "aircraft": {
+    "name": "PETREL",
+    "path": {
+     "valley": {
+      "from": [
+       5000,
+       3200
+      ],
+      "to": [
+       5300,
+       -3200
+      ],
+      "band": 900,
+      "agl": 230
+     },
+     "s0": 2624,
+     "speed": 48
+    }
+   },
+   "cam": {
+    "mode": "flyby",
+    "side": 8,
+    "up": 1.5,
+    "along": 2,
+    "lens": 32,
+    "pass_at": 0.5,
+    "pan_follow": 0.85,
+    "fstop": 4
+   }
+  },
+  {
+   "id": "petrel_canyon_front",
+   "loc": "waimea",
+   "seconds": 4,
+   "aircraft": {
+    "name": "PETREL",
+    "path": {
+     "valley": {
+      "from": [
+       5000,
+       3200
+      ],
+      "to": [
+       5300,
+       -3200
+      ],
+      "band": 900,
+      "agl": 230
+     },
+     "s0": 3600,
+     "speed": 48
+    }
+   },
+   "cam": {
+    "mode": "front",
+    "ahead": 11,
+    "side": 1.8,
+    "up": 0.7,
+    "ahead1": 8.5,
+    "lens": 45,
+    "fstop": 3.5,
+    "look_ahead": -0.4
+   }
+  },
+  {
+   "id": "petrel_napali_side",
+   "loc": "napali",
+   "seconds": 5,
+   "sun": {
+    "az": 258,
+    "el": 9
+   },
+   "aircraft": {
+    "name": "PETREL",
+    "path": {
+     "points": [
+      [
+       -6200,
+       -350,
+       220
+      ],
+      [
+       -4000,
+       0,
+       220
+      ],
+      [
+       -2800,
+       120,
+       220
+      ],
+      [
+       -1900,
+       520,
+       220
+      ],
+      [
+       -1200,
+       1350,
+       220
+      ],
+      [
+       -200,
+       1900,
+       220
+      ],
+      [
+       900,
+       2650,
+       220
+      ]
+     ],
+     "clear": 120,
+     "s0": 900,
+     "speed": 48
+    }
+   },
+   "cam": {
+    "mode": "front",
+    "ahead": 16,
+    "side": -7,
+    "up": 2.5,
+    "ahead1": 12,
+    "side1": -5,
+    "lens": 32,
+    "fstop": 5.6,
+    "look_ahead": 0
+   }
+  },
+  {
+   "id": "petrel_gates",
+   "loc": "waimea",
+   "seconds": 4,
+   "sun": {
+    "az": 255,
+    "el": 13
+   },
+   "aircraft": {
+    "name": "PETREL",
+    "path": {
+     "route": "vr_petrel_kauai_waimea",
+     "decimate": 4,
+     "s0": 120,
+     "speed": 44,
+     "bank_gain": 0.7
+    }
+   },
+   "gates": "vr_petrel_kauai_waimea",
+   "cam": {
+    "mode": "chase",
+    "back": 12,
+    "side": 2.5,
+    "up": 3.2,
+    "back1": 9,
+    "lens": 28,
+    "fstop": 6,
+    "look_ahead": 20
+   }
+  },
+  {
+   "id": "petrel_scan",
+   "loc": "waimea",
+   "seconds": 5,
+   "sun": {
+    "az": 255,
+    "el": 12
+   },
+   "aircraft": {
+    "name": "PETREL",
+    "path": {
+     "circle": {
+      "around": "vr_petrel_kauai_waimea",
+      "radius": 110,
+      "agl": 70,
+      "turns": 1.2,
+      "deg0": 200
+     },
+     "s0": 0,
+     "speed": 28
+    }
+   },
+   "scan": {
+    "mission": "vr_petrel_kauai_waimea",
+    "heading": 20
+   },
+   "cam": {
+    "mode": "orbit",
+    "on": "scan",
+    "radius": 62,
+    "radius1": 48,
+    "height": 34,
+    "height1": 22,
+    "start_deg": 210,
+    "deg": 55,
+    "lens": 30,
+    "look_up": 6
+   }
+  },
+  {
+   "id": "petrel_parked",
+   "loc": "napali",
+   "seconds": 5,
+   "sun": {
+    "az": 262,
+    "el": 7
+   },
+   "aircraft": {
+    "name": "PETREL",
+    "gear": true,
+    "parked": {
+     "at": [
+      -120,
+      -1720
+     ],
+     "heading": 10,
+     "pad_radius": 3.5
+    }
+   },
+   "cam": {
+    "mode": "orbit",
+    "on": "aircraft",
+    "radius": 4.2,
+    "radius1": 3.6,
+    "height": 1.1,
+    "height1": 0.7,
+    "start_deg": 250,
+    "deg": 45,
+    "lens": 30,
+    "look_up": 0.25,
+    "fstop": 2.8,
+    "clear": 0.4
+   }
+  },
+  {
+   "id": "yosemite_tunnel",
+   "loc": "yosemite",
+   "seconds": 5,
+   "sun": {
+    "az": 252,
+    "el": 9
+   },
+   "cam": {
+    "mode": "keys",
+    "lens": 40,
+    "keys": [
+     [
+      0,
+      [
+       -6700,
+       -2350,
+       650
+      ],
+      [
+       4100,
+       700,
+       150
+      ]
+     ],
+     [
+      6,
+      [
+       -6100,
+       -2150,
+       680
+      ],
+      [
+       4100,
+       700,
+       150
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "id": "grandcanyon_rim",
+   "loc": "grandcanyon",
+   "seconds": 5,
+   "sun": {
+    "az": 262,
+    "el": 6
+   },
+   "cam": {
+    "mode": "keys",
+    "lens": 26,
+    "agl": false,
+    "look_agl": false,
+    "keys": [
+     [
+      0,
+      [
+       -900,
+       -4700,
+       2330
+      ],
+      [
+       1200,
+       3000,
+       1250
+      ]
+     ],
+     [
+      6,
+      [
+       -300,
+       -3800,
+       2390
+      ],
+      [
+       2500,
+       3000,
+       1250
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "id": "milford_mitre",
+   "loc": "milford",
+   "seconds": 6,
+   "sun": {
+    "az": 68,
+    "el": 14
+   },
+   "cam": {
+    "mode": "keys",
+    "lens": 26,
+    "keys": [
+     [
+      0,
+      [
+       -2150,
+       4050,
+       35
+      ],
+      [
+       -4680,
+       4840,
+       700
+      ]
+     ],
+     [
+      6,
+      [
+       -2450,
+       4350,
+       45
+      ],
+      [
+       -4680,
+       4840,
+       700
+      ]
+     ]
+    ]
+   },
+   "skip": true
+  },
+  {
+   "id": "petrel_fjord",
+   "loc": "milford",
+   "seconds": 4,
+   "sun": {
+    "az": 318,
+    "el": 13
+   },
+   "aircraft": {
+    "name": "PETREL",
+    "path": {
+     "valley": {
+      "from": [
+       1000,
+       700
+      ],
+      "to": [
+       -4800,
+       7800
+      ],
+      "band": 1300,
+      "agl": 70
+     },
+     "s0": 1500,
+     "speed": 48
+    }
+   },
+   "cam": {
+    "mode": "chase",
+    "back": 10,
+    "side": 3.5,
+    "up": 2.0,
+    "back1": 8,
+    "side1": 2.5,
+    "lens": 28,
+    "fstop": 5.6,
+    "look_ahead": 12
+   }
+  },
+  {
+   "id": "lantern_canyon_chase",
+   "loc": "zion",
+   "seconds": 4,
+   "sun": {
+    "az": 200,
+    "el": 40
+   },
+   "exposure": 0.9,
+   "aircraft": {
+    "name": "LANTERN",
+    "path": {
+     "valley": {
+      "from": [
+       -1300,
+       -1200
+      ],
+      "to": [
+       -2900,
+       -7500
+      ],
+      "band": 700,
+      "agl": 55
+     },
+     "s0": 1400,
+     "speed": 20
+    }
+   },
+   "cam": {
+    "mode": "chase",
+    "back": 4.2,
+    "side": -1.4,
+    "up": 1.1,
+    "back1": 3.4,
+    "lens": 26,
+    "fstop": 4,
+    "look_ahead": 3
+   }
+  },
+  {
+   "id": "lantern_canyon_flyby",
+   "loc": "zion",
+   "seconds": 2.5,
+   "sun": {
+    "az": 200,
+    "el": 40
+   },
+   "aircraft": {
+    "name": "LANTERN",
+    "path": {
+     "valley": {
+      "from": [
+       -1300,
+       -1200
+      ],
+      "to": [
+       -2900,
+       -7500
+      ],
+      "band": 700,
+      "agl": 55
+     },
+     "s0": 2600,
+     "speed": 20
+    }
+   },
+   "cam": {
+    "mode": "flyby",
+    "side": 3.5,
+    "up": 0.6,
+    "along": 1,
+    "lens": 26,
+    "pass_at": 0.5,
+    "pan_follow": 0.85,
+    "fstop": 2.8
+   }
+  },
+  {
+   "id": "lantern_canyon_front",
+   "loc": "zion",
+   "seconds": 3.5,
+   "sun": {
+    "az": 200,
+    "el": 40
+   },
+   "aircraft": {
+    "name": "LANTERN",
+    "path": {
+     "valley": {
+      "from": [
+       -1300,
+       -1200
+      ],
+      "to": [
+       -2900,
+       -7500
+      ],
+      "band": 700,
+      "agl": 55
+     },
+     "s0": 3400,
+     "speed": 20
+    }
+   },
+   "cam": {
+    "mode": "front",
+    "ahead": 4.5,
+    "side": 0.8,
+    "up": 0.3,
+    "ahead1": 3.6,
+    "lens": 40,
+    "fstop": 2.8,
+    "look_ahead": -0.1
+   }
+  },
+  {
+   "id": "lantern_gates",
+   "loc": "zion",
+   "seconds": 4,
+   "sun": {
+    "az": 250,
+    "el": 14
+   },
+   "aircraft": {
+    "name": "LANTERN",
+    "path": {
+     "route": "real_lantern_zion",
+     "decimate": 2,
+     "s0": 40,
+     "speed": 12
+    }
+   },
+   "gates": "real_lantern_zion",
+   "cam": {
+    "mode": "chase",
+    "back": 5,
+    "side": 1.2,
+    "up": 1.6,
+    "back1": 4,
+    "lens": 26,
+    "fstop": 5.6,
+    "look_ahead": 8
+   }
+  },
+  {
+   "id": "lantern_scan",
+   "loc": "zion",
+   "seconds": 5,
+   "sun": {
+    "az": 250,
+    "el": 12
+   },
+   "aircraft": {
+    "name": "LANTERN",
+    "path": {
+     "circle": {
+      "around": "real_lantern_zion",
+      "radius": 45,
+      "agl": 32,
+      "turns": 1.2,
+      "deg0": 30
+     },
+     "s0": 0,
+     "speed": 9
+    }
+   },
+   "scan": {
+    "mission": "real_lantern_zion",
+    "heading": 0
+   },
+   "cam": {
+    "mode": "orbit",
+    "on": "scan",
+    "radius": 58,
+    "radius1": 44,
+    "height": 26,
+    "height1": 18,
+    "start_deg": 30,
+    "deg": 50,
+    "lens": 30,
+    "look_up": 8
+   }
+  },
+  {
+   "id": "lantern_parked",
+   "loc": "zion",
+   "seconds": 5,
+   "sun": {
+    "az": 255,
+    "el": 6
+   },
+   "aircraft": {
+    "name": "LANTERN",
+    "parked": {
+     "at": [
+      -400,
+      -800
+     ],
+     "heading": 30,
+     "pad_radius": 3
+    }
+   },
+   "cam": {
+    "mode": "orbit",
+    "on": "aircraft",
+    "radius": 2.6,
+    "radius1": 2.2,
+    "height": 0.9,
+    "height1": 0.6,
+    "start_deg": 70,
+    "deg": 60,
+    "lens": 30,
+    "look_up": 0.2,
+    "fstop": 2.8,
+    "clear": 0.3
+   }
+  },
+  {
+   "id": "zion_canyon",
+   "loc": "zion",
+   "seconds": 5,
+   "sun": {
+    "az": 240,
+    "el": 14
+   },
+   "cam": {
+    "mode": "keys",
+    "lens": 28,
+    "keys": [
+     [
+      0,
+      [
+       -1500,
+       -1900,
+       380
+      ],
+      [
+       -2500,
+       -6500,
+       150
+      ]
+     ],
+     [
+      6,
+      [
+       -1750,
+       -2500,
+       330
+      ],
+      [
+       -2600,
+       -7000,
+       150
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "id": "globe_select",
+   "kind": "globe",
+   "seconds": 6,
+   "pin": "real_halcyon_lauterbrunnen",
+   "sun": {
+    "az": 110,
+    "el": 20
+   },
+   "samples": 64,
+   "clouds": 0.7,
+   "bloom": 0.45,
+   "cam": {
+    "lon_offset0": 75,
+    "lon_offset1": 4,
+    "dist0": 24000,
+    "dist1": 2400,
+    "tilt0": 6,
+    "tilt1": 24
+   },
+   "lens": 35
+  },
+  {
+   "id": "halcyon_chase",
+   "loc": "lauterbrunnen",
+   "seconds": 4,
+   "sun": {
+    "az": 125,
+    "el": 20
+   },
+   "aircraft": {
+    "name": "HALCYON",
+    "plume": 0.45,
+    "path": {
+     "route": "real_halcyon_lauterbrunnen",
+     "decimate": 4,
+     "s0": 1150,
+     "speed": 170,
+     "bank_gain": 0.75
+    }
+   },
+   "gates": "real_halcyon_lauterbrunnen",
+   "cam": {
+    "mode": "chase",
+    "back": 26,
+    "side": -7,
+    "up": 3.5,
+    "back1": 20,
+    "side1": -5,
+    "lens": 30,
+    "fstop": 8,
+    "look_ahead": 20,
+    "yaw_follow": 0.25
+   }
+  },
+  {
+   "id": "halcyon_flyby",
+   "loc": "lauterbrunnen",
+   "seconds": 2.5,
+   "sun": {
+    "az": 125,
+    "el": 20
+   },
+   "aircraft": {
+    "name": "HALCYON",
+    "plume": 0.5,
+    "path": {
+     "route": "real_halcyon_lauterbrunnen",
+     "decimate": 4,
+     "s0": 2890,
+     "speed": 170
+    }
+   },
+   "gates": "real_halcyon_lauterbrunnen",
+   "cam": {
+    "mode": "flyby",
+    "side": 26,
+    "up": 4,
+    "along": 10,
+    "lens": 22,
+    "pass_at": 0.5,
+    "pan_follow": 0.8,
+    "fstop": 8
+   }
+  },
+  {
+   "id": "halcyon_front",
+   "loc": "lauterbrunnen",
+   "seconds": 3.5,
+   "sun": {
+    "az": 125,
+    "el": 20
+   },
+   "aircraft": {
+    "name": "HALCYON",
+    "plume": 0.45,
+    "path": {
+     "route": "real_halcyon_lauterbrunnen",
+     "decimate": 4,
+     "s0": 4300,
+     "speed": 150,
+     "bank_gain": 0.55
+    }
+   },
+   "cam": {
+    "mode": "front",
+    "ahead": 42,
+    "side": 6,
+    "up": -4,
+    "ahead1": 34,
+    "side1": 4,
+    "up1": -3,
+    "lens": 50,
+    "fstop": 5.6,
+    "look_ahead": -1,
+    "yaw_follow": 0.25
+   }
+  },
+  {
+   "id": "halcyon_gates_side",
+   "loc": "lauterbrunnen",
+   "seconds": 3.5,
+   "sun": {
+    "az": 125,
+    "el": 20
+   },
+   "aircraft": {
+    "name": "HALCYON",
+    "plume": 0.45,
+    "path": {
+     "route": "real_halcyon_lauterbrunnen",
+     "decimate": 4,
+     "s0": 6260,
+     "speed": 170
+    }
+   },
+   "gates": "real_halcyon_lauterbrunnen",
+   "shutter": 0.25,
+   "exposure": 0.5,
+   "cam": {
+    "mode": "side",
+    "side": 85,
+    "up": 25,
+    "along": -20,
+    "side1": 75,
+    "along1": 12,
+    "lens": 60,
+    "fstop": 11,
+    "look_ahead": 4,
+    "yaw_follow": 0.2
+   }
+  },
+  {
+   "id": "halcyon_scan",
+   "loc": "lauterbrunnen",
+   "seconds": 5,
+   "sun": {
+    "az": 150,
+    "el": 34
+   },
+   "exposure": 0.6,
+   "aircraft": {
+    "name": "HALCYON",
+    "plume": 0.5,
+    "path": {
+     "circle": {
+      "around": "real_halcyon_lauterbrunnen",
+      "radius": 520,
+      "agl": 260,
+      "turns": 1.0,
+      "deg0": 160
+     },
+     "s0": 0,
+     "speed": 85
+    }
+   },
+   "scan": {
+    "mission": "real_halcyon_lauterbrunnen",
+    "heading": 15
+   },
+   "cam": {
+    "mode": "orbit",
+    "on": "scan",
+    "radius": 70,
+    "radius1": 54,
+    "height": 30,
+    "height1": 20,
+    "start_deg": 60,
+    "deg": 50,
+    "lens": 30,
+    "look_up": 8
+   }
+  },
+  {
+   "id": "halcyon_parked",
+   "loc": "lauterbrunnen",
+   "seconds": 5,
+   "sun": {
+    "az": 160,
+    "el": 28
+   },
+   "exposure": 0.3,
+   "aircraft": {
+    "name": "HALCYON",
+    "gear": true,
+    "plume": 0,
+    "parked": {
+     "at": [
+      -700,
+      5850
+     ],
+     "heading": 150,
+     "pad_radius": 13
+    }
+   },
+   "cam": {
+    "mode": "orbit",
+    "on": "aircraft",
+    "radius": 15,
+    "radius1": 12.5,
+    "height": 2.4,
+    "height1": 1.6,
+    "start_deg": 120,
+    "deg": 45,
+    "lens": 30,
+    "look_up": 1.2,
+    "fstop": 4,
+    "clear": 0.5
+   }
+  },
+  {
+   "id": "jungfrau_pan",
+   "loc": "lauterbrunnen",
+   "seconds": 5,
+   "sun": {
+    "az": 120,
+    "el": 18
+   },
+   "cam": {
+    "mode": "keys",
+    "lens": 30,
+    "look_agl": false,
+    "keys": [
+     [
+      0,
+      [
+       -1800,
+       4800,
+       380
+      ],
+      [
+       2400,
+       -2100,
+       3500
+      ]
+     ],
+     [
+      6,
+      [
+       -1750,
+       3500,
+       420
+      ],
+      [
+       2400,
+       -2100,
+       3500
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "id": "eiger_pan",
+   "loc": "lauterbrunnen",
+   "seconds": 5,
+   "sun": {
+    "az": 255,
+    "el": 14
+   },
+   "cam": {
+    "mode": "keys",
+    "lens": 35,
+    "look_agl": false,
+    "keys": [
+     [
+      0,
+      [
+       3600,
+       7200,
+       700
+      ],
+      [
+       5700,
+       2400,
+       3000
+      ]
+     ],
+     [
+      6,
+      [
+       4600,
+       7000,
+       700
+      ],
+      [
+       5700,
+       2400,
+       3000
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "id": "matterhorn_orbit",
+   "loc": "matterhorn",
+   "seconds": 5,
+   "sun": {
+    "az": 105,
+    "el": 10
+   },
+   "rock": 0.9,
+   "sat": 0.95,
+   "relief": 60,
+   "steep": [
+    0.62,
+    0.88
+   ],
+   "cam": {
+    "mode": "peak",
+    "radius": 3600,
+    "radius1": 3300,
+    "dz": -350,
+    "dz1": -300,
+    "start_deg": 5,
+    "deg": 22,
+    "lens": 42,
+    "look_dz": -450
+   }
+  },
+  {
+   "id": "everest_orbit",
+   "loc": "everest",
+   "seconds": 5,
+   "sun": {
+    "az": 258,
+    "el": 5
+   },
+   "rock": 0.9,
+   "sat": 1.0,
+   "relief": 60,
+   "steep": [
+    0.62,
+    0.88
+   ],
+   "cam": {
+    "mode": "peak",
+    "radius": 9500,
+    "radius1": 8800,
+    "dz": -900,
+    "dz1": -800,
+    "start_deg": 200,
+    "deg": 16,
+    "lens": 45,
+    "look_dz": -900
+   }
+  },
+  {
+   "id": "fitzroy_orbit",
+   "loc": "fitzroy",
+   "seconds": 5,
+   "sun": {
+    "az": 72,
+    "el": 7
+   },
+   "rock": 0.9,
+   "relief": 60,
+   "steep": [
+    0.62,
+    0.88
+   ],
+   "cam": {
+    "mode": "peak",
+    "radius": 5200,
+    "radius1": 4800,
+    "dz": -700,
+    "dz1": -620,
+    "start_deg": -15,
+    "deg": 22,
+    "lens": 40,
+    "look_dz": -650
+   }
+  }
+ ]
+}

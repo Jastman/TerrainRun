@@ -1,0 +1,206 @@
+diff a/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowController.h b/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowController.h
+--- a/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowController.h
++++ b/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowController.h
+@@ -71,7 +71,8 @@
+ 	double RecapIdleSeconds = 75.0;
+ 	double RecapAutoReturnSeconds = 0.0;
+ 	bool bKiosk = false;
+-	// [Gemini GEM-UI] Idle booth attract timeout on Wall (0 in dev/tests; 45 s in kiosk via gt.Flow.IdleAttractSeconds).
++	// Idle autoplay: seconds on the Wall without visitor input before an unattended attract flight starts.
++	// 0 in the unit tests; the director sets 300 s by default (-GTIdleAttract=<s> or gt.Flow.IdleAttractSeconds override it; 0 = off).
+ 	double IdleAttractSeconds = 0.0;
+ 	// Post-mission walk-away (2026-12-02, Jake): the Debrief and the Recap ("What you just saw") left untouched this long send the booth back to the Wall, as if A had been
+ 	// pressed on the Recap. The clock starts when the Debrief opens, restarts on any visitor input (button, key, stick or d-pad edge, click) and carries from Debrief to Recap.
+@@ -185,6 +186,7 @@
+ 		DebriefIdleSeconds = 0.0;
+ 		RecapIdleElapsed = 0.0;
+ 		PostMissionIdleElapsed = 0.0;
++		IdleInputSeconds = 0.0;
+ 		bAttractDemo = false;
+ 		bSkipBoardRecord = false;
+ 		bFlyAgainPending = false;
+@@ -369,6 +371,16 @@
+ 				return Events;
+ 			}
+ 		}
++		// Idle autoplay clock: seconds on the Wall with no visitor input (Jake, 2026-12-02: 5 minutes unattended from the Wall). Every other screen holds it at 0, so it
++		// starts fresh each time the booth returns to the Wall (for example after the post-mission walk-away below). Nothing is shown on screen for it.
++		if (!bAttractDemo)
++		{
++			const bool bAnyActivity = Input.bAttractInterrupt || Input.bConfirm || Input.bAnyButton || Input.bBack
++				|| Input.bCycleLens || Input.bToggleFloor || Input.MoveX != 0 || Input.MoveY != 0
++				|| Input.ReplayScrub != 0 || Input.ReplaySeek >= 0.0 || Input.SelectIndex >= 0 || Input.InitialsCursor >= 0;
++			if (bAnyActivity || State != EGTFlowState::Wall) { IdleInputSeconds = 0.0; }   // the autoplay clock runs on the Wall only
++			else { IdleInputSeconds += Dt; }
++		}
+ 		// Only the button a screen SHOWS advances it (Jake, 2026-11-10): the Wall ("Press A to fly") and the Recap ("Next flight") move on with
+ 		// confirm (A, Enter, Space, or a click on the screen), never with a stick, the mouse moving, or another button. Timers still apply.
+ 		const bool bShownConfirm = Input.bConfirm;
+@@ -376,7 +388,7 @@
+ 		{
+ 		case EGTFlowState::Wall:
+ 			// The world is still loading (app start): the Wall waits, its guard clock restarts when the loading screen lifts, so no button press can skip past it.
+-			if (!Host.bWorldReady) { StateSeconds = 0.0; break; }
++			if (!Host.bWorldReady) { StateSeconds = 0.0; IdleInputSeconds = 0.0; break; }
+ 			if ((bShownConfirm && StateSeconds >= Config.WallGuardSeconds) || (Config.WallAutoAdvanceSeconds > 0.0 && StateSeconds >= Config.WallAutoAdvanceSeconds))
+ 			{
+ 				bAttractDemo = false;
+@@ -384,7 +396,7 @@
+ 				Events.bNewSession = true;
+ 				LeaveWallToChooseOrDrop(Events);
+ 			}
+-			else if (Config.IdleAttractSeconds > 0.0 && Config.WallAutoAdvanceSeconds <= 0.0 && StateSeconds >= Config.IdleAttractSeconds && !Finished.empty())
++			else if (Config.IdleAttractSeconds > 0.0 && Config.WallAutoAdvanceSeconds <= 0.0 && IdleInputSeconds >= Config.IdleAttractSeconds && !Finished.empty())
+ 			{
+ 				// [Gemini GEM-UI] Idle booth attract mode: rotate through finished missions without recording to the leaderboard.
+ 				bAttractDemo = true;
+@@ -761,6 +773,7 @@
+ 	double DebriefIdleSeconds = 0.0;
+ 	double RecapIdleElapsed = 0.0;
+ 	double PostMissionIdleElapsed = 0.0;   // seconds the Debrief and Recap have gone untouched (Config.PostMissionReturnSeconds), see Tick
++	double IdleInputSeconds = 0.0;   // idle autoplay clock, see Tick
+ 	bool bAttractDemo = false;
+ 	bool bSkipBoardRecord = false;
+ 	// [Gemini GEM-R2] True while Brief was entered from Debrief crash-retry (mission already loaded; confirming skips Drop straight to Launch).
+diff a/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowDirector.cpp b/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowDirector.cpp
+--- a/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowDirector.cpp
++++ b/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowDirector.cpp
+@@ -37,6 +37,23 @@
+ #include "UI/GTUILogic.h"
+ #include "Components/AudioComponent.h"
+ #include "Flow/GTDebriefBuilder.h"
++#include "Misc/ConfigCacheIni.h"
++
++// Idle autoplay timeout (seconds on the Wall without any visitor input before the booth flies an unattended attract run). 0 = off.
++// Precedence: -GTIdleAttract=<s>, console variable gt.Flow.IdleAttractSeconds (>= 0), then the default, 300 s (5 minutes).
++// The autopilot soak runs never use it.
++static double GTResolveIdleAttractSeconds(const FGTGreyboxSettings& Settings)
++{
++	if (Settings.bFlowAutopilot) { return 0.0; }
++	float CmdSeconds = 0.0f;
++	if (FParse::Value(FCommandLine::Get(), TEXT("GTIdleAttract="), CmdSeconds)) { return FMath::Max(0.0f, CmdSeconds); }
++	if (const IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("gt.Flow.IdleAttractSeconds")))
++	{
++		const float CvarSeconds = Var->GetFloat();
++		if (CvarSeconds >= 0.0f) { return CvarSeconds; }
++	}
++	return 300.0;   // 5 minutes unattended on the Wall, in the booth and in development alike (the booth launch does not have to set kiosk mode)
++}
+ 
+ // Post-mission walk-away (2026-12-02, Jake): seconds the Debrief and the Recap ("What you just saw") may sit untouched before the booth returns to the Wall by itself, with a
+ // minimal timer and bar in the last 30 s. 120 s in every mode; -GTPostMissionReturn=<s> or DefaultGame.ini [/Script/GroundTruth.GTBooth] PostMissionReturnSeconds=<s> change it
+@@ -191,15 +208,7 @@
+ 		}
+ 	}
+ 	Config.bFlyAgainOnCrash = !Settings.bFlowAutopilot;   // the unattended autopilot never confirms "Fly again" (a soak test must not loop)
+-	if (const IConsoleVariable* AttractVar = IConsoleManager::Get().FindConsoleVariable(TEXT("gt.Flow.IdleAttractSeconds")))
+-	{
+-		const float AttractCvar = AttractVar->GetFloat();
+-		Config.IdleAttractSeconds = Settings.bFlowAutopilot ? 0.0 : (AttractCvar >= 0.0f ? static_cast<double>(AttractCvar) : (Settings.bKiosk ? 45.0 : 0.0));
+-	}
+-	else
+-	{
+-		Config.IdleAttractSeconds = (!Settings.bFlowAutopilot && Settings.bKiosk) ? 45.0 : 0.0;
+-	}
++	Config.IdleAttractSeconds = GTResolveIdleAttractSeconds(Settings);
+ 	Config.PostMissionReturnSeconds = GTResolvePostMissionReturnSeconds(Settings);
+ 	Flow.Configure(Config);
+ 	Flow.SetFinishedAircraft(Finished);
+@@ -1378,8 +1387,8 @@
+ // Tile selection uses the camera poses, not the rendered image, and occlusion culling is off (CesiumRuntimeSettings EnableExperimentalOcclusionCullingFeature unset).
+ static TAutoConsoleVariable<int32> CVarGTLoadSkipWorldRender(TEXT("gt.Flow.LoadSkipWorldRender"), 1, TEXT("1 = skip the 3D world render while the loading cover is fully opaque."));
+ static TAutoConsoleVariable<float> CVarGTLoadMaxFps(TEXT("gt.Flow.LoadMaxFps"), 240.0f, TEXT("t.MaxFPS while the loading cover is fully opaque (restored after); < 0 = leave the cap alone, 0 = uncapped."));
+-// [Gemini GEM-UI] Idle booth attract timeout on Wall: < 0 uses mode default (45 s in kiosk, 0 in dev); 0 disables; > 0 sets explicit seconds.
+-static TAutoConsoleVariable<float> CVarGTIdleAttractSeconds(TEXT("gt.Flow.IdleAttractSeconds"), -1.0f, TEXT("Seconds idle on Wall before launching an autonomous booth attract flight (-1 = 45 s in kiosk / 0 in dev, 0 = off)."));
++// Idle autoplay timeout: < 0 uses the default (300 s); 0 disables; > 0 sets explicit seconds. See GTResolveIdleAttractSeconds.
++static TAutoConsoleVariable<float> CVarGTIdleAttractSeconds(TEXT("gt.Flow.IdleAttractSeconds"), -1.0f, TEXT("Seconds on the Wall without visitor input before the booth flies an unattended attract run (-1 = 300 s, 0 = off)."));
+ 
+ void AGTFlowDirector::BuildPreloadViews(TArray<FCesiumCamera>& Out, bool bRoute) const
+ {
+@@ -2323,12 +2332,8 @@
+ 		Flow.FillSnapshot(AcqSnap);
+ 		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW acquisition press mask 0x%02x in %d, slot %d of 4 (%d correct so far)"), FrameInput.AcqPressMask, static_cast<int32>(AcqSnap.Acquisition.State), AcqSnap.Acquisition.Attempted + 1, AcqSnap.Acquisition.Entered);
+ 	}
+-	// [Gemini GEM-UI] Keep idle booth attract timeout synced with gt.Flow.IdleAttractSeconds CVar while on Wall.
+-	if (Flow.GetState() == EGTFlowState::Wall)
+-	{
+-		const float AttractCvar = CVarGTIdleAttractSeconds.GetValueOnGameThread();
+-		Flow.Config.IdleAttractSeconds = Settings.bFlowAutopilot ? 0.0 : (AttractCvar >= 0.0f ? static_cast<double>(AttractCvar) : (Settings.bKiosk ? 45.0 : 0.0));
+-	}
++	// Keep the idle autoplay timeout synced with the settings (console variable can change it live) in every screen.
++	Flow.Config.IdleAttractSeconds = GTResolveIdleAttractSeconds(Settings);
+ 	// [Gemini GEM-35] Y on gamepad or V on keyboard toggles 1st/3rd person view during Fly & Launch.
+ 	if (!bQuitConfirmOpen && bHavePawn && FrameInput.bToggleCamera && (Flow.GetState() == EGTFlowState::Fly || Flow.GetState() == EGTFlowState::Launch))
+ 	{
+diff a/Unreal/GroundTruth/Source/GroundTruth/UI/GTUIScreens.cpp b/Unreal/GroundTruth/Source/GroundTruth/UI/GTUIScreens.cpp
+--- a/Unreal/GroundTruth/Source/GroundTruth/UI/GTUIScreens.cpp
++++ b/Unreal/GroundTruth/Source/GroundTruth/UI/GTUIScreens.cpp
+@@ -1170,17 +1170,17 @@
+ 			using namespace GTUI;
+ 			Painter.ClearGroup();
+ 			Painter.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::WallStart), FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, kDesignHeight));
+-			const FString DemoCopy = FString(TEXT("LIVE DEMO  ")) + UTF8_TO_TCHAR(kEnDash) + TEXT("  PRESS ANY BUTTON TO FLY");
+-			const float CopyW = Painter.MeasureText(DemoCopy, EGTUIFont::Mono, 24.0f, 0.08f).X;
+-			const float PillW = CopyW + 76.0f;
+-			const float PillH = 54.0f;
++			// A clear, solid button (no countdown or timer anywhere): the whole screen is the click target and any pad, key or stick input also ends the demo.
++			const FString DemoCopy = TEXT("PRESS ANY BUTTON TO PLAY");
++			const float CopyW = Painter.MeasureText(DemoCopy, EGTUIFont::Mono, 40.0f, 0.08f).X;
++			const float PillW = CopyW + 130.0f;
++			const float PillH = 96.0f;
+ 			const float PillX = 0.5f * (kDesignWidth - PillW);
+-			const float PillY = kContentBottom - PillH - 6.0f;
+-			const float PulseAlpha = 0.72f + 0.28f * FMath::Sin(Context.Anim.TimeSeconds * 3.2f);
+-			Painter.RoundRect(FVector2f(PillX, PillY), FVector2f(PillW, PillH), 27.0f, WithAlpha(Night, 0.82f), WithAlpha(Amber, 0.90f * PulseAlpha), 2.5f);
+-			Painter.Dot(FVector2f(PillX + 26.0f, PillY + 0.5f * PillH), 6.0f, WithAlpha(Amber, PulseAlpha));
+-			Painter.Text(DemoCopy, EGTUIFont::Mono, 24.0f, FVector2f(PillX + 46.0f, PillY + 13.0f), White, EGTUIAlign::Left, 0.08f);
+-	}
++			const float PillY = kContentBottom - PillH - 10.0f;
++			const float PulseAlpha = 0.80f + 0.20f * FMath::Sin(Context.Anim.TimeSeconds * 3.2f);
++			Painter.RoundRect(FVector2f(PillX, PillY), FVector2f(PillW, PillH), 18.0f, WithAlpha(Amber, 0.97f), WithAlpha(White, PulseAlpha), 3.0f);
++			Painter.Text(DemoCopy, EGTUIFont::Mono, 40.0f, FVector2f(PillX + 0.5f * PillW, PillY + 0.5f * PillH - 24.0f), Night, EGTUIAlign::Center, 0.08f);
++		}
+ 	}
+ 	Kit.Loading();
+ 	Kit.Footer();
+diff a/Unreal/GroundTruth/Source/GroundTruthTests/Test_Flow.cpp b/Unreal/GroundTruth/Source/GroundTruthTests/Test_Flow.cpp
+--- a/Unreal/GroundTruth/Source/GroundTruthTests/Test_Flow.cpp
++++ b/Unreal/GroundTruth/Source/GroundTruthTests/Test_Flow.cpp
+@@ -720,6 +720,37 @@
+ 	GT_CHECK(C.GetState() == EGTFlowState::Wall);
+ }
+ 
++GT_TEST(idle_autoplay_runs_5_minutes_on_the_wall_only_and_any_press_in_the_demo_goes_to_mission_select)
++{
++	// Jake, 2026-12-02: autoplay after 5 minutes unattended on the Wall; no other screen starts it; any button during the demo returns to the mission select.
++	FGTFlowHostStatus Host;
++	Host.bWorldReady = true;
++	FGTFlowController W = GTFMake(GTFAll);
++	W.Config.IdleAttractSeconds = 300.0;
++	GTFRun(W, 299.0, Host);
++	GT_CHECK(W.GetState() == EGTFlowState::Wall);
++	FGTFlowInput Touch; Touch.MoveX = 1;
++	GTFTick(W, Touch, Host);                                        // a touch restarts the clock
++	GTFRun(W, 299.0, Host);
++	GT_CHECK(W.GetState() == EGTFlowState::Wall);                  // 299 s since the touch, not 598 s from the start
++	GTFRun(W, 2.0, Host);
++	GT_CHECK(W.GetState() == EGTFlowState::Drop && W.IsAttractDemo());
++	const FGTFlowEvents Out = GTFTick(W, GTFPress(), Host);        // any button in the demo
++	GT_CHECK(Out.bStateChanged && Out.To == EGTFlowState::Choose && Out.bSkipBoardRecord && !W.IsAttractDemo());
++	// A visitor who sits on the mission select (or anywhere but the Wall) never triggers it.
++	FGTFlowController C = GTFMake(GTFAll);
++	C.Config.bChooseAutoAdvance = false;
++	C.Config.IdleAttractSeconds = 300.0;
++	GTFRun(C, 2.0, Host);
++	GT_CHECK(GTFTick(C, GTFPress(), Host).To == EGTFlowState::Choose);
++	GTFRun(C, 900.0, Host);
++	GT_CHECK(C.GetState() == EGTFlowState::Choose && !C.IsAttractDemo());
++	// Off (0): never starts.
++	FGTFlowController Off = GTFMake(GTFAll);
++	GTFRun(Off, 900.0, Host);
++	GT_CHECK(Off.GetState() == EGTFlowState::Wall && !Off.IsAttractDemo());
++}
++
+ GT_TEST(post_mission_walk_away_returns_the_recap_to_the_wall_after_120s_untouched_and_counts_down_the_last_30s)
+ {
+ 	// Jake, 2026-12-02: the Debrief and the Recap ("What you just saw") left untouched for 2 minutes go back to the Wall; a minimal countdown shows in the last 30 s.

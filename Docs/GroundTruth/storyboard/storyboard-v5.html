@@ -1,0 +1,1110 @@
+<title>Ground Truth Storyboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: header, a timeline, then one full-width 16:9 mock per scene with three note columns underneath. Single dark look, like a sim room. In-mock sizes use cqw so every frame scales as one picture. */
+:root{
+  --bg:#070b10; --panel:#0e151c; --panel2:#151e27; --line:#25313d;
+  --fg:#e7edf3; --mute:#92a3b2;
+  --amber:#ffb13b; --cyan:#3fe0d2; --red:#ff4a57; --violet:#9aa9ff;
+  --f-display:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;
+  --f-body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-block:36px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1,h2,h3{font-family:var(--f-display);font-weight:800;letter-spacing:.01em;text-transform:uppercase;margin:0;text-wrap:balance}
+h1{font-size:clamp(46px,9vw,104px);line-height:.9}
+h2{font-size:clamp(28px,4.4vw,40px);line-height:1}
+h3{font-size:26px;line-height:1}
+p{margin:0}
+.lede{max-width:66ch;color:var(--mute);font-size:17px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
+header{display:flex;flex-direction:column;gap:16px}
+.note-mock{font-size:13px;color:var(--mute);max-width:80ch}
+
+/* idea cards */
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:860px){.three{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px;display:flex;flex-direction:column;gap:8px}
+.card h3{font-size:22px}
+.card p{color:var(--mute);font-size:14px}
+
+/* timeline */
+.tl{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px;overflow-x:auto}
+.tl-in{min-width:960px;display:flex;flex-direction:column;gap:8px}
+.tl-scale{display:flex;justify-content:space-between;font-family:var(--f-mono);font-size:11px;color:var(--mute)}
+.tl-row{display:grid;grid-template-columns:5fr 7fr 8fr 12fr 47fr 8fr 20fr 15fr;gap:3px;height:54px}
+.seg{display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:10.5px;line-height:1.35;letter-spacing:.04em;text-transform:uppercase;background:var(--panel2);border-top:3px solid var(--amber);text-align:center;padding:0 2px}
+.seg.fly{border-top-color:var(--cyan)}
+.seg.aar{border-top-color:var(--violet)}
+
+/* scene header + shot */
+.scene{display:flex;flex-direction:column;gap:14px}
+.sh{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.sh .no{font-family:var(--f-mono);font-size:13px;color:var(--amber);letter-spacing:.1em}
+.time{font-family:var(--f-mono);font-size:12px;background:var(--panel2);border:1px solid var(--line);padding:2px 8px;border-radius:2px}
+.tag{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border-radius:2px;border:1px solid}
+.tag.core{color:var(--cyan);border-color:var(--cyan)}
+.tag.stretch{color:var(--violet);border-color:var(--violet)}
+.tag.staff{color:var(--amber);border-color:var(--amber)}
+.shot{position:relative;aspect-ratio:16/9;max-width:100%;container-type:inline-size;overflow:hidden;border:1px solid var(--line);border-radius:4px;background:#05090d;font-family:var(--f-body)}
+.shot canvas.cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ov{position:absolute;z-index:2}
+.g{background:rgba(6,11,16,.64);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.16);border-radius:.4cqw;color:#fff}
+.lab{white-space:nowrap;font-family:var(--f-mono);font-size:1.15cqw;letter-spacing:.14em;text-transform:uppercase;color:#a6b8c6}
+.n{font-family:var(--f-display);font-weight:800;line-height:.9;color:#fff;text-transform:uppercase}
+.amb{color:var(--amber)} .cy{color:var(--cyan)} .rd{color:var(--red)}
+.mono{font-family:var(--f-mono)}
+.glow{text-shadow:0 .2cqw 1.4cqw rgba(0,0,0,.9)}
+.prompt{display:inline-flex;align-items:center;gap:.9cqw;font-family:var(--f-mono);font-size:1.25cqw;letter-spacing:.06em;text-transform:uppercase;background:rgba(6,11,16,.74);border:1px solid rgba(255,255,255,.28);color:#fff;padding:.6cqw 1.3cqw;border-radius:40px;white-space:nowrap}
+.btn{display:inline-grid;place-items:center;min-width:2.3cqw;height:2.3cqw;padding:0 .4cqw;border-radius:1.2cqw;background:var(--amber);color:#10161c;font-weight:600;font-size:1.3cqw}
+.logos{display:flex;align-items:center;gap:1.4cqw}
+.logo-slot{display:grid;place-items:center;height:3.4cqw;padding:0 1.4cqw;border:1px dashed rgba(255,255,255,.55);background:rgba(6,11,16,.55);color:#fff;font-family:var(--f-mono);font-size:1.05cqw;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
+.logos i{width:1px;height:2.6cqw;background:rgba(255,255,255,.4);display:block}
+.pulse{animation:pulse 2.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+.brk{position:absolute;inset:0;pointer-events:none;--c:#ffb13b;background:
+ linear-gradient(var(--c),var(--c)) 0 0/1.6cqw 2px no-repeat,linear-gradient(var(--c),var(--c)) 0 0/2px 1.6cqw no-repeat,
+ linear-gradient(var(--c),var(--c)) 100% 0/1.6cqw 2px no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/2px 1.6cqw no-repeat,
+ linear-gradient(var(--c),var(--c)) 0 100%/1.6cqw 2px no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/2px 1.6cqw no-repeat,
+ linear-gradient(var(--c),var(--c)) 100% 100%/1.6cqw 2px no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/2px 1.6cqw no-repeat}
+.gauge{height:1.1cqw;border-radius:.2cqw;background:linear-gradient(90deg,#ff4a57 0%,#ff4a57 49.6%,#0a0f14 49.6%,#0a0f14 50.4%,#3fe0d2 50.4%,#3fe0d2 100%);position:relative;opacity:.95}
+.gauge i{position:absolute;top:-.7cqw;width:0;height:0;border-left:.7cqw solid transparent;border-right:.7cqw solid transparent;border-top:1cqw solid #fff;transform:translateX(-50%)}
+.row{display:flex;align-items:center;gap:1cqw}
+
+/* notes */
+.ns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+@media (max-width:860px){.ns{grid-template-columns:minmax(0,1fr)}}
+.ns h4{margin:0 0 6px;font-family:var(--f-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);font-weight:500}
+.ns p,.ns li{font-size:14px}
+.ns ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.ns .proves{border-left:2px solid var(--cyan);padding-left:12px}
+
+/* tables, ui kit */
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:620px;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:500}
+.sw{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.sw div{border:1px solid var(--line);border-radius:4px;padding:10px 12px;font-family:var(--f-mono);font-size:12px;display:flex;flex-direction:column;gap:2px}
+.sw b{display:block;height:34px;border-radius:2px;margin-bottom:6px}
+.kit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:760px){.kit{grid-template-columns:minmax(0,1fr)}}
+.kit .cell{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.kit .cell>.lab{font-size:11px}
+.demo{container-type:inline-size;background:#05090d;border:1px solid var(--line);border-radius:4px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.demo .g{padding:10px 14px}
+.demo .lab{font-size:11px}
+.demo .n{font-size:40px}
+.demo .gauge{height:10px}
+.demo .gauge i{top:-6px;border-left-width:6px;border-right-width:6px;border-top-width:9px}
+.demo .prompt{font-size:11px;padding:5px 12px}
+.demo .btn{min-width:20px;height:20px;font-size:11px;border-radius:10px}
+.fine{font-size:13px;color:var(--mute)}
+ul.tight{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.lg-c{height:3.5cqw;width:auto;display:block}
+.lg-b{height:2.8cqw;width:auto;display:block}
+.caps{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.cap{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border:1px solid var(--line);border-radius:2px;background:var(--panel2);color:#cfd9e2;white-space:nowrap}
+.cap i{width:8px;height:8px;border-radius:2px;background:var(--d);display:inline-block}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--d);vertical-align:middle}
+.dot.o{background:transparent;border:2px solid var(--d)}
+.matrix th,.matrix td{text-align:center;padding:8px 10px}
+.matrix th:first-child,.matrix td:first-child{text-align:left}
+.thread td{font-size:13.5px}
+.thread td:first-child{white-space:nowrap}
+code{font-family:var(--f-mono);font-size:12px;background:var(--panel2);padding:1px 5px;border-radius:2px}
+.lg-note{font-size:13px;color:var(--mute);max-width:80ch}
+.card,.tablewrap{min-width:0}
+</style>
+
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">I/ITSEC 2026 · Cesium for Unreal · Booth storyboard, ideal version</div>
+  <h1>Ground<br>Truth</h1>
+  <p class="lede">One world, every simulator. A visitor picks an aircraft, drops into real terrain, flies it down a valley, and tries to stay below a radar's horizon. The terrain decides whether they win. Afterward they see the same flight on three different screens and take it home. Working title; every frame below is a new mock, not a capture.</p>
+  <p class="note-mock">All numbers, names and QR codes in the mocks are placeholders. The terrain in the mocks is generated for illustration; the real build streams real terrain.</p>
+</header>
+
+<section class="card" style="gap:10px">
+  <div class="eyebrow">What changed in the last two versions</div>
+  <ul class="tight">
+    <li><b>Version 8, splats are a late stretch:</b> the core relay target is now an authored compound with real data behind it. The splat scan layers on top if it ships; go or no-go is Friday Nov 13. LOD only comes from Cesium ion's photo reconstruction, so the scan will be made through that route. Scene 5C shows both versions.</li>
+    <li><b>Version 5, aircraft choice:</b> scene 2 is now Choose your aircraft. Three of the four aircraft from the FOB flight model each get their own mission, sized to about 50 seconds, on terrain that suits them. Not difficulty levels. See "One aircraft, one mission" below. Also corrected: the mock route is 8.2 km, not 6.4 km, so scenes 3 to 6 are drawn for the jet.</li>
+    <li><b>Four Cesium capabilities now run through the flight and are named at the end:</b> streaming 3D Tiles, vector tiles, 3D Gaussian splats with level of detail, and Blueprint-driven metadata styling. Each appears where the mission needs it. None is a feature tour.</li>
+    <li><b>Creative north star: a trench run, for real, with drones.</b> The valley is the trench, the radar is the threat, and dropping below the ridge to break lock is the pull-up. Internal guidance for feel: walls close in, the camera sits low and close behind, speed shows in the camera and the sound before it shows in a number. Film names, music and quotes stay out of anything the visitor sees.</li>
+    <li><b>Version 4, new scenes:</b> 5C Relay scan, 6B What you just saw, 6C The follow-up email and landing page, 9B Restyle live (staff). Scenes 2, 3, 4, 5, 6 and 9 gained the layers that feed them.</li>
+    <li><b>Logos:</b> the booth opens and closes on the Cesium and Bentley Systems logos, using the official files supplied, unaltered.</li>
+    <li><b>Honest by construction:</b> the recap, the QR page and the email list only what actually rendered in that visitor's flight, with numbers read from the session log.</li>
+  </ul>
+</section>
+
+<section class="three">
+  <div class="card"><div class="eyebrow">The mission</div><h3>Fly under the radar</h3><p>A recon drone, one valley, one air-defense radar on the ridge. Hug the terrain and the radar can't see you. Climb out of cover and it locks on. Everyone in a sim crowd understands terrain masking in two seconds.</p></div>
+  <div class="card"><div class="eyebrow">The proof</div><h3>Terrain decides</h3><p>The radar floor is computed from the same terrain you fly over, so accurate ground is the game. Then the debrief shows that exact tileset running in Unreal, a browser and a phone, with no conversion between them.</p></div>
+  <div class="card"><div class="eyebrow">The takeaway</div><h3>Your flight, to go</h3><p>The debrief ends on a QR code that opens a replay of your flight in the browser. The booth conversation starts with something the visitor already owns.</p></div>
+</section>
+
+<section class="tl">
+  <div class="tl-in">
+    <div class="tl-row">
+      <div class="seg">Wall<br>5 s</div><div class="seg">Choose<br>7 s</div><div class="seg">Drop<br>8 s</div><div class="seg">Brief<br>12 s</div>
+      <div class="seg fly">Fly<br>47 s</div><div class="seg fly" style="border-top-color:#c79bff">Scan<br>8 s</div><div class="seg aar">Debrief<br>20 s</div><div class="seg aar" style="border-top-color:#ff9a6b">What you saw<br>15 s</div>
+    </div>
+    <div class="fine">About 1:47 at the controls, then a 15-second recap that holds while the next visitor steps up. The recap, the QR page and the email name the same four capabilities. Two staff scenes (Go dark, Restyle live) sit outside the loop for longer conversations.</div>
+  </div>
+</section>
+
+<section class="scene" id="thread">
+  <h2>Four capabilities, one story</h2>
+  <p class="fine" style="max-width:76ch">None of these is a demo stop. Each one answers something the mission already asks, and each is named again in the recap, on the QR page and in the email. The right column is for the build team: what is known to work, what is not, and the fallback.</p>
+  <div class="tablewrap card thread" style="padding:8px 12px">
+    <table style="min-width:980px">
+      <thead><tr><th>Capability</th><th>Where the visitor meets it</th><th>Why it belongs in the mission</th><th>Under the hood · Cesium for Unreal 2.31</th><th>Status and fallback</th></tr></thead>
+      <tbody>
+        <tr><td><span class="cap" style="--d:#7fb2ff"><i></i>Streaming 3D Tiles</span></td>
+          <td>Wall, Choose, Drop, Fly, Debrief</td>
+          <td>The world is the level. No per-site terrain build, no loading screen.</td>
+          <td><code>ACesium3DTileset</code> on Cesium World Terrain with imagery overlays.</td>
+          <td>Proven in the current Mac build. Windows is not validated yet.</td></tr>
+        <tr><td><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span></td>
+          <td>Choose (readiness chip), Drop (features snap onto the terrain), Brief (river, road, relay boundary), Fly, Debrief map</td>
+          <td>Gives the valley a map to read: a river to follow, a road to avoid, a boundary to respect.</td>
+          <td><code>UCesiumVectorTilesRasterOverlay</code> streaming a 3D Tiles vector tileset from Cesium ion. Per-feature style from a Blueprint that implements <code>ICesiumVectorTilesStylingCallbacks</code>.</td>
+          <td><b class="rd">Known blocker.</b> In the current build the exercise-vector overlay asserts in 2.31 and is switched off. Spike Monday and Tuesday. Fallbacks in order: GeoJSON raster overlay with the same style, polygon overlay, or vector lines on the debrief map only. Cesium's vector tiler is a Technology Preview, and its documented styling is line width and color; check polygon fill before relying on it.</td></tr>
+        <tr><td><span class="cap" style="--d:#c79bff"><i></i>Gaussian splats · LOD</span></td>
+          <td>Stretch only: the scan replaces the authored compound's look in the Brief window, 05C and the recap card. Core shows the authored compound</td>
+          <td>A photoreal capture of the objective against mesh terrain. The contrast sells it, and the refinement as you approach proves the level of detail.</td>
+          <td><code>ACesium3DTileset</code> loading a <code>KHR_gaussian_splatting</code> tileset with hierarchical LOD from Cesium ion, rendered through Niagara. Maximum Screen Space Error of 24 to 64 for interactive use.</td>
+          <td><b class="amb">Now a stretch layer.</b> The core relay target is an authored compound. The engine test (spike S) runs on ion asset 6136402 for placement, terrain integration and frame time; that asset has no LOD levels. LOD comes only from Cesium ion's photo reconstruction, so the real scan is a video-to-frames capture through ion, or a cleared sample such as the Cesium Sandcastle power station (assets 3667784 splat and 3443919 mesh). Splats bypass most Unreal lighting and post effects: motion blur, ambient occlusion and depth of field go off while they are on screen. Go or no-go on Friday Nov 13. If no-go, the card is dropped from the recap and splats are shown only in the staff scene, if there is data.</td></tr>
+        <tr><td><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint metadata styling</span></td>
+          <td>Brief (X cycles the lens), Fly (structures along the valley), 5C (the mast is picked), Debrief (facilities hidden or seen), 9B live restyle</td>
+          <td>What a thing is decides how it looks. What the radar can see decides the color. One Blueprint, no re-tiling.</td>
+          <td><code>UCesiumFeaturesMetadataComponent</code> with a <code>BlueprintStyleClass</code> implementing <code>ICesium3DTilesStylingProvider</code>; <code>RefreshStyle()</code> swaps the lens at runtime; picking through <code>UCesiumMetadataPickingBlueprintLibrary</code>.</td>
+          <td>The APIs are in the plugin but not wired into the current build. The authored 49-structure feature tileset and its click-to-inspect panel can be reused. Needs one small authored facilities tileset per preset: 14 to 20 structures, a few properties each.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="two">
+    <div class="card" style="padding:8px 12px"><div class="eyebrow">Where each one is on screen</div>
+      <div class="tablewrap"><table class="matrix" style="min-width:420px">
+        <thead><tr><th>Scene</th><th>3D Tiles</th><th>Vector</th><th>Splats</th><th>Styling</th></tr></thead>
+        <tbody>
+          <tr><td>1 Wall</td><td><span class="dot" style="--d:#7fb2ff"></span></td><td><span class="dot" style="--d:#f2d16b"></span></td><td></td><td><span class="dot" style="--d:#ff9a6b"></span></td></tr><tr><td>2 Choose</td><td><span class="dot" style="--d:#7fb2ff"></span></td><td><span class="dot o" style="--d:#f2d16b"></span></td><td><span class="dot o" style="--d:#c79bff"></span></td><td><span class="dot o" style="--d:#ff9a6b"></span></td></tr><tr><td>3 Drop</td><td><span class="dot" style="--d:#7fb2ff"></span></td><td><span class="dot" style="--d:#f2d16b"></span></td><td></td><td></td></tr><tr><td>4 Brief</td><td><span class="dot" style="--d:#7fb2ff"></span></td><td><span class="dot" style="--d:#f2d16b"></span></td><td><span class="dot" style="--d:#c79bff"></span></td><td><span class="dot" style="--d:#ff9a6b"></span></td></tr><tr><td>5A 5B Fly</td><td><span class="dot" style="--d:#7fb2ff"></span></td><td><span class="dot" style="--d:#f2d16b"></span></td><td></td><td><span class="dot" style="--d:#ff9a6b"></span></td></tr><tr><td>5C Relay scan</td><td><span class="dot" style="--d:#7fb2ff"></span></td><td></td><td><span class="dot" style="--d:#c79bff"></span></td><td><span class="dot" style="--d:#ff9a6b"></span></td></tr><tr><td>6 Debrief</td><td></td><td><span class="dot" style="--d:#f2d16b"></span></td><td></td><td><span class="dot" style="--d:#ff9a6b"></span></td></tr><tr><td>6B 6C What you saw</td><td><span class="dot o" style="--d:#7fb2ff"></span></td><td><span class="dot o" style="--d:#f2d16b"></span></td><td><span class="dot o" style="--d:#c79bff"></span></td><td><span class="dot o" style="--d:#ff9a6b"></span></td></tr><tr><td>7 Every screen</td><td><span class="dot" style="--d:#7fb2ff"></span></td><td></td><td></td><td></td></tr><tr><td>9 Your area</td><td><span class="dot" style="--d:#7fb2ff"></span></td><td><span class="dot" style="--d:#f2d16b"></span></td><td><span class="dot" style="--d:#c79bff"></span></td><td><span class="dot" style="--d:#ff9a6b"></span></td></tr><tr><td>9B Restyle live</td><td></td><td></td><td></td><td><span class="dot" style="--d:#ff9a6b"></span></td></tr>
+        </tbody></table></div>
+      <p class="fine" style="margin-top:8px">Filled: on screen as part of the scene. Ring: named or offered there, not shown running. The splat dots show the stretch version; the core scenes show the authored relay compound.</p>
+    </div>
+    <div class="card" style="padding:8px 12px"><div class="eyebrow">The capability log: what the recap may claim</div>
+      <div class="tablewrap"><table style="min-width:420px">
+        <thead><tr><th>Capability</th><th>Logged during the flight</th><th>Listed only if</th></tr></thead>
+        <tbody>
+          <tr><td>3D Tiles</td><td>Tiles loaded, bytes streamed</td><td>Always</td></tr>
+          <tr><td>Vector</td><td>Overlay ready, features drawn, layers</td><td>The overlay was ready and at least one feature was on screen for 2 s</td></tr>
+          <tr><td>Splats</td><td>Tileset ready, peak splat count, deepest LOD</td><td>The scan pass ran and the peak count cleared a floor</td></tr>
+          <tr><td>Styling</td><td>Style evaluations, structures styled, lens changes, picks</td><td>The style class ran on at least one tile and read at least one property</td></tr>
+        </tbody></table></div>
+      <p class="fine" style="margin-top:8px">If a capability did not run, its card is removed and the grid reflows. A fallback never claims the feature. The numbers on the cards come from this log, not from the script.</p>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="aircraft">
+  <h2>One aircraft, one mission</h2>
+  <p class="lg-note"><b>Locked 2026-11-09 after a survey of the terrain data:</b> LANTERN flies Zion Narrows, PETREL flies Hells Canyon, and HALCYON is a stretch aircraft because no terrain we hold gives the jet an 8 km corridor with wide bends. The terrain names in the mocks below are placeholders until the real missions are built.</p>
+  <p class="fine" style="max-width:76ch">The FOB flight model already has four aircraft. They differ in kind, not only in difficulty, so each flies its own mission on terrain that suits it, sized to about 50 seconds. Three go in the booth. Scenes 3 to 6 below are drawn for HALCYON on the alpine valley: an 8.2 km route in 47 seconds is jet speed, about 174 m/s, between its 160 m/s cruise and 215 m/s maximum.</p>
+  <div class="tablewrap card thread" style="padding:8px 12px">
+    <table style="min-width:980px">
+      <thead><tr><th>Aircraft</th><th>How it handles</th><th>Speed</th><th>Turn radius at cruise</th><th>Mission length at about 50 s</th><th>Terrain it needs</th><th>In the booth</th></tr></thead>
+      <tbody>
+        <tr><td><b>MOTH</b><br><span class="fine">Handheld quad</span></td><td>Hovers, strafes, turns on the spot. Quick and twitchy.</td><td>18 m/s max</td><td>About zero</td><td>About 0.8 km</td><td>As LANTERN</td><td>No. Kept as the spare. Its authored model already exists.</td></tr>
+        <tr><td><b>LANTERN</b><br><span class="fine">Survey hex</span></td><td>Six rotors, 6 kg. Hovers, smooth, forgiving, slow to yaw.</td><td>14 m/s max</td><td>About zero</td><td>About 0.7 km</td><td>Tight and twisting: Zion Narrows</td><td>Yes. The multirotor in the booth: it reads as a survey platform. Its model needs a quality pass.</td></tr>
+        <tr><td><b>PETREL</b><br><span class="fine">Survey wing</span></td><td>Banks to turn, holds altitude, never hovers.</td><td>25 m/s cruise, 38 max</td><td>About 50 m</td><td>About 1.5 km</td><td>A river canyon 150 to 400 m wide with bends of 100 m or more: Hells Canyon</td><td>Yes. Default after 6 s and the likely hero: best-tested flight model, fast enough to feel like a run.</td></tr>
+        <tr><td><b>HALCYON</b><br><span class="fine">Jet UAS</span></td><td>Fast and agile, F-16 style: tight high-G turns and a quick roll. Never hovers. Needs a retune; today it turns too wide.</td><td>160 m/s cruise, 215 max</td><td>About 460 m target (about 1.5 km today)</td><td>About 8 km</td><td>A broad valley or canyon with bends wider than about 500 m and an 8 km corridor. None found yet</td><td>Stretch. Needs terrain with an 8 km corridor and wide bends, plus the flight retune.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="fine" style="max-width:100ch">Speeds and turn rates are the constants in the existing flight model. Turn radius is the level-turn radius at cruise from the model's bank and speed limits. HALCYON's figure is the retune target: bank 80°, about 20°/s. Mission length is typical speed times about 47 seconds. All aircraft are fictional and the performance is illustrative.</p>
+  <div class="three">
+    <div class="card"><div class="eyebrow">What stays the same</div><ul class="tight"><li>The radar-floor method, the lock timer and the scoring by seen time.</li><li>The screens in scenes 3 to 6, the recap and the follow-up.</li><li>The relay site at the end of every mission, reused: the authored compound, with the splat scan on top if it ships.</li></ul></div>
+    <div class="card"><div class="eyebrow">What changes per aircraft</div><ul class="tight"><li>The flight model, the prompts on screen and the audio.</li><li>The route, the terrain and the par time.</li><li>The radar floor, vector layers and facilities for that mission.</li><li>The leaderboard and the rank, one per aircraft.</li></ul></div>
+    <div class="card"><div class="eyebrow">Build order and cost</div><ul class="tight"><li>One hero aircraft end to end by Gate 1. PETREL is the likely hero: the best-tested flight model, and fast enough to feel like a run. LANTERN is the gentler way in. Not HALCYON first.</li><li>A second by Tuesday Nov 17 if the first is solid. The jet last, after its flight model is retuned: today it turns too wide and spools slowly.</li><li>Each aircraft adds tuning, mission authoring, a leaderboard and playtesting.</li></ul></div>
+  </div>
+</section>
+
+<!-- ============ 1 WALL ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 01</span><h3>The wall</h3><span class="time">0:00 – 0:05 · loops until touched</span><span class="tag core">Core</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span></div></div>
+  <div class="shot">
+    <canvas id="c-wall" class="cv" width="1280" height="720"></canvas>
+    <div class="ov" style="left:3cqw;top:2.6cqw;display:flex;flex-direction:column;gap:1cqw"><div class="logos"><img class="lg-c" src="logos/cesium-reversed.png" alt="Cesium"><i></i><img class="lg-b" src="logos/bentley-white.png" alt="Bentley Systems"></div><span class="lab">Ground Truth · I/ITSEC 2026</span></div>
+    <div class="ov glow" style="left:3cqw;top:12cqw">
+      <div class="n" style="font-size:6.8cqw">One world.<br>Every <span class="amb">simulator.</span></div>
+      <p style="font-size:1.8cqw;color:#e1eaf1;margin-top:1.6cqw;max-width:34cqw;line-height:1.4">Fly a mission through real terrain, streamed live. Then take the flight with you.</p>
+    </div>
+    <div class="ov" style="left:3cqw;bottom:3.2cqw"><span class="prompt pulse"><span class="btn">A</span> Touch anywhere or press A to fly</span></div>
+    <div class="ov g" style="right:3cqw;top:3cqw;width:28cqw;padding:1.2cqw 1.4cqw">
+      <div class="lab" style="margin-bottom:.8cqw">Today's best, by aircraft</div>
+      <div class="mono" style="font-size:1.25cqw;line-height:2.1;white-space:nowrap">
+        <div class="row"><span class="amb" style="width:6.6cqw">LANTERN</span><span style="width:4cqw">KDM</span><span style="width:5.2cqw">0:49.6</span><span class="cy">0.0 s seen</span></div>
+        <div class="row"><span class="amb" style="width:6.6cqw">PETREL</span><span style="width:4cqw">LMH</span><span style="width:5.2cqw">0:46.1</span><span class="cy">0.9 s seen</span></div>
+        <div class="row"><span class="amb" style="width:6.6cqw">HALCYON</span><span style="width:4cqw">JRS</span><span style="width:5.2cqw">0:47.2</span><span class="rd">1.8 s seen</span></div>
+      </div>
+    </div>
+    <div class="ov" style="right:3cqw;bottom:3.2cqw;text-align:right">
+      <div class="lab" style="margin-bottom:.6cqw">Streaming the same 3D Tiles to</div>
+      <div class="row" style="justify-content:flex-end"><span class="prompt">Unreal</span><span class="prompt">Unity</span><span class="prompt">CesiumJS</span></div>
+    </div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>An unattended, scripted flythrough of the valley at dusk: a slow low pass, the red radar floor hanging over the terrain, a glowing route threading under it. It reads as a finished game from across the aisle. Thin vector lines (a river, a road, an exercise boundary) and a few color-coded structures already sit on the terrain, so it looks like a mission map, not a screensaver.</p></div>
+    <div><h4>UI and input</h4><ul><li>One headline, one sentence, one prompt. Nothing else asks for attention.</li><li>Any touch or controller input wakes it.</li><li>Leaderboard shows exposure time next to flight time, so the mechanic is visible before anyone plays.</li><li>The Cesium and Bentley Systems logos open the loop here and close it on the recap screen (06B). They are the official files, unaltered, on the dark ground they were made for.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>Streaming at scale, running live. The faint tile outlines in the terrain are the 3D Tiles refining as the camera moves.</p></div>
+  </div>
+</section>
+
+<!-- ============ 2 CHOOSE ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 02</span><h3>Choose your aircraft</h3><span class="time">0:05 – 0:12</span><span class="tag core">Core · one mission per aircraft</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span></div></div>
+  <div class="shot">
+    <canvas id="c-choose" class="cv" width="1280" height="720"></canvas>
+    <div class="ov g" style="right:2.5cqw;top:2.5cqw;bottom:2.5cqw;width:39cqw;padding:1.4cqw 1.7cqw;display:flex;flex-direction:column;gap:.8cqw">
+      <div class="lab">Aircraft · each flies its own mission</div>
+      <div class="n" style="font-size:3.2cqw">Which aircraft?</div>
+      <div class="row" style="border:1px solid rgba(255,255,255,.2);padding:.7cqw;border-radius:.3cqw;gap:1.1cqw;align-items:flex-start"><div style="position:relative;flex:none"><canvas id="c-t2" width="320" height="180" style="width:9.6cqw;height:5.4cqw;border-radius:.2cqw;display:block"></canvas><svg viewBox="0 0 64 40" fill="none" stroke="#fff" stroke-width="2.2" style="position:absolute;left:.4cqw;bottom:.4cqw;width:3.6cqw;height:2.25cqw;background:rgba(6,11,16,.72);border-radius:.2cqw;padding:.15cqw"><circle cx="32" cy="20" r="4" fill="#fff"/><path d="M32 20 L46 20 M32 20 L39 32 M32 20 L25 32 M32 20 L18 20 M32 20 L25 8 M32 20 L39 8"/><circle cx="46" cy="20" r="5.5"/><circle cx="39" cy="32" r="5.5"/><circle cx="25" cy="32" r="5.5"/><circle cx="18" cy="20" r="5.5"/><circle cx="25" cy="8" r="5.5"/><circle cx="39" cy="8" r="5.5"/></svg></div><div style="min-width:0;flex:1"><div class="row" style="justify-content:space-between"><span class="n" style="font-size:2.3cqw">LANTERN</span></div><div class="mono" style="font-size:1cqw;color:#a6b8c6;margin:.15cqw 0 .45cqw;white-space:nowrap">Survey hex · hovers</div><div class="row" style="gap:1.2cqw"><span class="row" style="gap:.5cqw"><span class="mono" style="font-size:.95cqw;color:#a6b8c6;width:3.6cqw">Control</span><span style="display:flex;gap:.25cqw"><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i></span></span><span class="row" style="gap:.5cqw"><span class="mono" style="font-size:.95cqw;color:#a6b8c6">Speed</span><span style="display:flex;gap:.25cqw"><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i></span></span></div><div class="mono" style="font-size:1cqw;color:#dfe8ef;margin-top:.45cqw;white-space:nowrap">Desert canyon · <span class="amb">0.7 km</span></div></div></div><div class="row" style="border:1px solid rgba(255,255,255,.2);padding:.7cqw;border-radius:.3cqw;gap:1.1cqw;align-items:flex-start"><div style="position:relative;flex:none"><canvas id="c-t3" width="320" height="180" style="width:9.6cqw;height:5.4cqw;border-radius:.2cqw;display:block"></canvas><svg viewBox="0 0 64 40" fill="none" stroke="#fff" stroke-width="2.2" style="position:absolute;left:.4cqw;bottom:.4cqw;width:3.6cqw;height:2.25cqw;background:rgba(6,11,16,.72);border-radius:.2cqw;padding:.15cqw"><path d="M4 17 L60 17 L60 22 L4 22 Z"/><ellipse cx="32" cy="20" rx="3.2" ry="15"/><path d="M25 34 L39 34"/></svg></div><div style="min-width:0;flex:1"><div class="row" style="justify-content:space-between"><span class="n" style="font-size:2.3cqw">PETREL</span></div><div class="mono" style="font-size:1cqw;color:#a6b8c6;margin:.15cqw 0 .45cqw;white-space:nowrap">Survey wing · banks to turn</div><div class="row" style="gap:1.2cqw"><span class="row" style="gap:.5cqw"><span class="mono" style="font-size:.95cqw;color:#a6b8c6;width:3.6cqw">Control</span><span style="display:flex;gap:.25cqw"><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i></span></span><span class="row" style="gap:.5cqw"><span class="mono" style="font-size:.95cqw;color:#a6b8c6">Speed</span><span style="display:flex;gap:.25cqw"><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i></span></span></div><div class="mono" style="font-size:1cqw;color:#dfe8ef;margin-top:.45cqw;white-space:nowrap">River canyon · <span class="amb">1.5 km</span></div></div></div><div class="row" style="border:1.5px solid var(--amber);background:rgba(255,177,59,.08);padding:.7cqw;border-radius:.3cqw;gap:1.1cqw;align-items:flex-start"><div style="position:relative;flex:none"><canvas id="c-t1" width="320" height="180" style="width:9.6cqw;height:5.4cqw;border-radius:.2cqw;display:block"></canvas><svg viewBox="0 0 64 40" fill="none" stroke="#fff" stroke-width="2.2" style="position:absolute;left:.4cqw;bottom:.4cqw;width:3.6cqw;height:2.25cqw;background:rgba(6,11,16,.72);border-radius:.2cqw;padding:.15cqw"><path d="M32 3 L60 35 L32 28 L4 35 Z"/><path d="M32 3 L32 28"/></svg></div><div style="min-width:0;flex:1"><div class="row" style="justify-content:space-between"><span class="n" style="font-size:2.3cqw">HALCYON</span><span class="mono amb" style="font-size:1cqw">SELECTED</span></div><div class="mono" style="font-size:1cqw;color:#a6b8c6;margin:.15cqw 0 .45cqw;white-space:nowrap">Fast jet · agile, high-G turns</div><div class="row" style="gap:1.2cqw"><span class="row" style="gap:.5cqw"><span class="mono" style="font-size:.95cqw;color:#a6b8c6;width:3.6cqw">Control</span><span style="display:flex;gap:.25cqw"><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:0.22;display:block;border-radius:.1cqw"></i></span></span><span class="row" style="gap:.5cqw"><span class="mono" style="font-size:.95cqw;color:#a6b8c6">Speed</span><span style="display:flex;gap:.25cqw"><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i><i style="width:.95cqw;height:.95cqw;background:#ffb13b;opacity:1;display:block;border-radius:.1cqw"></i></span></span></div><div class="mono" style="font-size:1cqw;color:#dfe8ef;margin-top:.45cqw;white-space:nowrap">Alpine valley · <span class="amb">8.2 km</span></div></div></div>
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:.8cqw">
+        <div class="mono" style="font-size:1cqw;color:#a6b8c6;display:flex;flex-wrap:wrap;gap:.3cqw 1.2cqw"><span class="cy">✓ Terrain</span><span class="cy">✓ Vector layers</span><span class="cy">✓ Facilities</span><span class="cy">✓ Relay site</span><span>Mission about 50 s</span></div>
+        <div class="row" style="justify-content:space-between"><span class="prompt" style="border-color:var(--amber)"><span class="btn">A</span> Fly HALCYON</span><span class="mono" style="font-size:.9cqw;color:#8da1b1">Fictional aircraft · illustrative</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>The globe turns to the terrain of the highlighted aircraft. Each card is a different kind of flying: LANTERN hovers and picks through a tight canyon, PETREL banks through a river canyon, HALCYON is fast and agile, and wants a broad valley. Every mission is sized to about 50 seconds.</p></div>
+    <div><h4>UI and input</h4><ul><li>Stick or touch to pick. Each thumbnail is the terrain that aircraft actually flies.</li><li>No easy or hard labels. The bars say how an aircraft handles, not how good the pilot is.</li><li>If nobody chooses in 6 seconds, PETREL starts, so the queue keeps moving.</li><li>Search and drop-a-pin stay available to staff, not on this screen. The screen lists only aircraft that are finished; with one finished, it is skipped.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>Terrain decides the mission. One planet, three scales of flying, each on real streamed terrain with no per-site build, and each radar floor computed from its own ground.</p></div>
+  </div>
+</section>
+
+<!-- ============ 3 DROP ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 03</span><h3>The drop</h3><span class="time">0:12 – 0:20 · cinematic, no input</span><span class="tag core">Core</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span></div></div>
+  <p class="lg-note">Scenes 3 to 6 are drawn for HALCYON on the alpine valley, because an 8.2 km, 47-second route is jet speed. LANTERN and PETREL use the same screens over a shorter route on their own terrain. Only the distance, par time and map scale change.</p>
+  <div class="shot">
+    <canvas id="c-d1" class="cv" width="427" height="720" style="width:33.4%;left:0;right:auto"></canvas>
+    <canvas id="c-d2" class="cv" width="427" height="720" style="width:33.4%;left:33.3%;right:auto"></canvas>
+    <canvas id="c-d3" class="cv" width="427" height="720" style="width:33.4%;left:66.6%;right:auto"></canvas>
+    <div class="ov" style="left:33.3%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.35)"></div>
+    <div class="ov" style="left:66.6%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.35)"></div>
+    <div class="ov glow" style="left:0;right:0;top:2.6cqw;text-align:center"><span class="lab" style="color:#fff">One camera move · three levels of detail</span></div>
+    <div class="ov g" style="left:2.5cqw;bottom:7.5cqw;padding:.8cqw 1.3cqw"><div class="lab">Orbit</div><div class="n" style="font-size:3.4cqw">8,000 km</div></div>
+    <div class="ov g" style="left:35.8cqw;bottom:7.5cqw;padding:.8cqw 1.3cqw"><div class="lab">Region</div><div class="n" style="font-size:3.4cqw">120 km</div></div>
+    <div class="ov g" style="left:69.1cqw;bottom:7.5cqw;padding:.8cqw 1.3cqw"><div class="lab">Arrival</div><div class="n" style="font-size:3.4cqw">600 m</div></div>
+    <div class="ov" style="left:2.5cqw;right:2.5cqw;bottom:2.6cqw;display:flex;align-items:center;gap:1.4cqw">
+      <span class="lab">Tiles loaded</span>
+      <div style="flex:1;height:.55cqw;background:rgba(255,255,255,.14);border-radius:.3cqw;overflow:hidden"><div style="width:86%;height:100%;background:linear-gradient(90deg,var(--cyan),var(--amber))"></div></div>
+      <span class="mono" style="font-size:1.3cqw;color:#fff">14,880</span><span class="lab" style="margin-left:1.2cqw">Vector features</span><span class="mono" style="font-size:1.3cqw;color:#fff">2,114</span>
+    </div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>Eight seconds of camera: from a turning globe, to a contour map of the region, to a low approach into the valley. Each third of the frame is the same dataset at a different level of detail.</p></div>
+    <div><h4>UI and input</h4><ul><li>No controls. The visitor watches, the queue watches.</li><li>One altitude readout per stage, one live tile counter.</li><li>The cyan tile outlines in the last third are the refinement made visible.</li><li>Also in the last third, the river, the road and the relay boundary snap onto the terrain as their tiles arrive. The second counter is those features.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>This is the signature Cesium moment: a planet and a hangar roof in one continuous streamed dataset, with no per-site terrain build. The vector layers arrive the same way and are clamped to whatever terrain is loaded at that moment.</p></div>
+  </div>
+</section>
+
+<!-- ============ 4 BRIEF ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 04</span><h3>Mission brief</h3><span class="time">0:20 – 0:32</span><span class="tag core">Core</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span><span class="cap" style="--d:#c79bff"><i></i>Gaussian splats · LOD</span><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span></div></div>
+  <div class="shot">
+    <canvas id="c-brief" class="cv" width="1280" height="720"></canvas>
+    <div class="ov g" style="left:2.5cqw;top:2.5cqw;width:31cqw;padding:1.8cqw">
+      <div class="lab">Mission 01 · HALCYON</div>
+      <div class="n" style="font-size:4.6cqw;margin:.5cqw 0 1cqw">Relay recon</div>
+      <p style="font-size:1.45cqw;line-height:1.45;color:#dfe8ef">Reach the relay on Ridge 7 and scan the site. An air-defense radar on Hill 412 sees everything above its horizon. Stay under it.</p>
+      <div style="display:flex;flex-direction:column;gap:.7cqw;margin-top:1.3cqw;font-size:1.25cqw;color:#dfe8ef">
+        <div class="row"><i style="width:2.4cqw;height:1cqw;background:rgba(255,74,87,.55);border:1px solid #ff4a57;display:block"></i><span><b class="rd">Radar floor.</b> Above this, you are seen.</span></div>
+        <div class="row"><i style="width:2.4cqw;height:1cqw;background:rgba(63,224,210,.35);border:1px solid #3fe0d2;display:block"></i><span><b class="cy">Masked.</b> Terrain hides you, and the structures beside you.</span></div>
+        <div class="row"><i style="width:2.4cqw;height:0;border-top:3px dashed #ffb13b;display:block"></i><span><b class="amb">Suggested route.</b> Not the only one.</span></div>
+        <div class="row"><i style="width:2.4cqw;height:0;border-top:3px solid #6fa8ff;display:block"></i><span><b style="color:#9fc3ff">Vector layers.</b> River, road, relay boundary.</span></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1cqw;margin-top:1.5cqw;padding-top:1.2cqw;border-top:1px solid rgba(255,255,255,.18)">
+        <div><div class="lab">Distance</div><div class="n" style="font-size:2.6cqw">8.2 km</div></div>
+        <div><div class="lab">Radar range</div><div class="n" style="font-size:2.6cqw">12 km</div></div>
+        <div><div class="lab">Par time</div><div class="n" style="font-size:2.6cqw">0:50</div></div>
+      </div>
+    </div>
+    <div class="ov" style="left:2.5cqw;bottom:3cqw;display:flex;gap:1cqw"><span class="prompt" style="border-color:var(--amber)"><span class="btn">A</span> Launch</span><span class="prompt"><span class="btn">Y</span> Radar floor on / off</span><span class="prompt"><span class="btn">X</span> Lens · Exposure</span></div>
+    <div class="ov g" style="right:3cqw;top:3cqw;padding:1cqw 1.6cqw;text-align:center"><div class="lab">Auto-launch</div><div class="n amb" style="font-size:4.4cqw;margin-top:.4cqw">0:08</div></div>
+    <div class="ov g" style="right:3cqw;bottom:3cqw;width:27cqw;padding:.45cqw"><canvas id="c-pip" width="480" height="270" style="width:100%;aspect-ratio:16/9;display:block;border-radius:.2cqw"></canvas><div class="row" style="justify-content:space-between;padding:.6cqw .7cqw .3cqw"><span class="lab" style="color:#fff;font-size:1cqw;letter-spacing:.1em">Relay site · ahead</span><span class="mono" style="font-size:.95cqw;color:#a6b8c6;white-space:nowrap">4 structures</span></div></div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>The camera settles on an oblique view of the whole mission area. The radar floor is the first thing you see, then the structures along the valley, colored by whether the radar can see them. A small window in the corner shows the relay site ahead. In the stretch version it is a splat scan, soft at this size. The brief explains the game by showing it.</p></div>
+    <div><h4>UI and input</h4><ul><li>One card, four legend lines, three numbers.</li><li>Y toggles the radar floor. X cycles the lens: Exposure (cyan hidden, red seen), Category (what each structure is), Off.</li><li>The relay window shows the site the visitor reaches at the end. In the stretch version it is the splat scan, small on screen, so it loads coarse on purpose.</li><li>An 8-second auto-launch keeps the line moving without a staff member.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>Analysis on top of the globe, from three kinds of data at once: vector layers for the map, metadata for what things are, and, in the stretch version, a splat scan for what the objective looks like. All streamed, all registered to the same terrain.</p></div>
+  </div>
+</section>
+
+<!-- ============ 5A FLY ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 05A</span><h3>Fly · hidden</h3><span class="time">0:32 – 1:19 · about 47 s of flying</span><span class="tag core">Core</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span></div></div>
+  <div class="shot">
+    <canvas id="c-flyA" class="cv" width="1280" height="720"></canvas>
+    <div class="ov g" style="left:2.5cqw;top:2.5cqw;padding:.9cqw 1.5cqw"><div class="lab">Objective</div><div class="mono" style="font-size:1.5cqw;margin:.3cqw 0">Ridge 7 relay</div><div class="n amb" style="font-size:3.2cqw">2.7 km ▸</div></div>
+    <div class="ov g" style="left:50%;transform:translateX(-50%);top:2.5cqw;padding:.8cqw 2.2cqw;text-align:center"><div class="n" style="font-size:4.6cqw">0:31.4</div><div class="lab" style="margin-top:.3cqw">HALCYON · par 0:50</div></div>
+    <div class="ov g" style="left:2.5cqw;top:36%;padding:.9cqw 1.5cqw"><div class="lab">Alt AGL</div><div class="n" style="font-size:4.6cqw;margin:.3cqw 0">042</div><div class="lab">m</div></div>
+    <div class="ov g" style="left:50%;transform:translateX(-50%);bottom:3cqw;width:38cqw;padding:1.1cqw 1.8cqw 1.5cqw">
+      <div class="row" style="justify-content:space-between"><span class="lab">Radar margin</span><span class="mono cy" style="font-size:1.3cqw;letter-spacing:.12em">HIDDEN BY TERRAIN</span></div>
+      <div class="n cy" style="font-size:5.4cqw;margin:.7cqw 0 1.4cqw">+38 m</div>
+      <div class="gauge"><i style="left:88%"></i></div>
+      <div class="row mono" style="justify-content:space-between;font-size:1cqw;color:#a6b8c6;margin-top:.6cqw"><span>−50 seen</span><span>0</span><span>+50 hidden</span></div>
+    </div>
+    <div class="ov g" style="right:2.5cqw;bottom:3cqw;width:17cqw;height:17cqw;padding:.4cqw"><canvas id="c-mmA" width="340" height="340" style="width:100%;height:100%;display:block;border-radius:.2cqw"></canvas></div>
+    <div class="ov" style="left:2.5cqw;bottom:3cqw;display:flex;flex-direction:column;gap:.7cqw;align-items:flex-start"><span class="prompt"><span class="btn">◐</span> Steer</span><span class="prompt"><span class="btn">RT</span> Speed</span><span class="prompt"><span class="btn">LT</span> Hug terrain</span></div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>Chase camera, low and fast down the valley. The red radar floor hangs overhead like a ceiling. Stay beneath it and the margin number stays cyan and positive. Think trench run: the walls close in, the camera sits low and tight behind the aircraft, and speed shows in the camera and the sound before it shows in a number.</p></div>
+    <div><h4>UI and input</h4><ul><li>One number matters: radar margin, in meters, with a gauge that turns from hidden to seen.</li><li>Altitude, timer, objective and a mini-map are the only other elements.</li><li>Gamepad only. Three prompts, always visible, in the lower left.</li><li>Structures along the valley keep the lens colors: cyan where the radar cannot see them, red where it can.</li><li>The prompts follow the aircraft. LANTERN adds hover and strafe; PETREL and HALCYON bank to turn and never hover.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>Runtime performance in a real engine, with terrain accurate enough to decide a game. The mini-map is the same terrain seen from above, and the river and road on both are vector tiles draped on it.</p></div>
+  </div>
+</section>
+
+<!-- ============ 5B FLY ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 05B</span><h3>Fly · painted</h3><span class="time">the same flight, 14 seconds later</span><span class="tag core">Core</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span></div></div>
+  <div class="shot">
+    <canvas id="c-flyB" class="cv" width="1280" height="720"></canvas>
+    <div class="ov g" style="left:2.5cqw;top:2.5cqw;padding:.9cqw 1.5cqw"><div class="lab">Objective</div><div class="mono" style="font-size:1.5cqw;margin:.3cqw 0">Ridge 7 relay</div><div class="n amb" style="font-size:3.2cqw">0.4 km ▸</div></div>
+    <div class="ov g" style="left:50%;transform:translateX(-50%);top:2.5cqw;padding:.8cqw 2.2cqw;text-align:center"><div class="n" style="font-size:4.6cqw">0:45.2</div><div class="lab" style="margin-top:.3cqw">HALCYON · par 0:50</div></div>
+    <div class="ov g" style="left:50%;transform:translateX(-50%);top:13cqw;width:30cqw;padding:1cqw 1.6cqw;border-color:var(--red);background:rgba(60,8,14,.7)">
+      <div class="row" style="justify-content:space-between"><span class="n rd" style="font-size:2.6cqw">Radar lock</span><span class="mono" style="font-size:1.5cqw">1.8 / 3.0 s</span></div>
+      <div style="height:.8cqw;background:rgba(255,255,255,.16);margin-top:.8cqw;border-radius:.2cqw"><div style="width:60%;height:100%;background:var(--red);border-radius:.2cqw"></div></div>
+      <div class="mono" style="font-size:1.15cqw;color:#ffc7cc;margin-top:.7cqw;letter-spacing:.08em">DROP BELOW THE RIDGE LINE TO BREAK LOCK</div>
+    </div>
+    <div class="ov g" style="left:2.5cqw;top:36%;padding:.9cqw 1.5cqw"><div class="lab">Alt AGL</div><div class="n" style="font-size:4.6cqw;margin:.3cqw 0">118</div><div class="lab">m</div></div>
+    <div class="ov g" style="left:50%;transform:translateX(-50%);bottom:3cqw;width:38cqw;padding:1.1cqw 1.8cqw 1.5cqw;border-color:var(--red)">
+      <div class="row" style="justify-content:space-between"><span class="lab">Radar margin</span><span class="mono rd" style="font-size:1.3cqw;letter-spacing:.12em">SEEN BY RADAR</span></div>
+      <div class="n rd" style="font-size:5.4cqw;margin:.7cqw 0 1.4cqw">−12 m</div>
+      <div class="gauge"><i style="left:38%"></i></div>
+      <div class="row mono" style="justify-content:space-between;font-size:1cqw;color:#a6b8c6;margin-top:.6cqw"><span>−50 seen</span><span>0</span><span>+50 hidden</span></div>
+    </div>
+    <div class="ov g" style="right:2.5cqw;bottom:3cqw;width:17cqw;height:17cqw;padding:.4cqw;border-color:var(--red)"><canvas id="c-mmB" width="340" height="340" style="width:100%;height:100%;display:block;border-radius:.2cqw"></canvas></div>
+    <div class="ov" style="left:2.5cqw;bottom:3cqw;display:flex;flex-direction:column;gap:.7cqw;align-items:flex-start"><span class="prompt"><span class="btn">◐</span> Steer</span><span class="prompt"><span class="btn">RT</span> Speed</span><span class="prompt"><span class="btn">LT</span> Hug terrain</span></div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>Crossing a ridge puts the drone above the radar floor. The screen edge goes red, a three-second lock timer starts, and the text says exactly how to recover. Drop into cover and it clears.</p></div>
+    <div><h4>UI and input</h4><ul><li>Failure is readable: the number goes negative, the gauge flips, the banner names the fix.</li><li>Three seconds of exposure ends the run; shorter exposures just cost score.</li><li>No pop-ups, no menus, no pause.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>Cause and effect you can see. The ridge that exposed you is on the mini-map as the same red edge, because it is the same terrain.</p></div>
+  </div>
+</section>
+
+<!-- ============ 5C RELAY SCAN ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 05C</span><h3>Fly · relay site</h3><span class="time">1:19 – 1:27 · cinematic, no input</span><span class="tag core">Core · authored compound</span><span class="tag stretch">Stretch · splat scan</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span><span class="cap" style="--d:#c79bff"><i></i>Gaussian splats · LOD</span><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span></div></div>
+  <p class="lg-note"><b>Core version.</b> The relay compound is an authored model: a shed, a store, a generator and a mast with a dish, built as relightable 3D models with a facilities tileset behind them that carries the data.</p>
+  <div class="shot">
+    <canvas id="c-k1" class="cv" width="427" height="720" style="width:33.4%;left:0;right:auto"></canvas>
+    <canvas id="c-k2" class="cv" width="427" height="720" style="width:33.4%;left:33.3%;right:auto"></canvas>
+    <canvas id="c-k3" class="cv" width="427" height="720" style="width:33.4%;left:66.6%;right:auto"></canvas>
+    <div class="ov" style="left:33.3%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.35)"></div>
+    <div class="ov" style="left:66.6%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.35)"></div>
+    <div class="ov g" style="left:50%;transform:translateX(-50%);top:2.4cqw;padding:.8cqw 2.6cqw;text-align:center"><div class="lab cy">Objective complete · 0:47.1</div><div class="n" style="font-size:4cqw;margin-top:.3cqw">Relay reached</div></div>
+    <div class="ov g" style="left:2.5cqw;bottom:7.5cqw;padding:.8cqw 1.3cqw"><div class="lab">Approach</div><div class="n" style="font-size:3.2cqw">122 m</div><div class="mono" style="font-size:1.05cqw;color:#9fc3ff;margin-top:.3cqw">4 structures</div></div>
+    <div class="ov g" style="left:35.8cqw;bottom:7.5cqw;padding:.8cqw 1.3cqw"><div class="lab">Arc</div><div class="n" style="font-size:3.2cqw">64 m</div><div class="mono" style="font-size:1.05cqw;color:#9fc3ff;margin-top:.3cqw">Mast in view</div></div>
+    <div class="ov g" style="left:69.1cqw;bottom:7.5cqw;padding:.8cqw 1.3cqw"><div class="lab">Close</div><div class="n" style="font-size:3.2cqw">30 m</div><div class="mono" style="font-size:1.05cqw;color:#9fc3ff;margin-top:.3cqw">Facility data</div></div>
+    <div class="ov g" style="left:68.4cqw;top:12.5cqw;width:29.2cqw;padding:1cqw 1.3cqw;border-color:#7fb2ff">
+      <div class="row" style="justify-content:space-between;gap:1cqw"><span class="lab" style="color:#9fc3ff">Picked · tile metadata</span><span class="mono" style="font-size:.95cqw;color:#a6b8c6;white-space:nowrap">4 of 4</span></div>
+      <div class="n" style="font-size:2.6cqw;margin:.4cqw 0 .6cqw">Relay mast</div>
+      <div class="mono" style="font-size:1.1cqw;line-height:1.75;color:#dfe8ef;display:grid;grid-template-columns:auto 1fr;gap:0 1.4cqw"><span style="color:#8da1b1">Category</span><span>Comms</span><span style="color:#8da1b1">Height</span><span>26 m</span><span style="color:#8da1b1">Power</span><span>Solar + battery</span><span style="color:#8da1b1">Radar</span><span class="cy">Hidden by terrain · +31 m</span></div>
+    </div>
+    <div class="ov" style="left:2.5cqw;right:2.5cqw;bottom:2.6cqw;display:flex;align-items:center;gap:1.4cqw"><span class="lab">Scan sweep</span><div style="flex:1;height:.55cqw;background:rgba(255,255,255,.14);border-radius:.3cqw;overflow:hidden"><div style="width:75%;height:100%;background:linear-gradient(90deg,var(--cyan),var(--amber))"></div></div><span class="mono" style="font-size:1.3cqw;color:#fff">3 of 4 structures read</span></div>
+  </div>
+
+  <p class="lg-note"><b>Stretch version.</b> When the splat scan ships, it replaces the compound's look. The authored structures stay in place as invisible proxies that carry the metadata, so picking and styling work the same. The card on the recap only appears if the scan ran.</p>
+  <div class="shot">
+    <canvas id="c-s1" class="cv" width="427" height="720" style="width:33.4%;left:0;right:auto"></canvas>
+    <canvas id="c-s2" class="cv" width="427" height="720" style="width:33.4%;left:33.3%;right:auto"></canvas>
+    <canvas id="c-s3" class="cv" width="427" height="720" style="width:33.4%;left:66.6%;right:auto"></canvas>
+    <div class="ov" style="left:33.3%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.35)"></div>
+    <div class="ov" style="left:66.6%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.35)"></div>
+    <div class="ov g" style="left:50%;transform:translateX(-50%);top:2.4cqw;padding:.8cqw 2.6cqw;text-align:center"><div class="lab cy">Objective complete · 0:47.1</div><div class="n" style="font-size:4cqw;margin-top:.3cqw">Relay reached</div></div>
+    <div class="ov g" style="left:2.5cqw;bottom:7.5cqw;padding:.8cqw 1.3cqw"><div class="lab">Approach</div><div class="n" style="font-size:3.2cqw">128 m</div><div class="mono" style="font-size:1.05cqw;color:#c79bff;margin-top:.3cqw">LOD 1 · 0.4 M splats</div></div>
+    <div class="ov g" style="left:35.8cqw;bottom:7.5cqw;padding:.8cqw 1.3cqw"><div class="lab">Arc</div><div class="n" style="font-size:3.2cqw">64 m</div><div class="mono" style="font-size:1.05cqw;color:#c79bff;margin-top:.3cqw">LOD 3 · 2.1 M splats</div></div>
+    <div class="ov g" style="left:69.1cqw;bottom:7.5cqw;padding:.8cqw 1.3cqw"><div class="lab">Close</div><div class="n" style="font-size:3.2cqw">30 m</div><div class="mono" style="font-size:1.05cqw;color:#c79bff;margin-top:.3cqw">LOD 5 · 6.2 M splats</div></div>
+    <div class="ov g" style="left:68.4cqw;top:12.5cqw;width:29.2cqw;padding:1cqw 1.3cqw;border-color:#7fb2ff">
+      <div class="row" style="justify-content:space-between;gap:1cqw"><span class="lab" style="color:#9fc3ff">Picked · tile metadata</span><span class="mono" style="font-size:.95cqw;color:#a6b8c6;white-space:nowrap">4 of 4</span></div>
+      <div class="n" style="font-size:2.6cqw;margin:.4cqw 0 .6cqw">Relay mast</div>
+      <div class="mono" style="font-size:1.1cqw;line-height:1.75;color:#dfe8ef;display:grid;grid-template-columns:auto 1fr;gap:0 1.4cqw"><span style="color:#8da1b1">Category</span><span>Comms</span><span style="color:#8da1b1">Height</span><span>26 m</span><span style="color:#8da1b1">Power</span><span>Solar + battery</span><span style="color:#8da1b1">Radar</span><span class="cy">Hidden by terrain · +31 m</span></div>
+    </div>
+    <div class="ov" style="left:2.5cqw;right:2.5cqw;bottom:2.6cqw;display:flex;align-items:center;gap:1.4cqw"><span class="lab">Splat detail</span><div style="flex:1;height:.55cqw;background:rgba(255,255,255,.14);border-radius:.3cqw;overflow:hidden"><div style="width:72%;height:100%;background:linear-gradient(90deg,var(--cyan),var(--amber))"></div></div><span class="mono" style="font-size:1.3cqw;color:#fff">4.4 M / 6.2 M</span></div>
+  </div>
+
+  <div class="ns">
+    <div><h4>What happens</h4><p>The flight clock stops at the relay as the aircraft makes one low pass over the site. Then the camera takes a slow arc while a scan ring sweeps the structures and the mast is picked; its card is read from tile metadata. In the stretch version the same moment shows a splat scan sharpening as the camera closes in.</p></div>
+    <div><h4>UI and input</h4><ul><li>No input. One banner, one progress bar, one metadata card.</li><li>The bar reads the structures in the core version and the live splat count in the stretch version.</li><li>The cyan ring is the scan sweep. The colored outlines are the facility proxies, styled by category.</li><li>For the stretch version, motion blur, ambient occlusion and depth of field are off for these 8 seconds.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>Core: picking and Blueprint styling on a streamed structure tileset, in the same world and coordinate system as the terrain. Stretch: photoreal reality capture streamed as 3D Gaussian splats, with level of detail only if the scan came from Cesium ion's photo reconstruction.</p></div>
+  </div>
+</section>
+
+<!-- ============ 6 DEBRIEF ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 06</span><h3>Debrief</h3><span class="time">1:27 – 1:47</span><span class="tag core">Core</span><div class="caps"><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span></div></div>
+  <div class="shot">
+    <canvas id="c-aar" class="cv" width="720" height="720" style="width:56.25%;right:auto"></canvas>
+    <div class="ov" style="left:56.25%;top:0;bottom:0;right:0;background:#070d13;border-left:1px solid rgba(255,255,255,.14)"></div>
+    <div class="ov" style="left:2.5cqw;top:2.5cqw"><span class="lab" style="color:#fff;background:rgba(6,11,16,.7);padding:.5cqw 1cqw">After-action review · HALCYON · your track</span></div>
+    <div class="ov g" style="left:2cqw;right:46.2cqw;bottom:2cqw;padding:1cqw 1.4cqw">
+      <div style="position:relative;height:2.8cqw"><span id="pin1" class="mono" style="position:absolute;top:0;font-size:1.05cqw;color:#ffc7cc;white-space:nowrap;transform:translateX(-50%)">▾ crest crossing · 1.8 s seen</span><span id="pin2" class="mono" style="position:absolute;top:0;font-size:1.05cqw;color:#bff5ef;white-space:nowrap;transform:translateX(-50%)">▾ relay reached</span></div>
+      <canvas id="c-scrub" width="900" height="44" style="width:100%;height:2.6cqw;display:block"></canvas>
+      <div class="row mono" style="justify-content:space-between;font-size:1.05cqw;color:#a6b8c6;margin-top:.5cqw"><span>0:00</span><span>▶ replay · 1×  2×  4×</span><span>0:47</span></div>
+    </div>
+    <div class="ov" style="left:59cqw;top:3cqw;right:3cqw">
+      <div class="lab">Flight time</div>
+      <div class="n" style="font-size:11cqw;margin:.4cqw 0 .8cqw">0:47</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1.2cqw;border-top:1px solid rgba(255,255,255,.18);padding-top:1.2cqw">
+        <div><div class="lab">Seen</div><div class="n rd" style="font-size:3.2cqw">1.8 s</div></div>
+        <div><div class="lab">Closest call</div><div class="n" style="font-size:3.2cqw">−12 m</div></div>
+        <div><div class="lab">Rank today</div><div class="n amb" style="font-size:3.2cqw">#2</div></div>
+      </div>
+      <div class="row" style="margin-top:2cqw;gap:1cqw"><span class="lab">Initials</span><span class="n" style="font-size:3.4cqw;border-bottom:2px solid var(--amber);padding:0 1cqw">J</span><span class="n" style="font-size:3.4cqw;border-bottom:2px solid var(--amber);padding:0 1cqw">R</span><span class="n amb" style="font-size:3.4cqw;border-bottom:2px solid var(--amber);padding:0 1cqw">S</span></div>
+    </div>
+    <div class="ov g" style="left:59cqw;right:3cqw;bottom:9.5cqw;padding:1cqw 1.5cqw"><div class="lab">Facilities along the valley</div><div class="row" style="gap:2cqw;margin-top:.4cqw"><span class="n" style="font-size:3cqw"><span id="fac-h">12</span> <span class="cy" style="font-size:1.5cqw">hidden</span></span><span class="n" style="font-size:3cqw"><span id="fac-s">2</span> <span class="rd" style="font-size:1.5cqw">seen</span></span></div><div class="mono" style="font-size:1cqw;color:#a6b8c6;margin-top:.4cqw">Same radar floor, applied to each structure.</div></div>
+    <div class="ov" style="left:59cqw;bottom:3cqw"><span class="prompt pulse" style="border-color:var(--amber)"><span class="btn">A</span> What you just saw ▸</span></div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>The view flips to a top-down map of the run. The track is painted cyan where you were hidden and red where you were seen. The scrubber lets the visitor and the staff member talk through the exact second it went wrong. The structures along the valley sit on the map too, colored by whether that same radar floor could see them.</p></div>
+    <div><h4>UI and input</h4><ul><li>Three stats, one rank, three initials. Stick up and down sets each letter.</li><li>Replay controls are for the person standing next to the pilot.</li><li>A moves on to the recap. The QR and the logos live on that closing frame, so this one stays about the flight.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>After-action review is the language of this audience, and this one is built from the same terrain tiles that ran the flight. Time-dynamic data over a static world, with vector layers and styled structures riding on the same terrain.</p></div>
+  </div>
+</section>
+
+<!-- ============ 6B WHAT YOU SAW ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 06B</span><h3>What you just saw</h3><span class="time">1:47 – 2:02 · holds, then resets</span><span class="tag core">Core · closing frame</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span><span class="cap" style="--d:#c79bff"><i></i>Gaussian splats · LOD</span><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span></div></div>
+  <div class="shot" style="background:radial-gradient(ellipse at 18% 0%,#12202c,#05090d 68%)">
+    <div class="ov" style="left:3cqw;top:2.6cqw"><span class="lab" style="color:#fff">Your flight · HALCYON · 0:47 · 1.8 s seen · rank #2 today</span></div>
+    <div class="ov glow" style="left:3cqw;top:5cqw"><div class="n" style="font-size:5.2cqw">What you just <span class="amb">saw</span></div><p style="font-size:1.45cqw;color:#c3d0db;margin-top:.8cqw;max-width:58cqw;line-height:1.45">All of it was streamed live. Here is what Cesium was doing, in the order you met it.</p></div>
+    <div class="ov" style="left:3cqw;top:17cqw;width:63cqw;display:grid;grid-template-columns:1fr 1fr;gap:1.8cqw"><div class="g" style="display:flex;gap:1.2cqw;padding:1cqw;overflow:hidden"><div style="position:relative;flex:none"><canvas id="c-r1" width="320" height="358" style="width:13.4cqw;height:15cqw;display:block;border-radius:.3cqw"></canvas><span class="mono" style="position:absolute;left:.5cqw;top:.5cqw;background:rgba(6,11,16,.82);border:1px solid #7fb2ff;color:#7fb2ff;font-size:1cqw;padding:.1cqw .5cqw">01</span></div><div style="display:flex;flex-direction:column;gap:.5cqw;min-width:0"><div class="n" style="font-size:1.8cqw;line-height:.95">Streaming 3D Tiles</div><div class="mono" style="font-size:.95cqw;color:#7fb2ff;letter-spacing:.08em;text-transform:uppercase">Seen 0:00 – 1:27</div><p style="font-size:1.05cqw;line-height:1.4;color:#dfe8ef">One dataset from orbit down to the ridge you flew. Terrain and imagery refined as you moved. Nothing was built for this valley.</p><div class="mono" style="margin-top:auto;font-size:.95cqw;color:#a6b8c6;line-height:1.5">14,880 tiles · 1.9 GB streamed</div></div></div><div class="g" style="display:flex;gap:1.2cqw;padding:1cqw;overflow:hidden"><div style="position:relative;flex:none"><canvas id="c-r2" width="320" height="358" style="width:13.4cqw;height:15cqw;display:block;border-radius:.3cqw"></canvas><span class="mono" style="position:absolute;left:.5cqw;top:.5cqw;background:rgba(6,11,16,.82);border:1px solid #f2d16b;color:#f2d16b;font-size:1cqw;padding:.1cqw .5cqw">02</span></div><div style="display:flex;flex-direction:column;gap:.5cqw;min-width:0"><div class="n" style="font-size:1.8cqw;line-height:.95">Vector tiles</div><div class="mono" style="font-size:.95cqw;color:#f2d16b;letter-spacing:.08em;text-transform:uppercase">Seen 0:14 onward</div><p style="font-size:1.05cqw;line-height:1.4;color:#dfe8ef">The river, the road and the relay boundary are vector data, draped on the terrain and styled live.</p><div class="mono" style="margin-top:auto;font-size:.95cqw;color:#a6b8c6;line-height:1.5">6 layers · 2,114 features · technology preview</div></div></div><div class="g" style="display:flex;gap:1.2cqw;padding:1cqw;overflow:hidden"><div style="position:relative;flex:none"><canvas id="c-r3" width="320" height="358" style="width:13.4cqw;height:15cqw;display:block;border-radius:.3cqw"></canvas><span class="mono" style="position:absolute;left:.5cqw;top:.5cqw;background:rgba(6,11,16,.82);border:1px solid #c79bff;color:#c79bff;font-size:1cqw;padding:.1cqw .5cqw">03</span></div><div style="display:flex;flex-direction:column;gap:.5cqw;min-width:0"><div class="n" style="font-size:1.8cqw;line-height:.95">Gaussian splats · LOD</div><div class="mono" style="font-size:.95cqw;color:#c79bff;letter-spacing:.08em;text-transform:uppercase">Seen 1:19 – 1:27</div><p style="font-size:1.05cqw;line-height:1.4;color:#dfe8ef">The relay site is a photoreal scan. It sharpened as you flew closer: one file, many levels of detail.</p><div class="mono" style="margin-top:auto;font-size:.95cqw;color:#a6b8c6;line-height:1.5">6.2 M splats at peak · 5 LODs · stretch card</div></div></div><div class="g" style="display:flex;gap:1.2cqw;padding:1cqw;overflow:hidden"><div style="position:relative;flex:none"><canvas id="c-r4" width="320" height="358" style="width:13.4cqw;height:15cqw;display:block;border-radius:.3cqw"></canvas><span class="mono" style="position:absolute;left:.5cqw;top:.5cqw;background:rgba(6,11,16,.82);border:1px solid #ff9a6b;color:#ff9a6b;font-size:1cqw;padding:.1cqw .5cqw">04</span></div><div style="display:flex;flex-direction:column;gap:.5cqw;min-width:0"><div class="n" style="font-size:1.8cqw;line-height:.95">Blueprint metadata styling</div><div class="mono" style="font-size:.95cqw;color:#ff9a6b;letter-spacing:.08em;text-transform:uppercase">Seen 0:24 onward</div><p style="font-size:1.05cqw;line-height:1.4;color:#dfe8ef">Every structure carries data. A Blueprint colors it by what it is, then by what the radar can see.</p><div class="mono" style="margin-top:auto;font-size:.95cqw;color:#a6b8c6;line-height:1.5"><span id="fac-n">14</span> structures · 3 lenses · 0 re-tiles</div></div></div></div>
+    <div class="ov" style="left:68.5cqw;top:2.6cqw;right:3cqw">
+      <div class="lab" style="color:#fff">Take it with you</div>
+      <div class="row" style="align-items:flex-start;gap:1.6cqw;margin-top:1cqw">
+        <canvas id="c-qr" width="232" height="232" style="width:13cqw;height:13cqw;background:#fff;padding:.7cqw;border-radius:.3cqw;flex:none"></canvas>
+        <div class="n" style="font-size:2.3cqw">Your flight,<br>and the<br>details</div>
+      </div>
+      <p style="font-size:1.2cqw;color:#c3d0db;line-height:1.45;margin-top:1.2cqw">Scan for a replay of your flight and a short page on each of the four things on the left, with links to try them.</p>
+    </div>
+    <div class="ov" style="left:68.5cqw;right:3cqw;bottom:9cqw"><p class="mono" style="font-size:.95cqw;color:#8da1b1;line-height:1.55">A card appears only for what ran in your flight. The numbers come from your session log.</p></div>
+    <div class="ov logos" style="left:68.5cqw;bottom:3cqw"><img class="lg-c" style="height:3cqw" src="logos/cesium-reversed.png" alt="Cesium"><i></i><img class="lg-b" style="height:2.4cqw" src="logos/bentley-white.png" alt="Bentley Systems"></div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>The debrief hands over to a closing frame. Four cards, in the order the visitor met them, each with a picture from their own flight and one line on what Cesium was doing. The QR sits beside them, and the logos close the frame.</p></div>
+    <div><h4>UI and input</h4><ul><li>No input. It holds 15 seconds, or until the next visitor steps up, then resets to the wall.</li><li>Every card carries a time, so staff can say "that was at 1:19" while pointing.</li><li>The card pictures are captured from the live session, not stock images. If a capability did not run, its card is removed and the grid reflows. Card 03 (splats) is the stretch card: without the scan, the grid shows three.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>This is where the booth names what it just showed: streaming 3D Tiles, vector tiles, 3D Gaussian splats with level of detail, and Blueprint-driven styling. It is also the moment for the Bentley half of the story: reality capture and engineering data, in one world.</p></div>
+  </div>
+</section>
+
+<!-- ============ 6C FOLLOW-UP ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 06C</span><h3>The follow-up</h3><span class="time">on the phone in seconds, in the inbox within the minute</span><span class="tag core">Core · landing page and email</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span><span class="cap" style="--d:#c79bff"><i></i>Gaussian splats · LOD</span><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span></div></div>
+  <div class="shot" style="background:radial-gradient(ellipse at 70% 0%,#12202c,#05090d 70%)">
+    <div class="ov" style="left:3cqw;top:3cqw;bottom:3cqw;width:57cqw;background:#fff;color:#10161c;border-radius:.6cqw;overflow:hidden;display:flex;flex-direction:column">
+      <div style="background:#eef1f4;padding:.9cqw 1.8cqw;font-family:var(--f-mono);font-size:.95cqw;color:#4a5864;line-height:1.6;border-bottom:1px solid #d8dee4"><div><b>From</b>&nbsp; Cesium and Bentley Systems at I/ITSEC</div><div><b>Subject</b>&nbsp; Your Ground Truth flight, and what you saw</div></div>
+      <div style="padding:1.3cqw 2.2cqw;display:flex;flex-direction:column;gap:.95cqw;flex:1;min-height:0">
+        <div class="row" style="justify-content:space-between"><img class="lg-c" style="height:3cqw" src="logos/cesium-color.png" alt="Cesium"><img class="lg-b" style="height:2.4cqw" src="logos/bentley-black.png" alt="Bentley Systems"></div>
+        <div style="font-family:var(--f-display);font-weight:800;font-size:3.2cqw;line-height:.95;text-transform:uppercase;color:#10161c">Nice flying, JRS</div>
+        <div class="row" style="gap:1.6cqw;font-family:var(--f-mono);font-size:1.15cqw;color:#2a3540"><span><b>HALCYON</b> 0:47</span><span><b>1.8 s</b> seen</span><span><b>#2</b> today</span><span style="margin-left:auto;background:#ffb13b;color:#10161c;font-weight:600;padding:.5cqw 1.3cqw;border-radius:2cqw;font-family:var(--f-body)">Replay your flight</span></div>
+        <div style="font-family:var(--f-mono);font-size:1cqw;letter-spacing:.12em;text-transform:uppercase;color:#6b7b88;border-top:1px solid #d8dee4;padding-top:.9cqw">This is what you saw in the experience</div>
+        <div style="display:flex;gap:1cqw;align-items:flex-start"><span style="flex:none;width:2.2cqw;height:2.2cqw;border-radius:.3cqw;background:#7fb2ff;margin-top:.2cqw"></span><div><div style="font-weight:600;font-size:1.45cqw;color:#10161c;line-height:1.25">Streaming 3D Tiles</div><div style="font-size:1.15cqw;color:#46535f;line-height:1.4">The whole planet, down to the ridge you flew, from one dataset. Nothing was pre-loaded. <span style="color:#0a6bd6">About 3D Tiles &rsaquo;</span></div></div></div><div style="display:flex;gap:1cqw;align-items:flex-start"><span style="flex:none;width:2.2cqw;height:2.2cqw;border-radius:.3cqw;background:#f2d16b;margin-top:.2cqw"></span><div><div style="font-weight:600;font-size:1.45cqw;color:#10161c;line-height:1.25">Vector tiles</div><div style="font-size:1.15cqw;color:#46535f;line-height:1.4">The river, the road and the relay boundary were vector data, draped on the terrain and styled live. <span style="color:#0a6bd6">Vector tiles preview &rsaquo;</span></div></div></div><div style="display:flex;gap:1cqw;align-items:flex-start"><span style="flex:none;width:2.2cqw;height:2.2cqw;border-radius:.3cqw;background:#c79bff;margin-top:.2cqw"></span><div><div style="font-weight:600;font-size:1.45cqw;color:#10161c;line-height:1.25">Gaussian splats with level of detail</div><div style="font-size:1.15cqw;color:#46535f;line-height:1.4">The relay site is a photoreal scan that sharpened as you got closer. One file, many levels. <span style="color:#0a6bd6">Splat tilesets &rsaquo;</span></div></div></div><div style="display:flex;gap:1cqw;align-items:flex-start"><span style="flex:none;width:2.2cqw;height:2.2cqw;border-radius:.3cqw;background:#ff9a6b;margin-top:.2cqw"></span><div><div style="font-weight:600;font-size:1.45cqw;color:#10161c;line-height:1.25">Blueprint-driven metadata styling</div><div style="font-size:1.15cqw;color:#46535f;line-height:1.4">Every structure knew what it was. A Blueprint colored it, then recolored it by what the radar could see. <span style="color:#0a6bd6">Styling in Unreal &rsaquo;</span></div></div></div>
+        <div style="margin-top:auto;border-top:1px solid #d8dee4;padding-top:.9cqw;display:flex;justify-content:space-between;align-items:center;font-size:1.1cqw;color:#46535f"><span>Want this on your terrain? Reply, or book 20 minutes with us.</span><span style="background:#10161c;color:#fff;font-weight:600;padding:.45cqw 1.2cqw;border-radius:.3cqw">Talk to us</span></div>
+        <div style="font-size:.85cqw;color:#8794a0">You are getting this because you scanned the booth code and opted in. I/ITSEC 2026, Orlando.</div>
+      </div>
+    </div>
+    <div class="ov" style="left:63.5cqw;top:2.6cqw;bottom:2.6cqw;width:29.5cqw;border:.5cqw solid #1b2733;border-radius:2.4cqw;background:#070d13;overflow:hidden;padding:1.5cqw 1.3cqw;display:flex;flex-direction:column;gap:.8cqw">
+      <div class="row" style="justify-content:space-between"><img style="height:1.9cqw;width:auto" src="logos/cesium-reversed.png" alt="Cesium"><img style="height:1.5cqw;width:auto" src="logos/bentley-white.png" alt="Bentley Systems"></div>
+      <div class="mono amb" style="font-size:.9cqw;letter-spacing:.14em">YOUR FLIGHT · JRS</div>
+      <canvas id="c-lp" width="360" height="200" style="width:100%;border-radius:.4cqw;display:block"></canvas>
+      <div class="row" style="justify-content:space-between;font-family:var(--f-mono);font-size:1cqw;color:#dfe8ef"><span>HALCYON · 0:47</span><span class="rd">1.8 s seen</span><span class="amb">#2 today</span></div>
+      <span class="prompt" style="align-self:flex-start;border-color:var(--amber);font-size:1cqw;padding:.45cqw 1.1cqw">&#9654; Replay in your browser</span>
+      <div class="mono" style="font-size:.9cqw;letter-spacing:.12em;color:#8da1b1;margin-top:.3cqw">WHAT YOU SAW</div>
+      <div style="display:flex;gap:.8cqw;align-items:flex-start"><span style="flex:none;width:1.3cqw;height:1.3cqw;border-radius:.2cqw;background:#7fb2ff;margin-top:.15cqw"></span><div><div style="font-weight:600;font-size:1.15cqw;color:#fff;line-height:1.25">Streaming 3D Tiles</div><div style="font-size:.95cqw;color:#a6b8c6;line-height:1.35">One dataset, orbit to ridge.</div></div></div><div style="display:flex;gap:.8cqw;align-items:flex-start"><span style="flex:none;width:1.3cqw;height:1.3cqw;border-radius:.2cqw;background:#f2d16b;margin-top:.15cqw"></span><div><div style="font-weight:600;font-size:1.15cqw;color:#fff;line-height:1.25">Vector tiles</div><div style="font-size:.95cqw;color:#a6b8c6;line-height:1.35">River, road and boundary, draped.</div></div></div><div style="display:flex;gap:.8cqw;align-items:flex-start"><span style="flex:none;width:1.3cqw;height:1.3cqw;border-radius:.2cqw;background:#c79bff;margin-top:.15cqw"></span><div><div style="font-weight:600;font-size:1.15cqw;color:#fff;line-height:1.25">Gaussian splats · LOD</div><div style="font-size:.95cqw;color:#a6b8c6;line-height:1.35">A scan that sharpens as you close in.</div></div></div><div style="display:flex;gap:.8cqw;align-items:flex-start"><span style="flex:none;width:1.3cqw;height:1.3cqw;border-radius:.2cqw;background:#ff9a6b;margin-top:.15cqw"></span><div><div style="font-weight:600;font-size:1.15cqw;color:#fff;line-height:1.25">Blueprint styling</div><div style="font-size:.95cqw;color:#a6b8c6;line-height:1.35">Data decides the look, live.</div></div></div>
+      <span style="margin-top:auto;text-align:center;background:var(--amber);color:#10161c;font-weight:600;font-size:1.1cqw;padding:.6cqw;border-radius:.3cqw">Talk to us</span>
+    </div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>Scanning the QR opens the landing page on the visitor's phone: their flight, then the same four things as the recap, each with one plain sentence. The email repeats the page for the inbox, with the replay button first and a way to talk to the team last.</p></div>
+    <div><h4>UI and input</h4><ul><li>Both pages are generated from the session log, so they list only what ran. No manual copy per visitor. The splat item appears only if the scan shipped.</li><li>The page has two logo treatments: color Cesium and black Bentley Systems on the white email, reversed versions on the dark page.</li><li>Consent is on the page, before the email is sent. The footer says why they are getting it.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>The booth conversation continues without anyone having to remember it. Each capability links to Cesium's own page for it, so a technical visitor can try it the same day. The fallback if there is no replay backend: the page shows the map and stats, and the replay is emailed after the show.</p></div>
+  </div>
+</section>
+
+<!-- ============ 7 EVERY SCREEN ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 07</span><h3>One tileset, every screen</h3><span class="time">runs alongside the debrief</span><span class="tag stretch">Stretch · needs the browser replay</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span></div></div>
+  <div class="shot" style="background:radial-gradient(ellipse at 50% 0%,#12202c,#05090d 70%)">
+    <svg class="ov" style="inset:0;width:100%;height:100%" viewBox="0 0 1600 900" preserveAspectRatio="none"><g fill="none" stroke="#3fe0d2" stroke-opacity=".5" stroke-width="2" stroke-dasharray="8 8"><path d="M800 150 C800 210 380 190 380 262"/><path d="M800 150 C800 230 1190 250 1190 330"/><path d="M800 150 C800 210 1480 230 1480 262"/></g></svg>
+    <div class="ov g" style="left:50%;transform:translateX(-50%);top:3.5cqw;padding:1cqw 2.2cqw;text-align:center;border-color:var(--cyan)"><div class="lab cy">One source</div><div class="n" style="font-size:3.4cqw;margin-top:.3cqw">1 tileset · 3D Tiles</div></div>
+    <div class="ov" style="left:3cqw;top:16.5cqw;width:46cqw">
+      <div style="border:.7cqw solid #1b2733;border-radius:.8cqw;background:#000;aspect-ratio:16/9;position:relative;overflow:hidden"><canvas id="c-dev1" width="640" height="360" style="width:100%;height:100%;display:block"></canvas></div>
+      <div style="width:10cqw;height:1.4cqw;background:#1b2733;margin:0 auto"></div>
+      <div class="lab" style="text-align:center;margin-top:.8cqw;color:#fff">Unreal Engine · the booth wall</div>
+    </div>
+    <div class="ov" style="left:52cqw;top:20.5cqw;width:27cqw">
+      <div style="border:.6cqw solid #1b2733;border-radius:1cqw;background:#000;aspect-ratio:4/3;overflow:hidden"><canvas id="c-dev2" width="640" height="480" style="width:100%;height:100%;display:block"></canvas></div>
+      <div class="lab" style="text-align:center;margin-top:.8cqw;color:#fff">CesiumJS · tactical tablet</div>
+    </div>
+    <div class="ov" style="left:81.5cqw;top:20.5cqw;width:14cqw">
+      <div style="border:.6cqw solid #1b2733;border-radius:1.6cqw;background:#000;aspect-ratio:9/19;overflow:hidden"><canvas id="c-dev3" width="360" height="760" style="width:100%;height:100%;display:block"></canvas></div>
+      <div class="lab" style="text-align:center;margin-top:.8cqw;color:#fff;white-space:normal">Any browser · your phone</div>
+    </div>
+    <div class="ov" style="left:3cqw;right:3cqw;bottom:2.4cqw;text-align:center"><span class="mono" style="font-size:1.35cqw;letter-spacing:.12em;color:#c3d0db">SAME DATA · SAME COORDINATES · NO CONVERSION BETWEEN THEM</span></div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>A staff member taps a tablet at the booth and the wall, the tablet and a phone all show the same flight at the same moment. The three labels name three different engines reading the same tiles.</p></div>
+    <div><h4>UI and input</h4><ul><li>Three devices, three captions, one line connecting them to a single source.</li><li>The tablet is CesiumJS in a browser; the phone is the QR replay.</li><li>Visitors can follow their own flight onto their own phone while they stand there.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>This is the interoperability pitch that matters to a simulation audience: build the world once and use it in every runtime. It is also the hardest scene to build in two weeks.</p></div>
+  </div>
+</section>
+
+<!-- ============ 8 GO DARK ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 08</span><h3>Go dark</h3><span class="time">staff trigger, 20 seconds</span><span class="tag staff">Staff · stretch</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span></div></div>
+  <div class="shot">
+    <canvas id="c-dark" class="cv" width="1280" height="720"></canvas>
+    <div class="ov g" style="right:2.5cqw;top:2.5cqw;padding:.9cqw 1.5cqw;border-color:var(--red)"><div class="row" style="gap:1cqw"><span class="rd" style="font-size:2cqw">✕</span><div><div class="lab">Network</div><div class="n rd" style="font-size:2.6cqw">Offline</div></div></div></div>
+    <div class="ov" style="left:0;right:0;top:0;height:2.2cqw;background:repeating-linear-gradient(135deg,rgba(255,177,59,.9) 0 1.6cqw,rgba(10,15,20,.9) 1.6cqw 3.2cqw);opacity:.92"></div>
+    <div class="ov" style="left:0;right:0;top:3.4cqw;text-align:center"><span class="mono amb glow" style="font-size:1.4cqw;letter-spacing:.2em">DISCONNECTED OPERATIONS · FLIGHT CONTINUES</span></div>
+    <div class="ov g" style="left:50%;transform:translateX(-50%);bottom:3cqw;width:46cqw;padding:1.6cqw 2cqw;border-color:var(--amber)">
+      <div class="lab amb">Serving from local tile store</div>
+      <div class="n" style="font-size:3.4cqw;margin:.6cqw 0 1cqw">The world did not notice.</div>
+      <div class="mono" style="font-size:1.1cqw;color:#c3d0db;display:flex;gap:1.8cqw;white-space:nowrap"><span>3D Tiles · 2.4 GB on disk</span><span>0 ms network</span><span>same terrain, same radar floor</span></div>
+    </div>
+    <div class="ov" style="left:2.5cqw;bottom:3cqw"><span class="prompt">Staff · hold Back + Start 2 s</span></div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>Mid-flight, a staff member holds two buttons. The network indicator goes red, an amber stripe appears, and the simulation does not blink. The whole mission area is running from a local tile store.</p></div>
+    <div><h4>UI and input</h4><ul><li>A physical, hidden staff trigger. Never reachable from the pilot's controller.</li><li>The banner says what is happening in plain words.</li><li>The same toggle restores the connection.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>Defense users train in places with bad or no connectivity. Showing the same tiles running with the cable pulled answers the question before they ask it.</p></div>
+  </div>
+</section>
+
+<!-- ============ 9 BRING YOUR AREA ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 09</span><h3>Bring your own area</h3><span class="time">staff mode, for the five-minute conversation</span><span class="tag staff">Staff · stretch</span><div class="caps"><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span><span class="cap" style="--d:#f2d16b"><i></i>Vector tiles</span><span class="cap" style="--d:#c79bff"><i></i>Gaussian splats · LOD</span><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span></div></div>
+  <div class="shot" style="background:radial-gradient(ellipse at 35% 45%,#11202c,#05090d 72%)">
+    <svg class="ov" style="inset:0;width:62%;height:100%" viewBox="0 0 1000 900" id="stack"></svg>
+    <div class="ov g" style="right:3cqw;top:3cqw;bottom:3cqw;width:33cqw;padding:2cqw;display:flex;flex-direction:column;gap:1.1cqw">
+      <div class="lab">Layers</div>
+      <div class="n" style="font-size:3.6cqw">Stack this world</div>
+      <div style="display:flex;flex-direction:column;gap:.8cqw;font-size:1.4cqw">
+        <div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:.7cqw"><span>Radar floor <span class="mono" style="color:#a6b8c6;font-size:1.05cqw">· voxels</span></span><b class="cy mono">ON</b></div>
+        <div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:.7cqw"><span>Facilities <span class="mono" style="color:#a6b8c6;font-size:1.05cqw">· mesh + metadata</span></span><b class="cy mono">ON</b></div>
+        <div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:.7cqw"><span>Recon scan <span class="mono" style="color:#a6b8c6;font-size:1.05cqw">· gaussian splats</span></span><b class="cy mono">ON</b></div>
+        <div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:.7cqw"><span>Exercise layers <span class="mono" style="color:#a6b8c6;font-size:1.05cqw">· vector tiles</span></span><b class="cy mono">ON</b></div>
+        <div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:.7cqw"><span>Terrain <span class="mono" style="color:#a6b8c6;font-size:1.05cqw">· elevation</span></span><b class="cy mono">ON</b></div>
+        <div class="row" style="justify-content:space-between;padding-bottom:.2cqw"><span>Imagery <span class="mono" style="color:#a6b8c6;font-size:1.05cqw">· satellite</span></span><b class="cy mono">ON</b></div>
+      </div>
+      <div style="border:1.5px dashed var(--amber);border-radius:.4cqw;padding:1.4cqw;text-align:center;margin-top:.4cqw">
+        <div class="n amb" style="font-size:2.3cqw">Add your data</div>
+        <div class="mono" style="font-size:1.1cqw;color:#c3d0db;margin-top:.6cqw;line-height:1.5">Drop a 3D Tiles folder, a GeoTIFF, or paste a Cesium ion asset ID</div>
+      </div>
+      <div class="mono" style="margin-top:auto;font-size:1.05cqw;color:#a6b8c6;line-height:1.7">3D TILES 1.1 · WGS 84<br>41,208 tiles in view · 2 sources</div>
+    </div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>For a serious visitor, staff hold a button and the world separates into its layers: imagery, terrain, vector layers, facilities, the recon scan, radar. Each toggles on and off. A drop zone accepts their own tileset.</p></div>
+    <div><h4>UI and input</h4><ul><li>Tablet or mouse, staff only.</li><li>Each layer names its data type in plain words.</li><li>Adding data shows up as a new layer in the stack, not as a new app.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>It answers "can it use our data?" in the booth, in front of them. That is the question that turns a demo into a project.</p></div>
+  </div>
+</section>
+
+<!-- ============ 9B RESTYLE LIVE ============ -->
+<section class="scene">
+  <div class="sh"><span class="no">SCENE 09B</span><h3>Restyle live</h3><span class="time">staff mode, for the technical conversation</span><span class="tag staff">Staff · stretch</span><div class="caps"><span class="cap" style="--d:#ff9a6b"><i></i>Blueprint styling</span><span class="cap" style="--d:#7fb2ff"><i></i>3D Tiles</span></div></div>
+  <div class="shot" style="background:#101316">
+    <div class="ov" style="left:0;top:0;bottom:0;width:58%;background-color:#101316;background-image:linear-gradient(#171c20 1px,transparent 1px),linear-gradient(90deg,#171c20 1px,transparent 1px);background-size:2cqw 2cqw">
+      <div class="ov" style="left:2cqw;top:2cqw"><div class="lab" style="color:#fff">BP_GT_FacilityStyle · Event Graph</div><div class="mono" style="font-size:1cqw;color:#8da1b1;margin-top:.4cqw">Implements Cesium 3D Tiles Styling Provider</div></div>
+      <svg id="bp" viewBox="0 0 1000 480" style="position:absolute;left:0;top:50%;transform:translateY(-46%);width:100%;display:block"></svg>
+      <div class="ov mono" style="left:2cqw;bottom:2cqw;right:2cqw;font-size:1.05cqw;line-height:1.7;color:#a6b8c6">Evaluate Style runs once per feature, per tile.<br>Exposure lens: a Branch on Floor Margin below zero picks red, otherwise cyan.<br>Change a color, press Refresh Style. No re-tiling, no new data.</div>
+    </div>
+    <canvas id="c-restyle" class="cv" width="540" height="720" style="width:42%;left:58%;right:auto"></canvas>
+    <div class="ov g" style="right:2.5cqw;top:2.5cqw;width:19cqw;padding:1.1cqw 1.4cqw;display:flex;flex-direction:column;gap:.7cqw">
+      <div class="lab">Lens</div>
+      <div class="row" style="justify-content:space-between;border:1.5px solid var(--amber);background:rgba(255,177,59,.1);padding:.5cqw .9cqw;border-radius:.3cqw;font-size:1.25cqw"><span>Category</span><b class="amb mono" style="font-size:1cqw">ON</b></div>
+      <div class="row" style="justify-content:space-between;border:1px solid rgba(255,255,255,.22);padding:.5cqw .9cqw;border-radius:.3cqw;font-size:1.25cqw;color:#c3d0db"><span>Exposure</span></div>
+      <div class="row" style="justify-content:space-between;border:1px solid rgba(255,255,255,.22);padding:.5cqw .9cqw;border-radius:.3cqw;font-size:1.25cqw;color:#c3d0db"><span>Age of build</span></div>
+    </div>
+    <div class="ov g" style="right:2.5cqw;bottom:2.5cqw;width:19cqw;padding:1cqw 1.4cqw;display:flex;flex-direction:column;gap:.55cqw;font-family:var(--f-mono);font-size:1.05cqw;color:#dfe8ef">
+      <div class="row"><i style="width:1.2cqw;height:1.2cqw;background:#ffb13b;display:block"></i>Power</div>
+      <div class="row"><i style="width:1.2cqw;height:1.2cqw;background:#7fb2ff;display:block"></i>Comms</div>
+      <div class="row"><i style="width:1.2cqw;height:1.2cqw;background:#e7edf3;display:block"></i>Shelter</div>
+      <div class="row"><i style="width:1.2cqw;height:1.2cqw;background:#b9a0ff;display:block"></i>Storage</div>
+    </div>
+    <div class="ov" style="right:23.5cqw;bottom:2.5cqw"><span class="prompt" style="border-color:var(--amber)"><span class="btn">R</span> Refresh Style</span></div>
+  </div>
+  <div class="ns">
+    <div><h4>What happens</h4><p>Staff open the Blueprint on the second screen beside the wall. They change a color or swap the lens, press Refresh Style, and the structures in the valley repaint within a frame. The data was never touched.</p></div>
+    <div><h4>UI and input</h4><ul><li>Staff only, on a keyboard. Never reachable from the pilot's controller.</li><li>The graph is the real one running the booth, not a slide. Node names here are illustrative.</li><li>Lenses are one Select node each. Adding a lens is adding a case.</li></ul></div>
+    <div class="proves"><h4>What it proves for Cesium</h4><p>Tiles can carry properties, and the engine can look at them. How a thing looks is decided at runtime by a Blueprint, so a simulation team can restyle their own data without a pipeline change. It is the answer to "can we make it match our rules?"</p></div>
+  </div>
+</section>
+
+<!-- ============ UI SYSTEM ============ -->
+<section class="scene">
+  <h2>The UI system</h2>
+  <p class="fine" style="max-width:72ch">A small set of rules, so the whole thing looks like one product. Amber is you. Cyan is safe. Red is danger. Everything else is white or grey.</p>
+  <div class="sw">
+    <div style="background:var(--panel)"><b style="background:#070b10;border:1px solid #25313d"></b>Night<span style="color:var(--mute)">#070B10 · page and sim</span></div>
+    <div style="background:var(--panel)"><b style="background:#ffb13b"></b>Amber<span style="color:var(--mute)">#FFB13B · you, actions</span></div>
+    <div style="background:var(--panel)"><b style="background:#3fe0d2"></b>Cyan<span style="color:var(--mute)">#3FE0D2 · hidden, safe</span></div>
+    <div style="background:var(--panel)"><b style="background:#ff4a57"></b>Red<span style="color:var(--mute)">#FF4A57 · seen, danger</span></div>
+    <div style="background:var(--panel)"><b style="background:rgba(6,11,16,.64);border:1px solid rgba(255,255,255,.3)"></b>Glass<span style="color:var(--mute)">64% night, 6px blur</span></div>
+  </div>
+  <div class="kit">
+    <div class="cell"><div class="lab">Type</div>
+      <div class="demo"><div class="n" style="font-size:54px">Big Shoulders</div><div class="mono" style="font-size:12px;letter-spacing:.14em;color:#a6b8c6">IBM PLEX MONO · LABELS AND READOUTS</div><div style="font-size:15px;color:#dfe8ef">IBM Plex Sans for the one sentence a brief needs.</div></div>
+      <p class="fine">Numerals are big and condensed so they read from the aisle. Labels are small caps in mono, spaced wide.</p></div>
+    <div class="cell"><div class="lab">Radar margin gauge</div>
+      <div class="demo"><div class="g"><div class="row" style="justify-content:space-between"><span class="lab">Radar margin</span><span class="mono cy" style="font-size:11px;letter-spacing:.12em">HIDDEN</span></div><div class="n cy" style="margin:4px 0 12px">+38 m</div><div class="gauge"><i style="left:88%"></i></div></div>
+      <div class="g" style="border-color:var(--red)"><div class="row" style="justify-content:space-between"><span class="lab">Radar margin</span><span class="mono rd" style="font-size:11px;letter-spacing:.12em">SEEN</span></div><div class="n rd" style="margin:4px 0 12px">−12 m</div><div class="gauge"><i style="left:38%"></i></div></div></div>
+      <p class="fine">The signature element. Sign, color and word all say the same thing, so it reads without learning.</p></div>
+    <div class="cell"><div class="lab">Prompts and chips</div>
+      <div class="demo"><div style="display:flex;gap:10px;flex-wrap:wrap"><span class="prompt"><span class="btn">A</span> Launch</span><span class="prompt"><span class="btn">Y</span> Radar floor</span><span class="prompt"><span class="btn">LT</span> Hug terrain</span></div><div style="display:flex;gap:10px;flex-wrap:wrap"><span class="prompt" style="border-color:var(--cyan);color:var(--cyan)">✓ Terrain</span><span class="prompt" style="border-color:var(--red);color:var(--red)">✕ Offline</span></div></div>
+      <p class="fine">Every instruction is a pill with the real button on it. One at a time wherever possible.</p></div>
+    <div class="cell"><div class="lab">Area brackets</div>
+      <div class="demo"><div style="position:relative;height:110px;background:linear-gradient(135deg,#102430,#1b3a46);border-radius:2px"><div class="brk" style="inset:14px;--c:#ffb13b"></div><div class="mono" style="position:absolute;left:24px;bottom:22px;font-size:11px;color:#ffb13b;letter-spacing:.1em">8 × 8 KM · 46.1°N 7.3°E</div></div></div>
+      <p class="fine">Corner brackets mark anything the visitor can select or is about to enter: an area, a layer, a target.</p></div>
+    <div class="cell"><div class="lab">Lens chip and metadata card</div>
+      <div class="demo"><div style="display:flex;gap:10px;flex-wrap:wrap"><span class="prompt" style="border-color:var(--cyan);color:var(--cyan)">Lens · Exposure</span><span class="prompt">Category</span></div>
+      <div class="g" style="border-color:#7fb2ff"><div class="lab" style="color:#9fc3ff">Picked · from tile metadata</div><div class="n" style="margin:4px 0 8px;font-size:30px">Relay mast</div><div class="mono" style="font-size:12px;line-height:1.7;color:#dfe8ef">Category · Comms<br>Height · 26 m<br>Radar · <span class="cy">hidden, +31 m</span></div></div></div>
+      <p class="fine">A pale blue edge marks anything read from a tile. The same card appears wherever a structure is picked.</p></div>
+  </div>
+</section>
+
+<!-- ============ PROVES ============ -->
+<section class="scene">
+  <h2>What each scene shows about Cesium</h2>
+  <div class="tablewrap card" style="padding:8px 12px">
+    <table>
+      <thead><tr><th>Scene</th><th>Cesium capability on show</th><th>What the visitor takes away</th></tr></thead>
+      <tbody>
+        <tr><td>1 Wall</td><td>Streaming 3D Tiles at scale, with vector linework and styled structures on top</td><td>"That is not a video."</td></tr>
+        <tr><td>2 Choose</td><td>One planet, three scales of terrain; readiness for each kind of layer</td><td>Any place is a coordinate away.</td></tr>
+        <tr><td>3 Drop</td><td>Multi-resolution refinement from orbit to ground; vector tiles clamped to the terrain as it refines</td><td>Planet to rooftop without a seam.</td></tr>
+        <tr><td>4 Brief</td><td>Analysis on accurate terrain; Blueprint-styled structures; a splat scan of the objective</td><td>Data on the globe, not a screenshot of it.</td></tr>
+        <tr><td>5A 5B Fly</td><td>Runtime terrain in a real engine; vector handrails; structures that know what they are</td><td>The ground is accurate enough to decide a result.</td></tr>
+        <tr><td>5C Scan</td><td>3D Gaussian splats with hierarchical level of detail, in the same world as the mesh terrain; metadata picked from a tile</td><td>Photoreal capture, streamed, with no conversion.</td></tr>
+        <tr><td>6 Debrief</td><td>Time-dynamic data over a static world; structures colored by the same radar floor</td><td>After-action review from the same tiles.</td></tr>
+        <tr><td>6B 6C What you saw</td><td>All four, named, with numbers read from the visitor's own session</td><td>"This is what you saw."</td></tr>
+        <tr><td>7 Every screen</td><td>One tileset in Unreal, CesiumJS and a browser</td><td>Build the world once.</td></tr>
+        <tr><td>8 Go dark</td><td>Offline operation from a local tile store</td><td>It works where your networks don't.</td></tr>
+        <tr><td>9 Your area</td><td>Open formats, every layer type, your own data</td><td>"Can it use ours?" Yes, right now.</td></tr>
+        <tr><td>9B Restyle live</td><td>Blueprint-driven styling, changed at runtime</td><td>"Can it follow our rules?" Yes, in a Blueprint.</td></tr>
+        </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ PLAN ============ -->
+<section class="scene">
+  <h2>Two weeks, with a cut line</h2>
+  <div class="two">
+    <div class="card"><div class="eyebrow">Week 1 · Nov 9 – 13</div><h3>Make the mission real, prove the four</h3>
+      <ul class="tight"><li>Monday and Tuesday spikes, each with a pass or fail by Wednesday: the vector overlay without the 2.31 assert, a splat tileset rendering on the Mac at a playable frame rate, and a Blueprint style class that colors a tileset and swaps lens through RefreshStyle.</li><li>Pick one hero aircraft at Gate 1 and build its mission end to end. PETREL has the best-tested flight model; LANTERN is the gentler way in. The others reuse the method.</li><li>Generate a radar floor for each mission's terrain, offline.</li><li>Author the per-preset layers: one GeoJSON for the vector tiles, one small facilities tileset with properties.</li><li>Radar margin logic and the lock timer on the existing flight model. Scripted wall flythrough, Drop camera path, Choose and Brief.</li></ul></div>
+    <div class="card"><div class="eyebrow">Week 2 · Nov 16 – 20</div><h3>Make it a product</h3>
+      <ul class="tight"><li>Fly HUD, mini-map, red-edge and lock feedback, and the relay scan.</li><li>The capability log, the recap screen, the QR landing page and the email with lead capture, tested end to end.</li><li>Debrief screen, scrubber, initials, leaderboard, auto-reset.</li><li>Splats, if they make it: the video-to-ion capture, cleaned and placed, with a go or no-go on Friday Nov 13. The authored relay compound is the target until then.</li><li>Tagged build, cheat sheet, weekend soak test, then freeze.</li></ul></div>
+  </div>
+  <div class="two">
+    <div class="card"><div class="eyebrow" style="color:var(--cyan)">Core: scenes 1 to 6C</div><p>This is the demo: streaming 3D Tiles, vector tiles and Blueprint styling, with at least one finished aircraft. Splats ride on top if the scan lands. If a capability fails its spike, the story still works without it and the recap simply does not list it. Nothing is faked to fill the card.</p></div>
+    <div class="card"><div class="eyebrow" style="color:var(--violet)">Stretch: scenes 7, 8, 9 and 9B</div><p>Go dark is the cheapest of these and the best for this audience. Restyle live is nearly free once the style Blueprint exists. The browser replay is the most expensive and the one most likely to slip.</p></div>
+  </div>
+  <div class="card"><h3>Risks and open decisions</h3>
+    <ul class="tight"><li>The vector overlay currently asserts in Cesium for Unreal 2.31 when composed with the training terrain. It is the first thing to test, and the fallbacks are in the table at the top.</li><li>Splats are untested on this Mac and bypass much of Unreal's lighting. Check frame rate with the rest of the scene running, not in an empty level.</li><li>Use a neutral, rights-cleared scan for the relay site, framed as a recon target. Nothing derived from video of a real named site, and no real person. LOD levels come only from Cesium ion's photo reconstruction; an uploaded splat file has none.</li><li>The browser replay needs a small backend for runs. Fallback: the QR opens a landing page with lead capture, and replays are emailed after the show.</li><li>Voxel rendering is experimental. The fallback keeps the radar floor visible without it.</li><li>Choose real terrain whose bends and relief make masking interesting for each aircraft: tight for LANTERN, open bends for PETREL, a broad valley for HALCYON. A flat area makes a dull mission.</li><li>Aircraft choice multiplies the work. Each aircraft needs flight feel, a mission with its own radar floor and layers, audio and a leaderboard. One finished aircraft is core. The choice screen appears only when a second is ready.</li><li>Decide whether Google Photorealistic 3D Tiles are cleared. The core loop is designed to look good without them.</li><li>Keep the mission generic. No real sites, no real radar models, nothing that needs a release review.</li></ul>
+  </div>
+</section>
+
+</div>
+
+<script>
+(function(){
+var TAU=Math.PI*2,S=8000;
+function rng(s){var a=s>>>0;return function(){a=(a+0x6D2B79F5)>>>0;var t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
+function lerp(a,b,t){return a+(b-a)*t}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function mix(c1,c2,t){return[c1[0]+(c2[0]-c1[0])*t,c1[1]+(c2[1]-c1[1])*t,c1[2]+(c2[2]-c1[2])*t]}
+function rgb(c){return 'rgb('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+')'}
+function hex(h){return[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]}
+function Noise(seed){var r=rng(seed),g=new Float32Array(65536),i;for(i=0;i<65536;i++)g[i]=r();
+  function sm(t){return t*t*(3-2*t)}
+  function vn(x,y){var xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,X=xi&255,Y=yi&255,X1=(X+1)&255,Y1=(Y+1)&255;
+    var a=g[Y*256+X],b=g[Y*256+X1],c=g[Y1*256+X],d=g[Y1*256+X1],u=sm(xf),v=sm(yf);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+  return function(x,y,oct){var s=0,a=.5,f=1,n=0,i;for(i=0;i<oct;i++){s+=a*vn(x*f,y*f);n+=a;f*=2;a*=.5}return s/n}}
+
+/* ---------- world: heightfield, radar viewshed, route ---------- */
+function World(cfg,N,light){
+  var seed=cfg.seed,nz=Noise(seed),nz2=Noise(seed+77),ph=seed*.37,amp={alpine:1,arid:.72,coast:.85}[cfg.style||'alpine'];
+  function xc(v){return .5+.11*Math.sin(v*6+ph)+.045*Math.sin(v*14+ph*2)}
+  var radU=xc(cfg.rv)+cfg.ro,radV=cfg.rv,cell=S/(N-1);
+  function hAt(u,v){
+    var n=nz(u*3.1,v*3.1,5),r=1-Math.abs(2*nz2(u*2.2+9,v*2.2+4,4)-1),b=(150+n*850+r*520)*amp;
+    if(cfg.valley!==false){var d=Math.abs(u-xc(v)),f=Math.pow(clamp(d/.17,0,1),1.5);b=lerp(50+n*70,b,f);b+=(nz2(u*16+3,v*16,3)-.5)*170*f}
+    if(!cfg.nohill){var dr=Math.hypot(u-radU,v-radV);b+=Math.exp(-dr*dr/(2*.045*.045))*(cfg.hill==null?240:cfg.hill)}
+    return b}
+  var H=new Float32Array(N*N),i,j;
+  for(j=0;j<N;j++)for(i=0;i<N;i++)H[j*N+i]=hAt(i/(N-1),j/(N-1));
+  function hS(x,z){var u=clamp(x/S,0,1)*(N-1),v=clamp(z/S,0,1)*(N-1),ii=Math.min(N-2,Math.floor(u)),jj=Math.min(N-2,Math.floor(v)),fu=u-ii,fv=v-jj,
+    a=H[jj*N+ii],b=H[jj*N+ii+1],c=H[(jj+1)*N+ii],d=H[(jj+1)*N+ii+1];return a+(b-a)*fu+(c-a)*fv+(a-b-c+d)*fu*fv}
+  var rx=radU*S,rz=radV*S,ry=hS(rx,rz)+30;
+  function floorAt(x,z){var dx=x-rx,dz=z-rz,D=Math.hypot(dx,dz);if(D<40)return ry;
+    var K=Math.max(8,Math.floor(D/55)),m=-1e9,k,t,hh,sl;
+    for(k=1;k<K;k++){t=k/K;hh=hS(rx+dx*t,rz+dz*t);sl=(hh-ry)/(D*t);if(sl>m)m=sl}
+    return Math.max(hS(x,z),ry+m*D)}
+  var lat=cfg.lat==null?-(cfg.ro>0?1:-1)*.025:cfg.lat;
+  function route(t){var v=lerp(.05,.93,t),x=(xc(v)+lat)*S,z=v*S,g=Math.max(hS(x,z),hS(x,z-120),hS(x,z+120));return[x,g+45,z]}
+  function marginAt(t){var p=route(t);return floorAt(p[0],p[2])-p[1]}
+  var K=70,ms=[];for(i=0;i<=K;i++)ms.push(marginAt(i/K));
+  var runs=[],cur=null;
+  ms.forEach(function(m,k){if(m<=0){if(!cur){cur={a:k,b:k};runs.push(cur)}else cur.b=k}else cur=null});
+  var exposed=ms.filter(function(m){return m<=0}).length/ms.length,minRun=runs.length?Math.min.apply(null,runs.map(function(r){return r.b-r.a+1})):0;
+  var score=-Math.abs(exposed-.2)*5-((runs.length<1||runs.length>2)?1:0)-(minRun<4?.5:0);
+  var W={S:S,N:N,cell:cell,H:H,hAt:hAt,hS:hS,xc:xc,floorAt:floorAt,route:route,marginAt:marginAt,rad:[rx,ry,rz],ms:ms,runs:runs,score:score,cfg:cfg};
+  if(light)return W;
+  var FL=new Float32Array(N*N),M=new Float32Array(N*N);
+  if(!cfg.nohill){for(j=0;j<N;j++)for(i=0;i<N;i++){FL[j*N+i]=floorAt(i*cell,j*cell);M[j*N+i]=FL[j*N+i]-H[j*N+i]}}
+  W.FL=FL;W.M=M;
+  W.mS=function(x,z){var u=clamp(x/S,0,1)*(N-1),v=clamp(z/S,0,1)*(N-1),ii=Math.min(N-2,Math.floor(u)),jj=Math.min(N-2,Math.floor(v)),fu=u-ii,fv=v-jj,
+    a=M[jj*N+ii],b=M[jj*N+ii+1],c=M[(jj+1)*N+ii],d=M[(jj+1)*N+ii+1];return a+(b-a)*fu+(c-a)*fv+(a-b-c+d)*fu*fv};
+  var gx=new Float32Array(N*N),gz=new Float32Array(N*N);
+  for(j=0;j<N;j++)for(i=0;i<N;i++){var il=Math.max(0,i-1),ir=Math.min(N-1,i+1),jd=Math.max(0,j-1),ju=Math.min(N-1,j+1);
+    gx[j*N+i]=(H[j*N+ir]-H[j*N+il])/((ir-il)*cell);gz[j*N+i]=(H[ju*N+i]-H[jd*N+i])/((ju-jd)*cell)}
+  W.gx=gx;W.gz=gz;
+  /* pick moments to show */
+  var best=null,bl=-1;runs.forEach(function(r){var l=r.b-r.a;if(l>bl){bl=l;best=r}});
+  W.tB=best?((best.a+best.b)/2)/K:.5;
+  var mr=[],c2=null;ms.forEach(function(m,k){if(m>20){if(!c2){c2={a:k,b:k};mr.push(c2)}else c2.b=k}else c2=null});
+  var bm=null,bml=-1;mr.forEach(function(r){var l=r.b-r.a;if(l>bml){bml=l;bm=r}});
+  W.tA=bm?((bm.a+bm.b)/2)/K:.25;
+  return W}
+
+function pickWorld(){var best=null,seed,ro,rv;
+  for(seed=3;seed<26;seed++)for(ro of[.11,-.11,.14,-.14])for(rv of[.45,.55]){
+    var cfg={seed:seed,ro:ro,rv:rv},W=World(cfg,41,true);if(!best||W.score>best.sc)best={sc:W.score,cfg:cfg}}
+  return World(best.cfg,85,false)}
+
+/* ---------- terrain renderer (painter's algorithm, 3D to 2D) ---------- */
+var RAMP=[[0,hex('#1c3a34')],[200,hex('#35503f')],[450,hex('#5a5a4a')],[800,hex('#7d7266')],[1200,hex('#bab3ab')]];
+function albedo(hm){for(var k=1;k<RAMP.length;k++){if(hm<=RAMP[k][0])return mix(RAMP[k-1][1],RAMP[k][1],(hm-RAMP[k-1][0])/(RAMP[k][0]-RAMP[k-1][0]))}return RAMP[RAMP.length-1][1]}
+function terrain(cv,W,o){
+  var ctx=cv.getContext('2d'),w=cv.width,h=cv.height,N=W.N,H=W.H,cell=W.cell,cam=o.cam,yaw=o.yaw,pitch=o.pitch,fov=(o.fov||64)*Math.PI/180;
+  var f=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)],r=[Math.cos(yaw),0,-Math.sin(yaw)];
+  var u=[f[1]*r[2]-f[2]*r[1],f[2]*r[0]-f[0]*r[2],f[0]*r[1]-f[1]*r[0]],foc=(w/2)/Math.tan(fov/2),fogD=o.fogD||9000,fog=hex('#c47f58');
+  function P(x,y,z){var dx=x-cam[0],dy=y-cam[1],dz=z-cam[2],cz=dx*f[0]+dy*f[1]+dz*f[2];if(cz<8)return null;
+    return[w/2+(dx*r[0]+dy*r[1]+dz*r[2])/cz*foc,h/2-(dx*u[0]+dy*u[1]+dz*u[2])/cz*foc,cz]}
+  var hy=h/2+foc*Math.tan(pitch);
+  ctx.fillStyle=rgb(fog);ctx.fillRect(0,0,w,h);
+  var sg=ctx.createLinearGradient(0,hy-h*.95,0,hy);sg.addColorStop(0,'#050b20');sg.addColorStop(.55,'#1a2a5c');sg.addColorStop(.85,'#7a4f7c');sg.addColorStop(1,'#f39a57');
+  ctx.fillStyle=sg;ctx.fillRect(0,0,w,Math.max(0,hy)+1);
+  var rs=rng(9),k;ctx.fillStyle='rgba(255,255,255,.7)';for(k=0;k<70;k++){var sx=rs()*w,sy=rs()*Math.max(1,hy*.6);ctx.fillRect(sx,sy,1.2,1.2)}
+  var gl=ctx.createRadialGradient(w*(o.glowX||.78),hy,0,w*(o.glowX||.78),hy,w*.55);gl.addColorStop(0,'rgba(255,190,110,.55)');gl.addColorStop(1,'rgba(255,190,110,0)');ctx.fillStyle=gl;ctx.fillRect(0,0,w,Math.max(0,hy)+h*.2);
+  var saz=yaw+(o.sunRel||1.1),sel=.24,L=[Math.sin(saz)*Math.cos(sel),Math.sin(sel),Math.cos(saz)*Math.cos(sel)],amb=[.3,.36,.5],sun=[1.2,.8,.5],items=[];
+  function addQuad(i,j,s,outline){
+    var a=P(i*cell,H[j*N+i],j*cell),b=P((i+s)*cell,H[j*N+i+s],j*cell),c=P((i+s)*cell,H[(j+s)*N+i+s],(j+s)*cell),d=P(i*cell,H[(j+s)*N+i],(j+s)*cell);
+    if(!a||!b||!c||!d)return null;
+    if(Math.max(a[0],b[0],c[0],d[0])<-40||Math.min(a[0],b[0],c[0],d[0])>w+40||Math.max(a[1],b[1],c[1],d[1])<-40||Math.min(a[1],b[1],c[1],d[1])>h+40)return null;
+    var dep=(a[2]+b[2]+c[2]+d[2])/4,ic=Math.min(N-1,i+(s>>1)),jc=Math.min(N-1,j+(s>>1)),id=jc*N+ic,
+        hm=(H[j*N+i]+H[j*N+i+s]+H[(j+s)*N+i]+H[(j+s)*N+i+s])/4,nx=-W.gx[id],nz_=-W.gz[id],ln=Math.sqrt(nx*nx+1+nz_*nz_),lam=Math.max(0,(nx*L[0]+L[1]+nz_*L[2])/ln),
+        al=albedo(hm),c0=[al[0]*(amb[0]+sun[0]*lam),al[1]*(amb[1]+sun[1]*lam),al[2]*(amb[2]+sun[2]*lam)];
+    if(o.tint){var m=W.M[id];c0=m<2?mix(c0,[255,60,72],.4):mix(c0,[40,208,201],.1)}
+    if(o.zones){var zc=(i+s/2)*cell,zz=(j+s/2)*cell;o.zones.forEach(function(Z){if(inPoly(Z.poly,zc,zz))c0=mix(c0,Z.col,Z.a)})}
+    c0=mix(c0,fog,(1-Math.exp(-dep/fogD))*.85);
+    items.push({d:dep,k:0,p:[a,b,c,d],c:rgb(c0)});
+    if(outline)items.push({d:Math.min(a[2],b[2],c[2],d[2])-2,k:3,p:[a,b,c,d]});
+    return 1}
+  var i,j,bi,bj,s,sj,si;
+  if(o.lod){for(bj=0;bj<N-1;bj+=4)for(bi=0;bi<N-1;bi+=4){
+      var cd=Math.hypot(bi*cell+2*cell-cam[0],bj*cell+2*cell-cam[2]);s=cd<2000?1:cd<4000?2:4;
+      for(sj=0;sj<4;sj+=s)for(si=0;si<4;si+=s)if(bi+si+s<N&&bj+sj+s<N)addQuad(bi+si,bj+sj,s,false);
+      if(bi+4<N&&bj+4<N){var oa=P(bi*cell,H[bj*N+bi],bj*cell),ob=P((bi+4)*cell,H[bj*N+bi+4],bj*cell),oc=P((bi+4)*cell,H[(bj+4)*N+bi+4],(bj+4)*cell),od=P(bi*cell,H[(bj+4)*N+bi],(bj+4)*cell);
+        if(oa&&ob&&oc&&od)items.push({d:Math.min(oa[2],ob[2],oc[2],od[2])-2,k:3,p:[oa,ob,oc,od]})}}}
+  else{for(j=0;j<N-1;j++)for(i=0;i<N-1;i++)addQuad(i,j,1,false)}
+  if(o.floor){for(j=0;j<N-2;j+=2)for(i=0;i<N-2;i+=2){var ok=1,pts=[],dd=0,cs=[[i,j],[i+2,j],[i+2,j+2],[i,j+2]],q,id2,gap,fz,p2;
+      for(q=0;q<4;q++){id2=cs[q][1]*N+cs[q][0];gap=W.FL[id2]-H[id2];if(gap<3||gap>650){ok=0;break}fz=Math.round(W.FL[id2]/40)*40;p2=P(cs[q][0]*cell,fz,cs[q][1]*cell);if(!p2){ok=0;break}pts.push(p2);dd+=p2[2]}
+      if(ok)items.push({d:dd/4-1,k:1,p:pts})}}
+  if(o.route){var R=o.route,KK=100,prev=null,t,q2,p3,mg;
+    for(k=0;k<=KK;k++){t=lerp(R.from||0,R.to==null?1:R.to,k/KK);q2=W.route(t);p3=P(q2[0],q2[1]+(R.lift||0),q2[2]);
+      if(prev&&p3){mg=R.mode==='margin'?W.marginAt(t):1;items.push({d:(prev[2]+p3[2])/2-3,k:2,a:prev,b:p3,seen:mg<=0,mode:R.mode,dash:R.dashAfter!=null&&t>R.dashAfter})}
+      prev=p3}}
+  var mk=o.markers||[];
+  mk.forEach(function(m){var p0=P(m.pos[0],W.hS(m.pos[0],m.pos[2]),m.pos[2]),p1=P(m.pos[0],W.hS(m.pos[0],m.pos[2])+(m.h||0),m.pos[2]);if(p0&&p1)items.push({d:p0[2]-4,k:4,m:m,p0:p0,p1:p1})});
+  (o.vec||[]).forEach(function(L){var pts=L.pts,q,pv=null;
+    for(q=0;q<pts.length;q++){var vx=pts[q][0],vz=pts[q][1],pp=P(vx,W.hS(vx,vz)+3,vz);
+      if(pv&&pp&&!(L.dash&&((q>>1)&1)))items.push({d:(pv[2]+pp[2])/2-2,k:5,a:pv,b:pp,col:L.col,wd:L.w});
+      pv=pp}});
+  (o.structs||[]).forEach(function(st){var ex=o.sx||1,g=W.hS(st.x,st.z),hw=st.w*ex/2,hd=st.d*ex/2,hh=st.h*ex,cs=[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]],bb=[],tt=[],q,ok=1,dd=0;
+    for(q=0;q<4;q++){var pb=P(st.x+cs[q][0],g,st.z+cs[q][1]),pt=P(st.x+cs[q][0],g+hh,st.z+cs[q][1]);if(!pb||!pt){ok=0;break}bb.push(pb);tt.push(pt);dd+=pb[2]}
+    if(ok)items.push({d:dd/4-3,k:6,b:bb,t:tt,col:st.col})});
+  items.sort(function(a,b){return b.d-a.d});
+  items.forEach(function(it){
+    if(it.k===0){ctx.fillStyle=it.c;ctx.strokeStyle=it.c;ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(it.p[0][0],it.p[0][1]);ctx.lineTo(it.p[1][0],it.p[1][1]);ctx.lineTo(it.p[2][0],it.p[2][1]);ctx.lineTo(it.p[3][0],it.p[3][1]);ctx.closePath();ctx.fill();ctx.stroke()}
+    else if(it.k===1){ctx.beginPath();ctx.moveTo(it.p[0][0],it.p[0][1]);for(var z=1;z<4;z++)ctx.lineTo(it.p[z][0],it.p[z][1]);ctx.closePath();ctx.fillStyle='rgba(255,74,87,.11)';ctx.fill();ctx.strokeStyle='rgba(255,110,120,.4)';ctx.lineWidth=.8;ctx.stroke()}
+    else if(it.k===3){ctx.beginPath();ctx.moveTo(it.p[0][0],it.p[0][1]);for(var z2=1;z2<4;z2++)ctx.lineTo(it.p[z2][0],it.p[z2][1]);ctx.closePath();ctx.strokeStyle='rgba(63,224,210,.16)';ctx.lineWidth=1.1;ctx.stroke()}
+    else if(it.k===2){var wd=clamp(2200/((it.a[2]+it.b[2])/2),1.6,9),col=it.mode==='margin'?(it.seen?'255,74,87':'63,224,210'):'255,177,59';
+      ctx.setLineDash(it.dash?[wd*2,wd*2]:[]);ctx.lineCap='round';ctx.strokeStyle='rgba('+col+',.28)';ctx.lineWidth=wd*2.6;ctx.beginPath();ctx.moveTo(it.a[0],it.a[1]);ctx.lineTo(it.b[0],it.b[1]);ctx.stroke();
+      ctx.strokeStyle='rgba('+col+','+(it.dash?.7:1)+')';ctx.lineWidth=wd;ctx.beginPath();ctx.moveTo(it.a[0],it.a[1]);ctx.lineTo(it.b[0],it.b[1]);ctx.stroke();ctx.setLineDash([])}
+    else if(it.k===5){ctx.strokeStyle=it.col;ctx.lineWidth=clamp(it.wd*1500/((it.a[2]+it.b[2])/2),1,it.wd*3.2);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(it.a[0],it.a[1]);ctx.lineTo(it.b[0],it.b[1]);ctx.stroke()}
+    else if(it.k===6){var sd=[0,1,2,3].map(function(q){var q2=(q+1)&3;return{d:(it.b[q][2]+it.b[q2][2])/2,p:[it.b[q],it.b[q2],it.t[q2],it.t[q]]}}).sort(function(a,b){return b.d-a.d}),cc=hex(it.col);
+      sd.forEach(function(f,qi){ctx.beginPath();ctx.moveTo(f.p[0][0],f.p[0][1]);for(var z5=1;z5<4;z5++)ctx.lineTo(f.p[z5][0],f.p[z5][1]);ctx.closePath();var sh=.36+.12*qi;ctx.fillStyle=rgb([cc[0]*sh,cc[1]*sh,cc[2]*sh]);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.32)';ctx.lineWidth=.8;ctx.stroke()});
+      ctx.beginPath();ctx.moveTo(it.t[0][0],it.t[0][1]);for(var z6=1;z6<4;z6++)ctx.lineTo(it.t[z6][0],it.t[z6][1]);ctx.closePath();ctx.fillStyle=it.col;ctx.fill();ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=1.1;ctx.stroke()}
+    else if(it.k===4){var m=it.m;ctx.strokeStyle=m.color;ctx.lineWidth=clamp(1800/it.p0[2],1.5,4);ctx.beginPath();ctx.moveTo(it.p0[0],it.p0[1]);ctx.lineTo(it.p1[0],it.p1[1]);ctx.stroke();
+      var rr=clamp(60000/it.p0[2],5,26);ctx.beginPath();ctx.arc(it.p1[0],it.p1[1],rr,0,TAU);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fill();ctx.stroke();
+      if(m.rings){ctx.setLineDash([8,8]);ctx.strokeStyle=m.color;ctx.globalAlpha=.55;m.rings.forEach(function(R2){ctx.beginPath();var st=0,q3;for(q3=0;q3<=48;q3++){var an=q3/48*TAU,pp=P(m.pos[0]+Math.cos(an)*R2,W.hS(m.pos[0]+Math.cos(an)*R2,m.pos[2]+Math.sin(an)*R2)+4,m.pos[2]+Math.sin(an)*R2);if(!pp){st=0;continue}if(!st){ctx.moveTo(pp[0],pp[1]);st=1}else ctx.lineTo(pp[0],pp[1])}ctx.stroke()});ctx.setLineDash([]);ctx.globalAlpha=1}}});
+  if(o.nearFill){var ng=ctx.createLinearGradient(0,h*.6,0,h);ng.addColorStop(0,'rgba('+o.nearFill+',0)');ng.addColorStop(1,'rgba('+o.nearFill+',1)');ctx.fillStyle=ng;ctx.fillRect(0,h*.6,w,h*.4+1)}
+  if(o.post)o.post(ctx,{P:P,w:w,h:h,foc:foc,f:f,r:r,u:u});
+  /* labels */
+  (o.labels||[]).forEach(function(lb){var p=P(lb.pos[0],lb.pos[1],lb.pos[2]);if(!p)return;var fs=Math.round(w*.0135);ctx.font='500 '+fs+'px "IBM Plex Mono",monospace';var tw=ctx.measureText(lb.text).width+fs*1.2,lx=p[0]-tw/2,ly=p[1]-fs*4.2;
+    ctx.strokeStyle=lb.color;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0],ly+fs*1.7);ctx.stroke();ctx.fillStyle='rgba(6,11,16,.82)';ctx.fillRect(lx,ly,tw,fs*1.7);ctx.strokeRect(lx,ly,tw,fs*1.7);ctx.fillStyle=lb.color;ctx.fillText(lb.text,lx+fs*.6,ly+fs*1.2)});
+  if(o.drone){var dx2=w*(o.drone.x||.5),dy2=h*(o.drone.y||.7),sc=o.drone.s||1;ctx.save();ctx.translate(dx2,dy2);ctx.scale(sc,sc);
+    var g2=ctx.createRadialGradient(0,0,2,0,0,70);g2.addColorStop(0,'rgba(255,177,59,.45)');g2.addColorStop(1,'rgba(255,177,59,0)');ctx.fillStyle=g2;ctx.fillRect(-70,-70,140,140);
+    ctx.fillStyle='#10161c';ctx.strokeStyle='#ffb13b';ctx.lineWidth=1.7;ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(-46,7);ctx.lineTo(-10,-8);ctx.lineTo(10,-8);ctx.lineTo(46,7);ctx.lineTo(27,10);ctx.lineTo(0,3);ctx.lineTo(-27,10);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-8,-6);ctx.lineTo(-12,-23);ctx.lineTo(-4,-8);ctx.moveTo(8,-6);ctx.lineTo(12,-23);ctx.lineTo(4,-8);ctx.stroke();
+    ctx.beginPath();ctx.ellipse(0,-6,7,5,0,0,TAU);ctx.fill();ctx.stroke();
+    var g3=ctx.createRadialGradient(0,-5,0,0,-5,11);g3.addColorStop(0,'rgba(255,130,80,.95)');g3.addColorStop(1,'rgba(255,130,80,0)');ctx.fillStyle=g3;ctx.beginPath();ctx.arc(0,-5,11,0,TAU);ctx.fill();ctx.restore()}
+  if(o.vig){var vg=ctx.createRadialGradient(w/2,h/2,h*.35,w/2,h/2,h*.95);vg.addColorStop(0,'rgba(255,40,55,0)');vg.addColorStop(1,o.vig);ctx.fillStyle=vg;ctx.fillRect(0,0,w,h)}
+  if(o.dim){ctx.fillStyle='rgba(5,9,13,'+o.dim+')';ctx.fillRect(0,0,w,h)}}
+
+/* ---------- top-down map renderer ---------- */
+var PAL={alpine:[[0,'#0d2128'],[500,'#27414b'],[1000,'#5d7885'],[1500,'#a8bcc6']],arid:[[0,'#2c1f15'],[350,'#6a4a2e'],[700,'#b0834f'],[1100,'#e0c08a']],coast:[[0,'#16323a'],[300,'#2f5a58'],[700,'#6d8a78'],[1100,'#c3cdbf']]};
+function map(cv,W,o){
+  var ctx=cv.getContext('2d'),w=cv.width,h=cv.height,sx=(o.x1-o.x0)/w,sz=(o.z1-o.z0)/h,pal=(PAL[o.pal||'alpine']).map(function(s){return[s[0],hex(s[1])]}),hs=new Float32Array((w+2)*(h+2)),px,py;
+  for(py=-1;py<=h;py++)for(px=-1;px<=w;px++)hs[(py+1)*(w+2)+px+1]=W.hAt((o.x0+px*sx)/S,(o.z1-py*sz)/S);
+  var img=ctx.createImageData(w,h),d=img.data,L=[-.55,.7,.45],ln=Math.hypot(L[0],L[1],L[2]);L=L.map(function(v){return v/ln});
+  function ramp(hh){for(var k=1;k<pal.length;k++){if(hh<=pal[k][0])return mix(pal[k-1][1],pal[k][1],(hh-pal[k-1][0])/(pal[k][0]-pal[k-1][0]))}return pal[pal.length-1][1]}
+  var ci=o.ci||50;
+  for(py=0;py<h;py++)for(px=0;px<w;px++){
+    var id=(py+1)*(w+2)+px+1,hh=hs[id],gx=(hs[id+1]-hs[id-1])/(2*sx),gz=(hs[id-(w+2)]-hs[id+(w+2)])/(2*sz),nl=Math.sqrt(gx*gx+1+gz*gz),lam=Math.max(0,(-gx*L[0]+L[1]-gz*L[2])/nl),
+        c=ramp(hh),fct=.45+.85*lam;c=[c[0]*fct,c[1]*fct,c[2]*fct];
+    if(o.sea!=null&&hh<o.sea)c=mix(hex('#0a2a44'),hex('#12405f'),lam);
+    var v=hh/ci,fr=v-Math.floor(v),gm=Math.hypot(gx,gz);
+    if(fr*ci<gm*sx*.9+.0001&&gm>.02){var a=(Math.floor(v)%5===0)?.36:.14;c=mix(c,[255,255,255],a)}
+    if(o.tint&&W.M){var m=W.mS(o.x0+px*sx,o.z1-py*sz);if(m<2){c=mix(c,[255,60,72],.42);if(((px+py)&7)<2)c=mix(c,[255,60,72],.25)}}
+    var q=(py*w+px)*4;d[q]=c[0];d[q+1]=c[1];d[q+2]=c[2];d[q+3]=255}
+  ctx.putImageData(img,0,0);
+  function T(x,z){return[(x-o.x0)/sx,(o.z1-z)/sz]}
+  if(o.radar){var rp=T(W.rad[0],W.rad[2]);ctx.setLineDash([6,6]);ctx.strokeStyle='rgba(255,110,120,.8)';ctx.lineWidth=Math.max(1,w/400);[o.radar.r||3000].forEach(function(R){ctx.beginPath();ctx.arc(rp[0],rp[1],R/sx,0,TAU);ctx.stroke()});ctx.setLineDash([]);
+    ctx.fillStyle='#ff4a57';ctx.beginPath();ctx.arc(rp[0],rp[1],Math.max(3,w/90),0,TAU);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.4;ctx.stroke()}
+  if(o.zones||o.vec||o.structs){
+    (o.zones||[]).forEach(function(Z){ctx.beginPath();Z.poly.forEach(function(pg,kk){var qq=T(pg[0],pg[1]);if(kk)ctx.lineTo(qq[0],qq[1]);else ctx.moveTo(qq[0],qq[1])});ctx.closePath();ctx.fillStyle='rgba('+Z.col.join(',')+','+(Z.a*.9)+')';ctx.fill()});
+    (o.vec||[]).forEach(function(L){ctx.strokeStyle=L.col;ctx.lineWidth=Math.max(1.3,w/250)*(L.w/2.2);ctx.lineCap='round';ctx.beginPath();var on=false;L.pts.forEach(function(pg,kk){var qq=T(pg[0],pg[1]);if(L.dash&&((kk>>1)&1)){on=false;return}if(!on){ctx.moveTo(qq[0],qq[1]);on=true}else ctx.lineTo(qq[0],qq[1])});ctx.stroke()});
+    (o.structs||[]).forEach(function(st){var qq=T(st.x,st.z),zs=Math.max(2.8,w/105);ctx.fillStyle=st.col;ctx.strokeStyle='#05090d';ctx.lineWidth=1;ctx.fillRect(qq[0]-zs/2,qq[1]-zs/2,zs,zs);ctx.strokeRect(qq[0]-zs/2,qq[1]-zs/2,zs,zs)})}
+  if(o.route){var K=120,k,prev=null,t,q2,p,mg;ctx.lineCap='round';
+    for(k=0;k<=K;k++){t=lerp(o.route.from||0,o.route.to==null?1:o.route.to,k/K);q2=W.route(t);p=T(q2[0],q2[2]);
+      if(prev){mg=o.route.mode==='margin'?W.marginAt(t):(o.route.mode==='amber'?1:1);var col=o.route.mode==='margin'?(mg<=0?'255,74,87':'63,224,210'):'255,177,59';
+        ctx.strokeStyle='rgba('+col+',.3)';ctx.lineWidth=Math.max(4,w/120);ctx.beginPath();ctx.moveTo(prev[0],prev[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();
+        ctx.strokeStyle='rgb('+col+')';ctx.lineWidth=Math.max(1.8,w/280);ctx.beginPath();ctx.moveTo(prev[0],prev[1]);ctx.lineTo(p[0],p[1]);ctx.stroke()}
+      prev=p}
+    if(o.route.pins!==false){var s0=T.apply(null,[W.route(o.route.from||0)[0],W.route(o.route.from||0)[2]]),e0=W.route(o.route.to==null?1:o.route.to),s1=T(e0[0],e0[2]);
+      ctx.fillStyle='#10161c';ctx.strokeStyle='#fff';ctx.lineWidth=1.6;[s0].forEach(function(pp){ctx.beginPath();ctx.arc(pp[0],pp[1],Math.max(4,w/80),0,TAU);ctx.fill();ctx.stroke()});
+      ctx.fillStyle='#3fe0d2';ctx.beginPath();var rr=Math.max(5,w/70);ctx.moveTo(s1[0],s1[1]-rr);ctx.lineTo(s1[0]+rr,s1[1]);ctx.lineTo(s1[0],s1[1]+rr);ctx.lineTo(s1[0]-rr,s1[1]);ctx.closePath();ctx.fill();ctx.strokeStyle='#fff';ctx.stroke()}}
+  if(o.you!=null){var yq=W.route(o.you),yp=T(yq[0],yq[2]),y2=W.route(Math.min(1,o.you+.01)),y2p=T(y2[0],y2[2]),ang=Math.atan2(y2p[1]-yp[1],y2p[0]-yp[0]);ctx.save();ctx.translate(yp[0],yp[1]);ctx.rotate(ang);
+    ctx.fillStyle='#ffb13b';ctx.strokeStyle='#10161c';ctx.lineWidth=2;var sz2=Math.max(6,w/55);ctx.beginPath();ctx.moveTo(sz2,0);ctx.lineTo(-sz2*.7,sz2*.7);ctx.lineTo(-sz2*.4,0);ctx.lineTo(-sz2*.7,-sz2*.7);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}
+  if(o.scale){var sb=T(o.x0+sx*20,o.z0+sz*20),len=1000/sx;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(sb[0],sb[1]);ctx.lineTo(sb[0]+len,sb[1]);ctx.stroke();ctx.fillStyle='#fff';ctx.font='500 '+Math.round(w*.022)+'px "IBM Plex Mono",monospace';ctx.fillText('1 km',sb[0],sb[1]-8)}
+  if(o.dim){ctx.fillStyle='rgba(5,9,13,'+o.dim+')';ctx.fillRect(0,0,w,h)}}
+
+/* ---------- globe ---------- */
+function globe(cv,o){
+  var ctx=cv.getContext('2d'),w=cv.width,h=cv.height,cx=w*o.cx,cy=h*o.cy,R=Math.min(w,h)*o.r,rot=o.rot,tilt=o.tilt,nl=Noise(5),g;
+  g=ctx.createRadialGradient(cx,cy,R*.2,cx,cy,R*2.2);g.addColorStop(0,'#0f2a3a');g.addColorStop(.4,'#08141f');g.addColorStop(1,'#04080c');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  var rs=rng(4),k;ctx.fillStyle='rgba(255,255,255,.55)';for(k=0;k<90;k++)ctx.fillRect(rs()*w,rs()*h,1.2,1.2);
+  g=ctx.createRadialGradient(cx,cy,R*.96,cx,cy,R*1.2);g.addColorStop(0,'rgba(80,200,230,.38)');g.addColorStop(1,'rgba(80,200,230,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,R*1.2,0,TAU);ctx.fill();
+  g=ctx.createRadialGradient(cx-R*.35,cy-R*.35,R*.1,cx,cy,R);g.addColorStop(0,'#15405a');g.addColorStop(1,'#07161f');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,R,0,TAU);ctx.fill();
+  function proj(lat,lon){var la=lat*Math.PI/180,lo=(lon-rot)*Math.PI/180,x=Math.cos(la)*Math.sin(lo),y=Math.sin(la),z=Math.cos(la)*Math.cos(lo),y2=y*Math.cos(tilt)-z*Math.sin(tilt),z2=y*Math.sin(tilt)+z*Math.cos(tilt);return[cx+x*R,cy-y2*R,z2]}
+  var lat,lon;
+  for(lat=-84;lat<=84;lat+=2.6){var step=2.6/Math.max(.2,Math.cos(lat*Math.PI/180));for(lon=-180;lon<180;lon+=step){if(nl((lon+180)/60,(lat+90)/45,4)<.52)continue;var p=proj(lat,lon);if(p[2]<=0)continue;ctx.fillStyle='rgba(86,214,205,'+(.22+.6*p[2])+')';var rr=R*.0085*(.5+p[2]);ctx.fillRect(p[0]-rr/2,p[1]-rr/2,rr,rr)}}
+  ctx.strokeStyle='rgba(255,255,255,.08)';ctx.lineWidth=1;
+  for(lat=-60;lat<=60;lat+=30){ctx.beginPath();var on=0;for(lon=-180;lon<=180;lon+=4){var p2=proj(lat,lon);if(p2[2]<=0){on=0;continue}if(!on){ctx.moveTo(p2[0],p2[1]);on=1}else ctx.lineTo(p2[0],p2[1])}ctx.stroke()}
+  for(lon=-180;lon<180;lon+=30){ctx.beginPath();var on2=0;for(lat=-88;lat<=88;lat+=4){var p3=proj(lat,lon);if(p3[2]<=0){on2=0;continue}if(!on2){ctx.moveTo(p3[0],p3[1]);on2=1}else ctx.lineTo(p3[0],p3[1])}ctx.stroke()}
+  var arcs=o.arcs||[];arcs.forEach(function(a){var p1=proj(a[0],a[1]),p2=proj(a[2],a[3]);if(p1[2]<=0||p2[2]<=0)return;var mx=(p1[0]+p2[0])/2,my=(p1[1]+p2[1])/2;ctx.strokeStyle='rgba(255,177,59,.6)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p1[0],p1[1]);ctx.quadraticCurveTo(cx+(mx-cx)*1.35,cy+(my-cy)*1.35,p2[0],p2[1]);ctx.stroke();ctx.fillStyle='#ffb13b';[p1,p2].forEach(function(q){ctx.beginPath();ctx.arc(q[0],q[1],2.4,0,TAU);ctx.fill()})});
+  if(o.marker){var m=proj(o.marker[0],o.marker[1]);if(m[2]>0){ctx.strokeStyle='#ffb13b';[R*.03,R*.06,R*.1].forEach(function(r2,i){ctx.globalAlpha=1-i*.28;ctx.lineWidth=2;ctx.beginPath();ctx.arc(m[0],m[1],r2,0,TAU);ctx.stroke()});ctx.globalAlpha=1;ctx.fillStyle='#ffb13b';ctx.beginPath();ctx.arc(m[0],m[1],R*.012,0,TAU);ctx.fill();
+    if(o.label){var fs=Math.round(w*(o.fs||.016));ctx.font='500 '+fs+'px "IBM Plex Mono",monospace';var t=o.label,tw=ctx.measureText(t).width+fs*1.2,lx=o.left?m[0]-R*.14-tw:m[0]+R*.14,ly=m[1]-R*.28;ctx.strokeStyle='#ffb13b';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(m[0]+(o.left?-1:1)*R*.06,m[1]-R*.05);ctx.lineTo(lx,ly+fs*.85);ctx.stroke();ctx.fillStyle='rgba(6,11,16,.85)';ctx.fillRect(lx,ly,tw,fs*1.7);ctx.strokeRect(lx,ly,tw,fs*1.7);ctx.fillStyle='#ffb13b';ctx.fillText(t,lx+fs*.6,ly+fs*1.2)}}}}
+
+/* ---------- small helpers: scrubber, QR, layer stack ---------- */
+function scrub(cv,W){var ctx=cv.getContext('2d'),w=cv.width,h=cv.height,K=W.ms.length,k;for(k=0;k<K;k++){ctx.fillStyle=W.ms[k]<=0?'#ff4a57':'#3fe0d2';ctx.fillRect(k/K*w,h*.2,w/K+1,h*.6)}
+  ctx.fillStyle='#fff';ctx.fillRect(w*.62,0,3,h);ctx.beginPath();ctx.moveTo(w*.62-7,0);ctx.lineTo(w*.62+10,0);ctx.lineTo(w*.62+1.5,9);ctx.fill()}
+function qr(cv){var ctx=cv.getContext('2d'),n=29,m=cv.width/n,r=rng(21),i,j;ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.fillStyle='#0a0f14';
+  function fin(x,y){ctx.fillRect(x*m,y*m,7*m,7*m);ctx.fillStyle='#fff';ctx.fillRect((x+1)*m,(y+1)*m,5*m,5*m);ctx.fillStyle='#0a0f14';ctx.fillRect((x+2)*m,(y+2)*m,3*m,3*m)}
+  for(j=0;j<n;j++)for(i=0;i<n;i++){if((i<8&&j<8)||(i>n-9&&j<8)||(i<8&&j>n-9))continue;if(r()>.5)ctx.fillRect(i*m,j*m,m+.5,m+.5)}
+  fin(0,0);fin(n-7,0);fin(0,n-7)}
+function stack(svg){var defs='',lay=[
+  {n:'Radar floor · voxels',c:'#ff4a57',pat:'v'},{n:'Recon scan · splats',c:'#c79bff',pat:'s'},{n:'Facilities · metadata',c:'#9aa9ff',pat:'b'},{n:'Exercise · vector tiles',c:'#f2d16b',pat:'x'},{n:'Terrain · elevation',c:'#3fe0d2',pat:'t'},{n:'Imagery · satellite',c:'#d9a15f',pat:'i'}],out='',k;
+  defs+='<defs><pattern id="pv" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="22" height="22" fill="rgba(255,74,87,.35)" stroke="#ff4a57" stroke-width="1.4"/></pattern>'+
+   '<pattern id="pb" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="rgba(154,169,255,.06)"/><rect x="6" y="8" width="14" height="22" fill="rgba(154,169,255,.5)" stroke="#9aa9ff"/><rect x="24" y="16" width="10" height="14" fill="rgba(154,169,255,.5)" stroke="#9aa9ff"/></pattern>'+
+   '<pattern id="pt" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="rgba(63,224,210,.07)"/><path d="M0 30 Q15 10 30 30 T60 30 M0 46 Q15 30 30 46 T60 46 M0 14 Q15 -4 30 14 T60 14" fill="none" stroke="#3fe0d2" stroke-width="1.6"/></pattern>'+
+   '<pattern id="ps" width="30" height="30" patternUnits="userSpaceOnUse"><rect width="30" height="30" fill="rgba(199,155,255,.08)"/><circle cx="7" cy="8" r="4" fill="rgba(199,155,255,.6)"/><circle cx="20" cy="6" r="2.5" fill="rgba(199,155,255,.5)"/><circle cx="14" cy="20" r="5" fill="rgba(199,155,255,.5)"/><circle cx="25" cy="23" r="3" fill="rgba(199,155,255,.6)"/></pattern>'+
+   '<pattern id="px" width="70" height="70" patternUnits="userSpaceOnUse"><rect width="70" height="70" fill="rgba(242,209,107,.06)"/><path d="M0 50 C20 30 40 60 70 28" fill="none" stroke="#6fa8ff" stroke-width="2.6"/><path d="M0 18 L28 24 L50 8 L70 14" fill="none" stroke="#e6d9b8" stroke-width="2"/><path d="M38 70 L46 40 L66 46 Z" fill="rgba(205,215,255,.25)" stroke="#cdd7ff" stroke-dasharray="4 3"/></pattern>'+
+   '<linearGradient id="pi" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b4a2f"/><stop offset=".5" stop-color="#7a6a44"/><stop offset="1" stop-color="#2d4a45"/></linearGradient></defs>';
+  lay.forEach(function(l,idx){var y=135+idx*125,fill=l.pat==='i'?'url(#pi)':'url(#p'+l.pat+')';
+    out+='<g transform="translate(335 '+y+')"><g transform="matrix(.866 .5 -.866 .5 0 0)"><rect x="-125" y="-125" width="250" height="250" fill="'+fill+'" stroke="'+l.c+'" stroke-width="3" opacity=".95"/></g></g>';
+    out+='<line x1="560" y1="'+y+'" x2="620" y2="'+y+'" stroke="'+l.c+'" stroke-width="2"/><text x="630" y="'+(y+7)+'" fill="#e7edf3" font-size="21" font-family="IBM Plex Mono,monospace">'+l.n+'</text>'});
+  svg.innerHTML=defs+out}
+
+/* ---------- showcase data: vector layers, facilities, splat site, blueprint graph ---------- */
+function inPoly(Pg,x,z){var c=false,i,j,a,b;for(i=0,j=Pg.length-1;i<Pg.length;j=i++){a=Pg[i];b=Pg[j];if(((a[1]>z)!==(b[1]>z))&&(x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]))c=!c}return c}
+var CAT={power:'#ffb13b',comms:'#7fb2ff',shelter:'#e7edf3',storage:'#b9a0ff'};
+function lensCol(s,mode){return mode==='category'?CAT[s.cat]:(s.exp>0?'#3fe0d2':'#ff4a57')}
+var SITE=[{n:'Relay shed',x:-8,z:4,w:16,d:10,h:7,cat:'shelter',wall:[176,166,148],roof:[84,94,108]},
+  {n:'Store',x:12,z:-6,w:9,d:7,h:5,cat:'storage',wall:[160,150,134],roof:[128,70,54]},
+  {n:'Generator',x:6,z:12,w:5,d:4,h:3,cat:'power',wall:[96,108,84],roof:[70,78,64]},
+  {n:'Relay mast',x:-16,z:-12,w:3,d:3,h:26,cat:'comms'}];
+function buildVec(W){var S=W.S,i,v,riv=[],rd=[],B=W.route(.93),zp=[],ze=[],k,an;
+  for(i=0;i<=120;i++){v=.02+i/120*.96;riv.push([(W.xc(v)+.012+.006*Math.sin(v*31))*S,v*S]);rd.push([(W.xc(v)-.017+.004*Math.sin(v*23+1))*S,v*S])}
+  for(k=0;k<14;k++){an=k/14*TAU;zp.push([B[0]+Math.cos(an)*480,B[2]+Math.sin(an)*480])}
+  for(k=0;k<=96;k++){an=k/96*TAU;ze.push([B[0]+Math.cos(an)*480,B[2]+Math.sin(an)*480])}
+  return{lines:[{pts:riv,col:'rgba(111,168,255,.95)',w:2.6,name:'river'},{pts:rd,col:'rgba(238,226,196,.92)',w:2.1,name:'road'},{pts:ze,col:'rgba(205,215,255,.95)',w:1.8,name:'zone',dash:true}],zones:[{poly:zp,col:[205,215,255],a:.22}]}}
+var FAC=[];
+function buildFac(W){var S=W.S,r=rng(77),F=[],i,v,cats=['shelter','power','storage','comms','shelter','power','storage','shelter'],vs=[.13,.21,.3,.39,.5,.59,.68,.77],r0=W.runs[0],B=W.route(.93);
+  function add(x,z,w,d,h,cat,nm){F.push({x:x,z:z,w:w,d:d,h:h,cat:cat,name:nm})}
+  for(i=0;i<vs.length;i++){v=vs[i];add((W.xc(v)-.017)*S-(40+r()*60),v*S+(r()-.5)*70,10+r()*14,9+r()*9,6+r()*8,cats[i],'Structure '+(i+1))}
+  if(r0){var vm=lerp(.05,.93,((r0.a+r0.b)/2)/70);[[-.004,-120],[.004,150]].forEach(function(o,k){var x=(W.xc(vm)-.017+o[0])*S-60,z=vm*S+o[1],fl=W.floorAt(x,z)-W.hS(x,z);add(x,z,5,5,Math.max(12,fl+7),k?'power':'comms','Mast '+(k+1))})}
+  SITE.forEach(function(st){add(B[0]+st.x,B[2]+st.z,st.w,st.d,st.h,st.cat,st.n)});
+  F.forEach(function(st){st.exp=W.floorAt(st.x,st.z)-(W.hS(st.x,st.z)+st.h)});return F}
+function localWorld(W,cx,cz,half,N){var cell=2*half/(N-1),x0=cx-half,z0=cz-half,H=new Float32Array(N*N),gx=new Float32Array(N*N),gz=new Float32Array(N*N),i,j;
+  for(j=0;j<N;j++)for(i=0;i<N;i++)H[j*N+i]=W.hAt((x0+i*cell)/W.S,(z0+j*cell)/W.S);
+  for(j=0;j<N;j++)for(i=0;i<N;i++){var il=Math.max(0,i-1),ir=Math.min(N-1,i+1),jd=Math.max(0,j-1),ju=Math.min(N-1,j+1);gx[j*N+i]=(H[j*N+ir]-H[j*N+il])/((ir-il)*cell);gz[j*N+i]=(H[ju*N+i]-H[jd*N+i])/((ju-jd)*cell)}
+  function hS(x,z){var u=clamp(x/(2*half),0,1)*(N-1),v=clamp(z/(2*half),0,1)*(N-1),ii=Math.min(N-2,Math.floor(u)),jj=Math.min(N-2,Math.floor(v)),fu=u-ii,fv=v-jj,a=H[jj*N+ii],b=H[jj*N+ii+1],c=H[(jj+1)*N+ii],d=H[(jj+1)*N+ii+1];return a+(b-a)*fu+(c-a)*fv+(a-b-c+d)*fu*fv}
+  return{N:N,H:H,cell:cell,gx:gx,gz:gz,hS:hS,S:2*half}}
+/* a procedural stand-in for a photoreal capture: surface samples with a normal and a colour */
+function siteSamplers(){var P=[];
+  function bx(x,z,w,d,h,wall,roof,y0){y0=y0||0;P.push({a:w*d,c:roof,f:function(r){return[x+(r()-.5)*w,y0+h,z+(r()-.5)*d,0,1,0]}},{a:w*h,c:wall,f:function(r){return[x+(r()-.5)*w,y0+r()*h,z+d/2,0,0,1]}},{a:w*h,c:wall,f:function(r){return[x+(r()-.5)*w,y0+r()*h,z-d/2,0,0,-1]}},{a:d*h,c:wall,f:function(r){return[x+w/2,y0+r()*h,z+(r()-.5)*d,1,0,0]}},{a:d*h,c:wall,f:function(r){return[x-w/2,y0+r()*h,z+(r()-.5)*d,-1,0,0]}})}
+  function cy(x,z,rad,h,wall,top){P.push({a:TAU*rad*h,c:wall,f:function(r){var an=r()*TAU,cs=Math.cos(an),sn=Math.sin(an);return[x+cs*rad,r()*h,z+sn*rad,cs,0,sn]}},{a:Math.PI*rad*rad,c:top,f:function(r){var an=r()*TAU,rr=Math.sqrt(r())*rad;return[x+Math.cos(an)*rr,h,z+Math.sin(an)*rr,0,1,0]}})}
+  P.push({a:Math.PI*58*58*.12,g:1,c:[150,138,118],f:function(r){var an=r()*TAU,rr=Math.sqrt(r())*58;return[Math.cos(an)*rr,r()*.06,Math.sin(an)*rr,0,1,0]}});
+  SITE.forEach(function(st){if(st.cat==='comms')return;bx(st.x,st.z,st.w,st.d,st.h,st.wall,st.roof)});
+  cy(-16,-12,.5,26,[150,152,156],[150,152,156]);
+  P.push({a:18,c:[205,208,212],f:function(r){var an=r()*TAU,rr=Math.sqrt(r())*2.4,cs=Math.cos(an)*rr,sn=Math.sin(an)*rr;return[-16+cs*.75-sn*.31,24+sn*.878,-12-cs*.66-sn*.352,.58,.47,.66]}});
+  cy(-2,-14,3.2,4.5,[150,152,156],[120,124,128]);
+  bx(14,10,5.2,2.4,2.4,[74,86,58],[88,100,70]);
+  [[-12,-22],[-5.5,-22],[1,-22],[-12,-26],[-5.5,-26],[1,-26]].forEach(function(q){bx(q[0],q[1],5,2.4,.12,[30,44,74],[34,52,92],1.4)});
+  [[-27,-24,27,-24,0,-1],[27,-24,27,24,1,0],[27,24,-27,24,0,1],[-27,24,-27,-24,-1,0]].forEach(function(e){var len=Math.hypot(e[2]-e[0],e[3]-e[1]);P.push({a:len*1.0,c:[118,120,126],f:function(r){var t=r();return[e[0]+(e[2]-e[0])*t,r()*2,e[1]+(e[3]-e[1])*t,e[4],0,e[5]]}})});
+  var rb=rng(3),k;for(k=0;k<7;k++){(function(){var th0=rb()*TAU,rd=24+rb()*10,bxx=Math.cos(th0)*rd,bzz=Math.sin(th0)*rd,br=1.6+rb()*1;P.push({a:2*Math.PI*br*br,c:[58+rb()*14,76+rb()*14,42+rb()*10],f:function(r){var th=r()*TAU,ph=r()*1.4,dx=Math.cos(th)*Math.cos(ph),dy=Math.sin(ph),dz=Math.sin(th)*Math.cos(ph);return[bxx+dx*br,br*.9+dy*br,bzz+dz*br,dx,dy,dz]}})})()}
+  return P}
+function siteSplats(N,seed){var r=rng(seed),S=siteSamplers(),tot=0,out=[],L=[.5,.7,.4],ll=Math.hypot(L[0],L[1],L[2]);S.forEach(function(q){tot+=q.a});
+  S.forEach(function(q){var cnt=Math.max(2,Math.round(N*q.a/tot)),k,v,j,sh,c=q.c;for(k=0;k<cnt;k++){v=q.f(r);j=.78+.44*r();sh=.5+.7*Math.max(0,(v[3]*L[0]+v[4]*L[1]+v[5]*L[2])/ll);if(v[1]<.5&&!q.g)sh*=.82;
+    out.push([v[0],v[1],v[2],v[3],v[4],v[5],Math.min(255,c[0]*j*sh),Math.min(255,c[1]*j*sh),Math.min(255,c[2]*j*sh)])}});
+  out.ss=1.25*Math.sqrt(tot/Math.max(N,1));return out}
+function drawSplats(ctx,H,C,sp,cam){var n=sp.length,i,k,pr=[],ord=[],ss=sp.ss,R=H.r,U=H.u;
+  for(i=0;i<n;i++){var s0=sp[i],pp=H.P(C[0]+s0[0],C[1]+s0[1],C[2]+s0[2]);if(pp){pr[i]=pp;ord.push(i)}}
+  ord.sort(function(a,b){return pr[b][2]-pr[a][2]});
+  for(k=0;k<ord.length;k++){i=ord[k];var s2=sp[i],p2=pr[i],rpx=ss*H.foc/p2[2];if(rpx<.4)continue;
+    var vx=cam[0]-(C[0]+s2[0]),vy=cam[1]-(C[1]+s2[1]),vz=cam[2]-(C[2]+s2[2]),vl=Math.hypot(vx,vy,vz)||1,cs=Math.abs((s2[3]*vx+s2[4]*vy+s2[5]*vz)/vl),
+        dxs=s2[3]*R[0]+s2[4]*R[1]+s2[5]*R[2],dys=-(s2[3]*U[0]+s2[4]*U[1]+s2[5]*U[2]),dl=Math.hypot(dxs,dys)||1,ph=Math.atan2(-dxs/dl,dys/dl),
+        ry=rpx*Math.max(.34,cs),ca=Math.cos(ph),sa=Math.sin(ph),col=(s2[6]|0)+','+(s2[7]|0)+','+(s2[8]|0);
+    if(rpx>5){ctx.setTransform(ca*rpx*1.45,sa*rpx*1.45,-sa*ry*1.45,ca*ry*1.45,p2[0],p2[1]);ctx.fillStyle='rgba('+col+',.22)';ctx.beginPath();ctx.arc(0,0,1,0,TAU);ctx.fill()}
+    ctx.setTransform(ca*rpx,sa*rpx,-sa*ry,ca*ry,p2[0],p2[1]);ctx.fillStyle='rgba('+col+','+(rpx>5?.72:.9)+')';ctx.beginPath();ctx.arc(0,0,1,0,TAU);ctx.fill()}
+  ctx.setTransform(1,0,0,1,0,0)}
+function ringDraw(ctx,H,C,Rr){var k,on=false;ctx.beginPath();for(k=0;k<=72;k++){var an=k/72*TAU,p=H.P(C[0]+Math.cos(an)*Rr,C[1]+.4,C[2]+Math.sin(an)*Rr);if(!p){on=false;continue}if(!on){ctx.moveTo(p[0],p[1]);on=true}else ctx.lineTo(p[0],p[1])}
+  ctx.strokeStyle='rgba(63,224,210,.3)';ctx.lineWidth=8;ctx.stroke();ctx.strokeStyle='rgba(63,224,210,.95)';ctx.lineWidth=2.2;ctx.stroke()}
+function proxyDraw(ctx,H,C,po){SITE.forEach(function(st){var hw=st.w/2,hd=st.d/2,b=[],t=[],q,ok=1,cs=[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]];
+  for(q=0;q<4;q++){var pb=H.P(C[0]+st.x+cs[q][0],C[1],C[2]+st.z+cs[q][1]),pt=H.P(C[0]+st.x+cs[q][0],C[1]+st.h,C[2]+st.z+cs[q][1]);if(!pb||!pt){ok=0;break}b.push(pb);t.push(pt)}
+  if(!ok)return;var col=CAT[st.cat],pk=po.pick===st.n;ctx.strokeStyle=col;ctx.lineWidth=pk?2.8:1.5;ctx.globalAlpha=pk?1:.85;
+  ctx.beginPath();for(q=0;q<4;q++){var q2=(q+1)&3;ctx.moveTo(b[q][0],b[q][1]);ctx.lineTo(b[q2][0],b[q2][1]);ctx.moveTo(t[q][0],t[q][1]);ctx.lineTo(t[q2][0],t[q2][1]);ctx.moveTo(b[q][0],b[q][1]);ctx.lineTo(t[q][0],t[q][1])}ctx.stroke();
+  ctx.beginPath();ctx.moveTo(t[0][0],t[0][1]);for(q=1;q<4;q++)ctx.lineTo(t[q][0],t[q][1]);ctx.closePath();ctx.fillStyle=col;ctx.globalAlpha=pk?.4:.16;ctx.fill();ctx.globalAlpha=1})}
+function pinDraw(ctx,H,C,pn){var st=SITE.filter(function(x){return x.n===pn.name})[0],p=H.P(C[0]+st.x,C[1]+st.h,C[2]+st.z);if(!p)return;ctx.strokeStyle='#7fb2ff';ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(H.w*pn.to[0],H.h*pn.to[1]);ctx.stroke();ctx.fillStyle='#7fb2ff';ctx.beginPath();ctx.arc(p[0],p[1],4.5,0,TAU);ctx.fill()}
+function siteView(cv,W,o){var B=W.route(.93),half=380,LW=localWorld(W,B[0],B[2],half,129),g=LW.hS(half,half),C=[half,g,half],a=o.ang,cx=half+Math.sin(a)*o.dist,cz=half+Math.cos(a)*o.dist,cy=Math.max(LW.hS(cx,cz)+9,g+o.hgt),
+    ty=g+(o.look==null?7:o.look),dx=half-cx,dy=ty-cy,dz=half-cz,yaw=Math.atan2(dx,dz),pitch=Math.atan2(dy,Math.hypot(dx,dz)),cam=[cx,cy,cz],sp=siteSplats(o.N,o.seed||5);
+  terrain(cv,LW,{cam:cam,yaw:yaw,pitch:pitch,fov:o.fov||64,fogD:o.fogD||420,glowX:o.glowX||.5,sunRel:1.1,nearFill:'66,60,46',
+    post:function(ctx,H){drawSplats(ctx,H,C,sp,cam);if(o.ring)ringDraw(ctx,H,C,o.ring);if(o.proxy)proxyDraw(ctx,H,C,o.proxy);if(o.pin)pinDraw(ctx,H,C,o.pin)}})}
+function siteStructView(cv,W,o){var B=W.route(.93),half=380,LW=localWorld(W,B[0],B[2],half,129),g=LW.hS(half,half),a=o.ang,cx=half+Math.sin(a)*o.dist,cz=half+Math.cos(a)*o.dist,cy=Math.max(LW.hS(cx,cz)+9,g+o.hgt),
+    ty=g+(o.look==null?6:o.look),dx=half-cx,dy=ty-cy,dz=half-cz,yaw=Math.atan2(dx,dz),pitch=Math.atan2(dy,Math.hypot(dx,dz)),zone=[],k,an,ring=[];
+  var st=SITE.map(function(q){var f=FAC.filter(function(x){return x.name===q.n})[0];return{x:half+q.x,z:half+q.z,w:q.w,d:q.d,h:q.h,col:lensCol({cat:q.cat,exp:f?f.exp:1},o.mode)}});
+  for(k=0;k<=96;k++){an=k/96*TAU;ring.push([half+Math.cos(an)*30,half+Math.sin(an)*30])}
+  terrain(cv,LW,{cam:[cx,cy,cz],yaw:yaw,pitch:pitch,fov:o.fov||62,fogD:o.fogD||420,glowX:.5,sunRel:1.1,nearFill:'66,60,46',structs:st,sx:o.sx||1,sxMin:1,vec:[{pts:ring,col:'rgba(205,215,255,.95)',w:1.8,dash:true}],post:function(ctx,H){var C2=[half,g,half];if(o.dish)dishDraw(ctx,H,C2);if(o.ring)ringDraw(ctx,H,C2,o.ring);if(o.pin)pinDraw(ctx,H,C2,o.pin)}})}
+function dishDraw(ctx,H,C){var st=SITE.filter(function(x){return x.n==='Relay mast'})[0],cx=C[0]+st.x,cy=C[1]+st.h-1,cz=C[2]+st.z,u=[.75,0,-.66],v=[-.31,.878,-.352],k,pts=[],R=3.2;
+  for(k=0;k<28;k++){var an=k/28*TAU,ca=Math.cos(an)*R,sa=Math.sin(an)*R,p=H.P(cx+ca*u[0]+sa*v[0],cy+ca*u[1]+sa*v[1],cz+ca*u[2]+sa*v[2]);if(!p)return;pts.push(p)}
+  ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(k=1;k<28;k++)ctx.lineTo(pts[k][0],pts[k][1]);ctx.closePath();ctx.fillStyle='#c9ced4';ctx.fill();ctx.strokeStyle='#8b939b';ctx.lineWidth=1.4;ctx.stroke()}
+/* blueprint graph mock: real node and pin shapes, illustrative names */
+function bpGraph(svg){var PC={exec:'#f4f4f4',st:'#3a7bff',i64:'#2fe0b0',str:'#f23fd0',col:'#ffd23f',bool:'#c01c1c'},nodes,pin={},wires='',body='';
+  nodes=[
+   {id:'A',x:24,y:150,w:200,t:'Event Evaluate Style',hc:'#a82f2f',L:[],R:[{k:'ex',n:'',t:'exec'},{k:'pt',n:'Property Table',t:'st'},{k:'fid',n:'Feature Id',t:'i64'}]},
+   {id:'B',x:262,y:116,w:250,t:'Get Property String',hc:'#2b5fa0',L:[{k:'ex',n:'',t:'exec'},{k:'pt',n:'Property Table',t:'st'},{k:'nm',n:'Name',t:'str',lit:'category'},{k:'fid',n:'Feature Id',t:'i64'}],R:[{k:'ex',n:'',t:'exec'},{k:'val',n:'Value',t:'str'}]},
+   {id:'C',x:552,y:20,w:240,t:'Select',hc:'#3a7d4a',L:[{k:'sel',n:'Selection',t:'str'},{k:'o1',n:'power',t:'col',sw:CAT.power},{k:'o2',n:'comms',t:'col',sw:CAT.comms},{k:'o3',n:'shelter',t:'col',sw:CAT.shelter},{k:'o4',n:'storage',t:'col',sw:CAT.storage},{k:'o5',n:'default',t:'col',sw:'#7b8791'}],R:[{k:'ret',n:'Return Value',t:'col'}]},
+   {id:'D',x:552,y:296,w:240,t:'Make 3D Tiles Style',hc:'#1e6f6f',L:[{k:'show',n:'Show',t:'bool',chk:1},{k:'col',n:'Color',t:'col'}],R:[{k:'st',n:'Style',t:'st'}]},
+   {id:'E',x:826,y:196,w:160,t:'Return Node',hc:'#a82f2f',L:[{k:'ex',n:'',t:'exec'},{k:'rv',n:'Return Value',t:'st'}],R:[]}];
+  nodes.forEach(function(n){n.h=44+Math.max(n.L.length,n.R.length)*30+10;
+    n.L.forEach(function(p,i){pin[n.id+'.L.'+p.k]=[n.x+14,n.y+44+i*30+14]});n.R.forEach(function(p,i){pin[n.id+'.R.'+p.k]=[n.x+n.w-14,n.y+44+i*30+14]})});
+  function wire(a,b,c){var A=pin[a],B=pin[b],dx=Math.max(50,Math.abs(B[0]-A[0])*.5);wires+='<path d="M'+A[0]+' '+A[1]+' C'+(A[0]+dx)+' '+A[1]+' '+(B[0]-dx)+' '+B[1]+' '+B[0]+' '+B[1]+'" fill="none" stroke="'+c+'" stroke-width="3.2"/>'}
+  wire('A.R.ex','B.L.ex',PC.exec);wire('A.R.pt','B.L.pt',PC.st);wire('A.R.fid','B.L.fid',PC.i64);wire('B.R.val','C.L.sel',PC.str);wire('B.R.ex','E.L.ex',PC.exec);wire('C.R.ret','D.L.col',PC.col);wire('D.R.st','E.L.rv',PC.st);
+  function pinSvg(x,y,t,on){if(t==='exec')return '<path d="M'+(x-6)+' '+(y-8)+' L'+(x+7)+' '+y+' L'+(x-6)+' '+(y+8)+' Z" fill="'+(on?PC.exec:'none')+'" stroke="'+PC.exec+'" stroke-width="2"/>';return '<circle cx="'+x+'" cy="'+y+'" r="7" fill="'+(on?PC[t]:'#16191d')+'" stroke="'+PC[t]+'" stroke-width="2.4"/>'}
+  var used={};['A.R.ex','B.L.ex','A.R.pt','B.L.pt','A.R.fid','B.L.fid','B.R.val','C.L.sel','B.R.ex','E.L.ex','C.R.ret','D.L.col','D.R.st','E.L.rv'].forEach(function(k){used[k]=1});
+  nodes.forEach(function(n){body+='<rect x="'+n.x+'" y="'+n.y+'" width="'+n.w+'" height="'+n.h+'" rx="9" fill="#171b1f" stroke="#3a4148" stroke-width="1.6"/><path d="M'+n.x+' '+(n.y+36)+' V'+(n.y+9)+' Q'+n.x+' '+n.y+' '+(n.x+9)+' '+n.y+' H'+(n.x+n.w-9)+' Q'+(n.x+n.w)+' '+n.y+' '+(n.x+n.w)+' '+(n.y+9)+' V'+(n.y+36)+' Z" fill="'+n.hc+'"/><text x="'+(n.x+14)+'" y="'+(n.y+25)+'" fill="#fff" font-size="19" font-weight="600" font-family="IBM Plex Sans,sans-serif">'+n.t+'</text>';
+    n.L.forEach(function(p,i){var x=n.x+14,y=n.y+44+i*30+14;body+=pinSvg(x,y,p.t,used[n.id+'.L.'+p.k]);var tx=x+16;if(p.sw){body+='<rect x="'+(x+14)+'" y="'+(y-8)+'" width="16" height="16" rx="3" fill="'+p.sw+'"/>';tx=x+38}
+      if(p.chk)body+='<rect x="'+(x+14)+'" y="'+(y-9)+'" width="18" height="18" rx="3" fill="#0d0f11" stroke="#6b7781" stroke-width="1.6"/><path d="M'+(x+18)+' '+y+' l4 4 l7 -9" stroke="#fff" stroke-width="2.4" fill="none"/>',tx=x+40;
+      if(p.n)body+='<text x="'+tx+'" y="'+(y+6)+'" fill="#d7dee4" font-size="17" font-family="IBM Plex Sans,sans-serif">'+p.n+'</text>';
+      if(p.lit)body+='<rect x="'+(x+62)+'" y="'+(y-12)+'" width="'+(n.w-96)+'" height="24" rx="4" fill="#0d0f11" stroke="#59636d" stroke-width="1.2"/><text x="'+(x+70)+'" y="'+(y+5)+'" fill="#ff9ae6" font-size="15" font-family="IBM Plex Mono,monospace">'+p.lit+'</text>'});
+    n.R.forEach(function(p,i){var x=n.x+n.w-14,y=n.y+44+i*30+14;body+=pinSvg(x,y,p.t,used[n.id+'.R.'+p.k]);if(p.n)body+='<text x="'+(x-16)+'" y="'+(y+6)+'" text-anchor="end" fill="#d7dee4" font-size="17" font-family="IBM Plex Sans,sans-serif">'+p.n+'</text>'})});
+  svg.innerHTML='<rect x="238" y="4" width="568" height="316" rx="10" fill="rgba(217,180,90,.06)" stroke="#d9b45a" stroke-width="1.6" stroke-dasharray="7 6"/><text x="252" y="104" fill="#d9b45a" font-size="18" font-family="IBM Plex Mono,monospace">Lens: Category</text>'+wires+body}
+
+/* ---------- build everything ---------- */
+function go(){
+  var W;try{W=World({seed:24,ro:.13,rv:.4,hill:0,lat:0},129,false)}catch(e){return}
+  function $(id){return document.getElementById(id)}
+  function run(id,fn){var el=$(id);if(!el)return;try{fn(el)}catch(e){}}
+  var A=W.route(.05),B=W.route(.93),R=W.rad;
+  function chase(t,lookAhead){var p=W.route(t),q=W.route(Math.min(1,t+.012)),dx=q[0]-p[0],dz=q[2]-p[2],yaw=Math.atan2(dx,dz),dl=Math.hypot(dx,dz);
+    return{cam:[p[0]-dx/dl*70,p[1]+22,p[2]-dz/dl*70],yaw:yaw,pitch:-.05,pos:p}}
+  var MK=[{pos:[R[0],0,R[2]],h:80,color:'#ff4a57',rings:[1200,2800]},{pos:[B[0],0,B[2]],h:260,color:'#3fe0d2'}];
+  var VEC=buildVec(W);FAC=buildFac(W);
+  function fs(mode){return FAC.map(function(st){return{x:st.x,z:st.z,w:st.w,d:st.d,h:st.h,col:lensCol(st,mode)}})}
+  function thick(k){return VEC.lines.map(function(L){return{pts:L.pts,col:L.col,w:L.w*k,dash:L.dash}})}
+  run('c-wall',function(c){terrain(c,W,{cam:[W.S*(W.xc(.05)-.07),1250,W.S*.0],yaw:.05,pitch:-.2,fov:66,tint:false,floor:true,lod:true,route:{mode:'amber',dashAfter:null},markers:MK,vec:VEC.lines,zones:VEC.zones,structs:fs('exposure'),sx:4.5,glowX:.86,dim:.1})});
+  run('c-choose',function(c){globe(c,{cx:.33,cy:.52,r:.42,rot:7.3,tilt:46.1*Math.PI/180,marker:[46.1,7.3],label:'ALPINE VALLEY · 46.1°N 7.3°E',fs:.015,left:true,arcs:[[46.1,7.3,36,-112],[46.1,7.3,61,6.9],[46.1,7.3,35,139],[46.1,7.3,-33,151],[46.1,7.3,25,55]]});
+    var rr=c.getContext('2d');rr.fillStyle='rgba(5,9,13,.0)'});
+  run('c-t1',function(c){map(c,World({seed:W.cfg.seed,ro:W.cfg.ro,rv:W.cfg.rv,nohill:true,style:'alpine'},85,true),{x0:1000,x1:7000,z0:1500,z1:4875,pal:'alpine',ci:60})});
+  run('c-t2',function(c){map(c,World({seed:31,ro:.1,rv:.5,nohill:true,style:'arid'},85,true),{x0:600,x1:6600,z0:1000,z1:4375,pal:'arid',ci:50})});
+  run('c-t3',function(c){map(c,World({seed:44,ro:.1,rv:.5,nohill:true,style:'coast'},85,true),{x0:200,x1:6200,z0:2200,z1:5575,pal:'coast',ci:50,sea:70})});
+  run('c-d1',function(c){globe(c,{cx:.5,cy:.46,r:.5,rot:7.3,tilt:46.1*Math.PI/180,marker:[46.1,7.3],arcs:[]})});
+  run('c-d2',function(c){map(c,W,{x0:700,x1:7225,z0:-1500,z1:9500,pal:'alpine',ci:80,vec:VEC.lines})});
+  run('c-d3',function(c){var q0=chase(.03);terrain(c,W,{cam:[q0.cam[0],q0.pos[1]+420,q0.cam[2]-40],yaw:q0.yaw,pitch:-.3,fov:70,lod:true,floor:false,vec:VEC.lines,zones:VEC.zones,fogD:7000,glowX:.8})});
+  run('c-brief',function(c){terrain(c,W,{cam:[W.S*W.xc(.45)+400,3600,-3600],yaw:.1,pitch:-.45,fov:62,tint:true,floor:true,route:{mode:'amber',dashAfter:0},markers:MK,vec:VEC.lines,zones:VEC.zones,structs:fs('exposure'),sx:6,fogD:20000,sunRel:1.3,glowX:.3,
+    labels:[{pos:[R[0],R[1]+300,R[2]],text:'HILL 412 · RADAR',color:'#ff4a57'},{pos:[B[0],W.hS(B[0],B[2])+300,B[2]],text:'RIDGE 7 · RELAY',color:'#3fe0d2'},{pos:[A[0],A[1]+10,A[2]],text:'LAUNCH',color:'#ffffff'}]})});
+  var cA=chase(W.tA),cB=chase(W.tB);
+  run('c-flyA',function(c){terrain(c,W,{cam:cA.cam,yaw:cA.yaw,pitch:cA.pitch,fov:72,tint:false,floor:true,route:{mode:'margin',from:W.tA,to:Math.min(1,W.tA+.22),lift:0},markers:MK,vec:VEC.lines,structs:fs('exposure'),sx:2.6,fogD:5200,drone:{x:.5,y:.66,s:1.7},glowX:.5,sunRel:1.2})});
+  run('c-flyB',function(c){terrain(c,W,{cam:[cB.cam[0],cB.cam[1]+60,cB.cam[2]],yaw:cB.yaw,pitch:-.12,fov:72,tint:true,floor:true,route:{mode:'margin',from:W.tB,to:Math.min(1,W.tB+.2),lift:0},markers:MK,vec:VEC.lines,structs:fs('exposure'),sx:2.6,fogD:5200,drone:{x:.5,y:.62,s:1.7},vig:'rgba(255,40,55,.38)',glowX:.5,sunRel:1.2})});
+  var win={x0:300,x1:7900,z0:300,z1:7900};
+  run('c-mmA',function(c){var p=W.route(W.tA);map(c,W,{x0:p[0]-1500,x1:p[0]+1500,z0:p[2]-1500,z1:p[2]+1500,tint:true,radar:{r:3000},route:{mode:'margin',pins:false},you:W.tA,ci:80,vec:VEC.lines,structs:fs('exposure')})});
+  run('c-mmB',function(c){var p=W.route(W.tB);map(c,W,{x0:p[0]-1500,x1:p[0]+1500,z0:p[2]-1500,z1:p[2]+1500,tint:true,radar:{r:3000},route:{mode:'margin',pins:false},you:W.tB,ci:80,vec:VEC.lines,structs:fs('exposure')})});
+  run('c-aar',function(c){map(c,W,{x0:win.x0,x1:win.x1,z0:win.z0,z1:win.z1,tint:true,radar:{r:3000},route:{mode:'margin'},ci:100,scale:true,dim:.0,vec:VEC.lines,zones:VEC.zones,structs:fs('exposure')})});
+  run('c-scrub',function(c){scrub(c,W)});
+  run('c-qr',qr);
+  var K=W.ms.length,r0=W.runs[0],p1=$('pin1'),p2=$('pin2');
+  if(p1)p1.style.left=(r0?((r0.a+r0.b)/2/K*100):40)+'%';if(p2)p2.style.left='96%';if(p2)p2.style.transform='translateX(-100%)';
+  run('c-dev1',function(c){terrain(c,W,{cam:cA.cam,yaw:cA.yaw,pitch:cA.pitch,fov:72,floor:true,route:{mode:'margin',from:W.tA,to:Math.min(1,W.tA+.22)},markers:MK,fogD:5200,drone:{x:.5,y:.66,s:.9}})});
+  run('c-dev2',function(c){map(c,W,{x0:win.x0,x1:win.x1,z0:1500,z1:7200,tint:true,radar:{r:3000},route:{mode:'margin'},ci:100,you:.62})});
+  run('c-dev3',function(c){var p=W.route(W.tB);map(c,W,{x0:p[0]-1100,x1:p[0]+1100,z0:p[2]-2300,z1:p[2]+2300,tint:true,radar:{r:3000},route:{mode:'margin',pins:false},you:.7,ci:80})});
+  run('c-dark',function(c){terrain(c,W,{cam:cA.cam,yaw:cA.yaw,pitch:cA.pitch,fov:72,floor:true,route:{mode:'margin',from:W.tA,to:Math.min(1,W.tA+.22)},markers:MK,fogD:5200,drone:{x:.5,y:.66,s:1.7},dim:.18})});
+  /* showcase scenes: recon scan, relay scan, recap thumbnails, landing page, restyle */
+  run('c-pip',function(c){siteStructView(c,W,{ang:.6,dist:125,hgt:30,mode:'exposure',sx:2.4,fov:56,look:6,dish:1})});
+  run('c-k1',function(c){siteStructView(c,W,{ang:.55,dist:122,hgt:30,mode:'category',sx:2.4,fov:64,look:5,dish:1})});
+  run('c-k2',function(c){siteStructView(c,W,{ang:.82,dist:64,hgt:18,mode:'category',sx:1.5,fov:64,look:7,dish:1})});
+  run('c-k3',function(c){siteStructView(c,W,{ang:1.08,dist:30,hgt:8,mode:'category',sx:1.15,fov:64,look:9,dish:1,ring:17,pin:{name:'Relay mast',to:[.5,.42]}})});
+  run('c-s1',function(c){siteView(c,W,{ang:.55,dist:128,hgt:30,N:700,fov:64,look:5})});
+  run('c-s2',function(c){siteView(c,W,{ang:.82,dist:64,hgt:18,N:11000,fov:64,look:7})});
+  run('c-s3',function(c){siteView(c,W,{ang:1.08,dist:30,hgt:8,N:42000,fov:64,look:9,ring:17,proxy:{pick:'Relay mast'},pin:{name:'Relay mast',to:[.5,.42]}})});
+  run('c-r1',function(c){var q0=chase(.03);terrain(c,W,{cam:[q0.cam[0],q0.pos[1]+420,q0.cam[2]-40],yaw:q0.yaw,pitch:-.3,fov:70,lod:true,floor:false,fogD:7000,glowX:.8})});
+  run('c-r2',function(c){var q=chase(.5);terrain(c,W,{cam:[q.cam[0],q.pos[1]+260,q.cam[2]-120],yaw:q.yaw,pitch:-.42,fov:74,vec:thick(1.5),zones:VEC.zones,fogD:9000,glowX:.7})});
+  run('c-r3',function(c){siteView(c,W,{ang:.95,dist:34,hgt:10,N:30000,fov:62,look:8})});
+  run('c-r4',function(c){siteStructView(c,W,{ang:.75,dist:70,hgt:30,mode:'exposure',sx:1.6,fov:58})});
+  run('c-lp',function(c){var zc=W.route(W.tB)[2];map(c,W,{x0:300,x1:7900,z0:zc-2100,z1:zc+2100,tint:true,radar:{r:3000},route:{mode:'margin'},ci:120,vec:VEC.lines,zones:VEC.zones,structs:fs('exposure')})});
+  run('c-restyle',function(c){siteStructView(c,W,{ang:.55,dist:62,hgt:30,mode:'category',sx:1.5,fov:62})});
+  var hn=FAC.filter(function(st){return st.exp>0}).length;function tx(id,v){var e=$(id);if(e)e.textContent=v}tx('fac-h',hn);tx('fac-s',FAC.length-hn);tx('fac-n',FAC.length);var bp=$('bp');if(bp)bpGraph(bp);
+  var sv=$('stack');if(sv)stack(sv)}
+
+var ready=(document.fonts&&document.fonts.load)?Promise.race([Promise.all([document.fonts.load('500 20px "IBM Plex Mono"'),document.fonts.load('800 20px "Big Shoulders Display"')]),new Promise(function(r){setTimeout(r,1800)})]):Promise.resolve();
+ready.catch(function(){}).then(function(){setTimeout(go,30)});
+})();
+</script>

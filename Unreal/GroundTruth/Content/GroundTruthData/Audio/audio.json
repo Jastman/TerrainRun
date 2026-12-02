@@ -1,0 +1,52 @@
+{
+  "_doc": "Ground Truth sound (Source/GroundTruth/Audio/GTAudioSubsystem.cpp). Paths are relative to this folder. WAV only: 16/24-bit PCM or 32-bit float, mono or stereo, any rate. A missing file is skipped: engines and cues fall back to the procedural synth, music to silence. Gains 0..1; [lo, hi] ranges follow the drive (thrust blended with airspeed by speed_weight). Licences: LICENSES.md.",
+  "smoothing_s": 0.25,
+  "music": {
+    "crossfade_s": 2.5,
+    "_doc": "calm = the menu track (rebel_base_loop): the loading screens, Choose, Drop, Brief, and Debrief/Recap ('outro' falls back to it). flight = the mission track (AugustUltraAmbience): Launch to Scan, unless a 'missions' entry gives that mission its own. title: 'mission' (default) = the title screen (Wall, 'Press A to fly') plays the mission track muffled by a low-pass that sweeps open at the Launch; 'menu' = the title plays the calm menu track and only the entrance into the flight is filtered. lowpass: closed_hz = the cutoff while muffled, open_hz = where the sweep ends (the filter is then switched off), open_s / close_s = seconds to open at the Launch and to close again. loop_fade_s: for a track that is not a seamless loop, the seconds of its tail blended into its head at each wrap (the head then plays once, as an intro); rebel_base_loop is a seamless loop and needs none.",
+    "title": "mission",
+    "lowpass": { "closed_hz": 800, "open_hz": 22000, "open_s": 3.5, "close_s": 1.5 },
+    "calm":   { "file": "music/rebel_base_loop.wav",       "gain": 0.55 },
+    "flight": { "file": "music/august_ultra_ambience.wav", "gain": 0.40, "loop_fade_s": 8 },
+    "outro":  { "file": "music/outro.wav",  "gain": 0.55 },
+    "missions": {
+      "_doc": "A track of its own per mission (key = aircraft name, or a mission id, which wins). A missing file is skipped and that mission plays 'flight' (AugustUltraAmbience). Convert a take with Audio/prep_music_win.ps1 into music/. Swiss Alps = HALCYON on Lauterbrunnen; NYC / Glass Canyon = real_lantern_manhattan (a hidden candidate mission).",
+      "PETREL":  { "file": "music/mission_petrel_waimea.wav",         "gain": 0.4 },
+      "LANTERN": { "file": "music/mission_lantern_zion.wav",          "gain": 0.4 },
+      "HALCYON": { "file": "music/mission_halcyon_lauterbrunnen.wav", "gain": 0.4 },
+      "real_lantern_manhattan": { "file": "music/mission_lantern_manhattan.wav", "gain": 0.4 }
+    }
+  },
+  "engines": {
+    "HALCYON": { "synth": "Jet",        "layers": [ { "file": "engine/halcyon_loop.wav", "gain": [0.35, 0.9], "pitch": [0.85, 1.25], "speed_weight": 0.3 } ] },
+    "PETREL":  { "synth": "Prop",       "layers": [ { "file": "engine/petrel_loop.wav",  "gain": [0.35, 0.9], "pitch": [0.8, 1.3],   "speed_weight": 0.2 } ] },
+    "LANTERN": { "synth": "LargeRotor", "layers": [ { "file": "engine/lantern_loop.wav", "gain": [0.4, 0.9],  "pitch": [0.9, 1.15],  "speed_weight": 0.0 } ] },
+    "MOTH":    { "synth": "SmallRotor", "layers": [ { "file": "engine/moth_loop.wav",    "gain": [0.4, 0.9],  "pitch": [0.9, 1.3],   "speed_weight": 0.0 } ] }
+  },
+  "wind": { "file": "wind/wind_loop.wav", "gain": 0.5, "pitch": [0.85, 1.3] },
+  "cues": {
+    "gate_pass":        { "file": "sfx/gate_pass.wav",        "gain": 0.8 },
+    "gate_bullseye":    { "file": "sfx/gate_bullseye.wav",    "gain": 0.9 },
+    "gate_miss":        { "file": "sfx/gate_miss.wav",        "gain": 0.7 },
+    "crash":            { "file": "sfx/crash.wav",            "gain": 1.0 },
+    "finish":           { "file": "sfx/relay_reached.wav",    "gain": 0.9 },
+    "count_tick":       { "file": "sfx/autolaunch_tick.wav",  "gain": 0.7 },
+    "count_go":         { "file": "sfx/count_go.wav",         "gain": 0.8 },
+    "boost":            { "file": "sfx/boost_cue.wav",        "gain": 0.75 },
+    "slow":             { "file": "sfx/slow_cue.wav",         "gain": 0.65 },
+    "ui_move":          { "file": "sfx/ui_move.wav",          "gain": 0.50 },
+    "ui_confirm":       { "file": "sfx/ui_confirm.wav",       "gain": 0.70 },
+    "ui_back":          { "file": "sfx/ui_back.wav",          "gain": 0.55 },
+    "ui_error":         { "file": "sfx/ui_error.wav",         "gain": 0.65 },
+    "debrief_tick":     { "file": "sfx/debrief_tick.wav",     "gain": 0.48, "pitch": 1.15 },
+    "scan_wave":        { "file": "sfx/scan_wave.wav",        "gain": 0.75 },
+    "data_tag_pop":     { "file": "sfx/data_tag_pop.wav",     "gain": 0.60 },
+    "acquire_start":    { "file": "sfx/acquire_start.wav",    "gain": 0.75 },
+    "acquire_input_ok": { "file": "sfx/acquire_input_ok.wav", "gain": 0.75 },
+    "acquire_success":  { "file": "sfx/acquire_success.wav",  "gain": 0.85 },
+    "acquire_fail":     { "file": "sfx/acquire_fail.wav",     "gain": 0.80 },
+    "radar_beep":       { "file": "sfx/radar_beep.wav",       "gain": 0.65 },
+    "lock_acquired":    { "file": "sfx/lock_acquired.wav",    "gain": 0.85 },
+    "break_lock":       { "file": "sfx/break_lock.wav",       "gain": 0.70 }
+  }
+}

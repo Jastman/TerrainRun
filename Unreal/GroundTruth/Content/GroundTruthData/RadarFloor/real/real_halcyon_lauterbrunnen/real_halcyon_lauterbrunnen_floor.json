@@ -1,0 +1,1239 @@
+{
+ "aircraft_id": "HALCYON",
+ "attribution": {
+  "entries": [
+   {
+    "collapsible": false,
+    "html": "<span><a href=\"https://cesium.com\" target=\"_blank\"><img src=\"https://assets.ion.cesium.com/ion-credit.png\" alt=\"Cesium ion\"></a></span>"
+   },
+   {
+    "collapsible": true,
+    "html": "<span>Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia</span>"
+   }
+  ],
+  "note": "Required wherever this terrain or the floor derived from it is shown (WS12).",
+  "text": "Cesium ion. Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia"
+ },
+ "content_hash": "ca9f997efc9c20aef9f755f6d4453ec72803ef6d1bb2e8143fb10e3bf6ab850e",
+ "curvature": {
+  "applied": true,
+  "convention": "Tangent frame at the antenna. Terrain at horizontal distance d is lowered by d^2/(2 R_eff) before the line-of-sight test; the floor is raised by the same amount on the way back to elevation above the ellipsoid. Meshes are the true 3-D points in the mesh-origin ENU frame.",
+  "drop_m_at_500_1500_6000_10000_m": [
+   0.02,
+   0.177,
+   2.825,
+   7.848
+  ],
+  "earth_radius_m": 6371000,
+  "effective_radius_m": 6371000.0,
+  "refraction_k": 0.0
+ },
+ "datum": {
+  "horizontal": "WGS84 longitude/latitude, degrees",
+  "vertical": "same as the input terrain; for FOBHGT1 / Cesium World Terrain this is WGS84 ELLIPSOIDAL metres, not orthometric (sea-level) height"
+ },
+ "files": {
+  "floor": "real_halcyon_lauterbrunnen_floor.fobhgt",
+  "ground": "real_halcyon_lauterbrunnen_ground.fobhgt",
+  "mesh_lod0": "real_halcyon_lauterbrunnen_floor_lod0.glb",
+  "mesh_lod1": "real_halcyon_lauterbrunnen_floor_lod1.glb",
+  "route_profile": "real_halcyon_lauterbrunnen_route_profile.csv"
+ },
+ "files_sha256": {
+  "floor": "a1dfdd7f0e26daaf8aac52c3133e2fc60060409deec5fb06ace4251e42f55b09",
+  "ground": "5b777391be065aa956d6fedcb080d464f27f3aca54976b90ad872e9bd4b708f5",
+  "mesh_lod0": "602eecd6012acb28ca9794024a07650ba617429b72b3ac393cac8a639e341ea2",
+  "mesh_lod1": "7c10ee87aac99672317cba4ac89cf5eb7d7c059dd34b0806ad5ff18f98b0a3dc",
+  "route_profile": "c7cd9f20677afbcadc49a1f482fb3f0a8c15fed9961114b62a09836791b133cc"
+ },
+ "generator": {
+  "name": "groundtruth radar_floor",
+  "version": "1.0.0"
+ },
+ "grid": {
+  "cell_m_east": 29.9848,
+  "cell_m_north": 30.0207,
+  "columns": 484,
+  "east": 8.025808084340808,
+  "format": "FOBHGT1",
+  "north": 46.62064303191267,
+  "registration": "node (samples sit at the grid nodes; row 0 = north, column 0 = west)",
+  "requested_box_m": 14500.0,
+  "requested_cell_m": 30.0,
+  "rows": 484,
+  "south": 46.490202968087324,
+  "west": 7.8369479156591915
+ },
+ "illustrative": true,
+ "label": "ILLUSTRATIVE. Terrain-masking floor for a generic fictional radar; not a real radar model and not validated sensor coverage.",
+ "mesh_attributes": {
+  "COLOR_0.G": "1 where floor AGL <= 0.5 m (contact with ground)",
+  "COLOR_0.R": "floor AGL / agl_ref_m, clamped 0..1",
+  "agl_ref_m": 200.0,
+  "axis_mapping": "glTF (x, y, z) = (east, up, -north), metres, origin = mesh_origin"
+ },
+ "mesh_origin": {
+  "height_m": 2197.05,
+  "lat": 46.555423,
+  "lon": 7.931378,
+  "note": "ENU tangent frame of the GLB meshes; place the mesh with a globe anchor at this point"
+ },
+ "meshes": {
+  "lod0": {
+   "file": "real_halcyon_lauterbrunnen_floor_lod0.glb",
+   "stride": 2,
+   "triangles": 117128,
+   "vertex_cols": 243,
+   "vertex_rows": 243,
+   "vertices": 59049
+  },
+  "lod1": {
+   "file": "real_halcyon_lauterbrunnen_floor_lod1.glb",
+   "stride": 8,
+   "triangles": 7442,
+   "vertex_cols": 62,
+   "vertex_rows": 62,
+   "vertices": 3844
+  }
+ },
+ "method": {
+  "algorithm": "per-cell line-of-sight march (horizon sweep) over a rectilinear ENU raster; one ray per target node, no azimuth gaps",
+  "floor_clamped_to_ground": true,
+  "ray_step_m": 15.0,
+  "work_cell_m": 30.0
+ },
+ "mission_id": "real_halcyon_lauterbrunnen",
+ "mission_points": {
+  "goal": {
+   "enu_from_mesh_origin_m": [
+    -2184.0,
+    -1280.72,
+    -1235.36
+   ],
+   "ground_m": 962.19,
+   "lat": 46.5439,
+   "lon": 7.902908,
+   "note": "Stechelberg, the valley floor under the Breithorn / Jungfrau wall"
+  },
+  "relay": {
+   "enu_from_mesh_origin_m": [
+    -2184.0,
+    -1280.72,
+    -1235.36
+   ],
+   "ground_m": 962.19,
+   "lat": 46.5439,
+   "lon": 7.902908,
+   "note": "the relay sits at the route end, at Stechelberg"
+  },
+  "start": {
+   "enu_from_mesh_origin_m": [
+    2271.07,
+    3289.37,
+    -88.66
+   ],
+   "ground_m": 2109.64,
+   "lat": 46.585,
+   "lon": 7.961,
+   "note": "Kleine Scheidegg saddle under the Eiger north face, flying west-south-west down by Wengernalp"
+  }
+ },
+ "radar": {
+  "antenna_absolute_m": 3760.147,
+  "antenna_height_m": 15.0,
+  "enu_from_mesh_origin_m": [
+   452.367,
+   -5748.876
+  ],
+  "ground_elevation_m": 3745.147,
+  "lat": 46.503737,
+  "lon": 7.937268,
+  "max_range_m": null,
+  "note": "generic fictional radar; max_range_m is metadata for gameplay and is not applied to the floor"
+ },
+ "rasters": {
+  "floor": {
+   "file": "real_halcyon_lauterbrunnen_floor.fobhgt",
+   "meaning": "absolute elevation (m) of the radar shadow boundary, clamped to the ground (floor >= ground). margin = aircraft absolute altitude - floor; margin < 0 means hidden from the radar. Range is NOT applied: the floor is pure terrain masking."
+  },
+  "ground": {
+   "file": "real_halcyon_lauterbrunnen_ground.fobhgt",
+   "meaning": "terrain elevation (m) sampled from the same source at the same nodes; floor AGL = floor - ground"
+  }
+ },
+ "route": {
+  "agl_m": 120.0,
+  "assumptions": "ILLUSTRATIVE. Flight altitude is an assumed terrain-hug profile (120 m above the highest ground within 100 m, smoothed), not the flight model; agl_m is owned by gt-flight.",
+  "cruise_speed_mps": 211.0,
+  "exposed_fraction_at_agl": 0.0,
+  "exposed_runs": [],
+  "forced_exposure_fraction": 0.0,
+  "forced_exposure_stretches_floor_within_4m_of_ground": [],
+  "fraction_over_water_like_cells_under_6m": 0.0,
+  "ground_m": {
+   "max": 2222.46,
+   "min": 834.74
+  },
+  "lateral_clearance_m": 150.0,
+  "length_m": 12498.9,
+  "masked_runs": [
+   [
+    0.0,
+    12550.0
+   ]
+  ],
+  "max_flight_grade": 0.824,
+  "min_bend_radius_m": 620.9,
+  "min_wall_clearance_m": 44.8,
+  "par_time_s_at_cruise": 59.2,
+  "polyline_lonlat": [
+   [
+    7.961,
+    46.585
+   ],
+   [
+    7.960413,
+    46.584804
+   ],
+   [
+    7.959826,
+    46.584609
+   ],
+   [
+    7.959238,
+    46.584413
+   ],
+   [
+    7.958651,
+    46.584217
+   ],
+   [
+    7.958064,
+    46.584022
+   ],
+   [
+    7.957477,
+    46.583826
+   ],
+   [
+    7.95689,
+    46.58363
+   ],
+   [
+    7.956302,
+    46.583435
+   ],
+   [
+    7.955715,
+    46.583239
+   ],
+   [
+    7.955128,
+    46.583043
+   ],
+   [
+    7.954541,
+    46.582848
+   ],
+   [
+    7.953954,
+    46.582652
+   ],
+   [
+    7.953367,
+    46.582456
+   ],
+   [
+    7.952779,
+    46.582261
+   ],
+   [
+    7.952192,
+    46.582065
+   ],
+   [
+    7.951605,
+    46.581869
+   ],
+   [
+    7.951018,
+    46.581674
+   ],
+   [
+    7.950431,
+    46.581478
+   ],
+   [
+    7.949844,
+    46.581282
+   ],
+   [
+    7.949256,
+    46.581087
+   ],
+   [
+    7.948669,
+    46.580891
+   ],
+   [
+    7.948083,
+    46.580695
+   ],
+   [
+    7.947496,
+    46.580499
+   ],
+   [
+    7.946908,
+    46.580304
+   ],
+   [
+    7.946321,
+    46.580108
+   ],
+   [
+    7.945728,
+    46.579921
+   ],
+   [
+    7.945117,
+    46.579764
+   ],
+   [
+    7.944491,
+    46.57964
+   ],
+   [
+    7.943852,
+    46.57955
+   ],
+   [
+    7.943205,
+    46.579493
+   ],
+   [
+    7.942554,
+    46.579472
+   ],
+   [
+    7.941902,
+    46.579484
+   ],
+   [
+    7.941253,
+    46.579532
+   ],
+   [
+    7.940612,
+    46.579613
+   ],
+   [
+    7.939982,
+    46.579728
+   ],
+   [
+    7.939366,
+    46.579877
+   ],
+   [
+    7.938769,
+    46.580058
+   ],
+   [
+    7.938194,
+    46.58027
+   ],
+   [
+    7.937643,
+    46.580511
+   ],
+   [
+    7.937122,
+    46.580781
+   ],
+   [
+    7.936632,
+    46.581078
+   ],
+   [
+    7.936177,
+    46.5814
+   ],
+   [
+    7.935758,
+    46.581745
+   ],
+   [
+    7.93538,
+    46.582111
+   ],
+   [
+    7.935043,
+    46.582496
+   ],
+   [
+    7.934751,
+    46.582899
+   ],
+   [
+    7.934505,
+    46.583315
+   ],
+   [
+    7.934305,
+    46.583743
+   ],
+   [
+    7.934131,
+    46.584176
+   ],
+   [
+    7.933958,
+    46.58461
+   ],
+   [
+    7.933784,
+    46.585043
+   ],
+   [
+    7.933611,
+    46.585477
+   ],
+   [
+    7.933437,
+    46.58591
+   ],
+   [
+    7.933264,
+    46.586344
+   ],
+   [
+    7.933091,
+    46.586778
+   ],
+   [
+    7.932917,
+    46.587211
+   ],
+   [
+    7.932744,
+    46.587645
+   ],
+   [
+    7.932571,
+    46.588078
+   ],
+   [
+    7.932396,
+    46.588512
+   ],
+   [
+    7.932224,
+    46.588945
+   ],
+   [
+    7.932049,
+    46.589379
+   ],
+   [
+    7.931877,
+    46.589812
+   ],
+   [
+    7.931703,
+    46.590246
+   ],
+   [
+    7.93153,
+    46.590679
+   ],
+   [
+    7.931356,
+    46.591113
+   ],
+   [
+    7.931184,
+    46.591547
+   ],
+   [
+    7.931009,
+    46.59198
+   ],
+   [
+    7.930836,
+    46.592414
+   ],
+   [
+    7.930663,
+    46.592847
+   ],
+   [
+    7.930489,
+    46.593281
+   ],
+   [
+    7.930316,
+    46.593714
+   ],
+   [
+    7.930142,
+    46.594148
+   ],
+   [
+    7.92997,
+    46.594582
+   ],
+   [
+    7.929795,
+    46.595015
+   ],
+   [
+    7.929622,
+    46.595449
+   ],
+   [
+    7.929448,
+    46.595882
+   ],
+   [
+    7.929275,
+    46.596316
+   ],
+   [
+    7.929101,
+    46.596749
+   ],
+   [
+    7.928928,
+    46.597183
+   ],
+   [
+    7.928754,
+    46.597616
+   ],
+   [
+    7.928581,
+    46.59805
+   ],
+   [
+    7.928408,
+    46.598484
+   ],
+   [
+    7.928234,
+    46.598917
+   ],
+   [
+    7.928061,
+    46.599351
+   ],
+   [
+    7.927887,
+    46.599784
+   ],
+   [
+    7.927714,
+    46.600218
+   ],
+   [
+    7.927536,
+    46.60065
+   ],
+   [
+    7.92732,
+    46.601075
+   ],
+   [
+    7.927057,
+    46.601486
+   ],
+   [
+    7.926749,
+    46.601883
+   ],
+   [
+    7.926398,
+    46.602262
+   ],
+   [
+    7.926005,
+    46.602621
+   ],
+   [
+    7.925573,
+    46.602958
+   ],
+   [
+    7.925105,
+    46.603271
+   ],
+   [
+    7.924604,
+    46.603559
+   ],
+   [
+    7.924072,
+    46.60382
+   ],
+   [
+    7.923512,
+    46.604051
+   ],
+   [
+    7.922929,
+    46.604252
+   ],
+   [
+    7.922324,
+    46.604421
+   ],
+   [
+    7.921703,
+    46.604558
+   ],
+   [
+    7.921068,
+    46.604662
+   ],
+   [
+    7.920423,
+    46.604731
+   ],
+   [
+    7.919773,
+    46.604767
+   ],
+   [
+    7.91912,
+    46.604767
+   ],
+   [
+    7.91847,
+    46.604734
+   ],
+   [
+    7.917825,
+    46.604666
+   ],
+   [
+    7.917189,
+    46.604564
+   ],
+   [
+    7.916567,
+    46.604428
+   ],
+   [
+    7.915961,
+    46.604261
+   ],
+   [
+    7.915364,
+    46.60408
+   ],
+   [
+    7.914767,
+    46.603899
+   ],
+   [
+    7.914179,
+    46.603704
+   ],
+   [
+    7.913614,
+    46.60348
+   ],
+   [
+    7.913076,
+    46.603226
+   ],
+   [
+    7.912567,
+    46.602944
+   ],
+   [
+    7.912092,
+    46.602636
+   ],
+   [
+    7.911653,
+    46.602304
+   ],
+   [
+    7.911251,
+    46.601949
+   ],
+   [
+    7.910891,
+    46.601574
+   ],
+   [
+    7.910574,
+    46.601181
+   ],
+   [
+    7.9103,
+    46.600773
+   ],
+   [
+    7.910074,
+    46.600351
+   ],
+   [
+    7.909895,
+    46.599919
+   ],
+   [
+    7.909766,
+    46.599478
+   ],
+   [
+    7.909684,
+    46.599032
+   ],
+   [
+    7.909654,
+    46.598583
+   ],
+   [
+    7.909674,
+    46.598133
+   ],
+   [
+    7.909744,
+    46.597686
+   ],
+   [
+    7.909859,
+    46.597244
+   ],
+   [
+    7.909985,
+    46.596802
+   ],
+   [
+    7.910111,
+    46.596361
+   ],
+   [
+    7.910237,
+    46.59592
+   ],
+   [
+    7.910363,
+    46.595479
+   ],
+   [
+    7.910489,
+    46.595037
+   ],
+   [
+    7.910615,
+    46.594596
+   ],
+   [
+    7.910741,
+    46.594155
+   ],
+   [
+    7.910868,
+    46.593714
+   ],
+   [
+    7.910994,
+    46.593272
+   ],
+   [
+    7.91112,
+    46.592831
+   ],
+   [
+    7.911246,
+    46.59239
+   ],
+   [
+    7.911372,
+    46.591949
+   ],
+   [
+    7.911498,
+    46.591507
+   ],
+   [
+    7.911624,
+    46.591066
+   ],
+   [
+    7.91175,
+    46.590625
+   ],
+   [
+    7.911876,
+    46.590184
+   ],
+   [
+    7.912002,
+    46.589742
+   ],
+   [
+    7.912128,
+    46.589301
+   ],
+   [
+    7.912254,
+    46.58886
+   ],
+   [
+    7.912351,
+    46.588415
+   ],
+   [
+    7.912399,
+    46.587967
+   ],
+   [
+    7.912396,
+    46.587517
+   ],
+   [
+    7.912345,
+    46.587068
+   ],
+   [
+    7.912271,
+    46.586622
+   ],
+   [
+    7.912196,
+    46.586175
+   ],
+   [
+    7.912122,
+    46.585728
+   ],
+   [
+    7.912047,
+    46.585281
+   ],
+   [
+    7.911973,
+    46.584835
+   ],
+   [
+    7.911898,
+    46.584388
+   ],
+   [
+    7.911823,
+    46.583941
+   ],
+   [
+    7.911749,
+    46.583494
+   ],
+   [
+    7.911675,
+    46.583047
+   ],
+   [
+    7.9116,
+    46.582601
+   ],
+   [
+    7.911526,
+    46.582154
+   ],
+   [
+    7.911451,
+    46.581707
+   ],
+   [
+    7.911377,
+    46.58126
+   ],
+   [
+    7.911302,
+    46.580813
+   ],
+   [
+    7.911228,
+    46.580367
+   ],
+   [
+    7.911153,
+    46.57992
+   ],
+   [
+    7.911079,
+    46.579473
+   ],
+   [
+    7.911005,
+    46.579026
+   ],
+   [
+    7.91093,
+    46.578579
+   ],
+   [
+    7.910856,
+    46.578133
+   ],
+   [
+    7.91078,
+    46.577686
+   ],
+   [
+    7.910706,
+    46.577239
+   ],
+   [
+    7.910632,
+    46.576792
+   ],
+   [
+    7.910558,
+    46.576345
+   ],
+   [
+    7.910483,
+    46.575899
+   ],
+   [
+    7.910408,
+    46.575452
+   ],
+   [
+    7.910334,
+    46.575005
+   ],
+   [
+    7.91026,
+    46.574558
+   ],
+   [
+    7.910186,
+    46.574111
+   ],
+   [
+    7.910111,
+    46.573665
+   ],
+   [
+    7.910036,
+    46.573218
+   ],
+   [
+    7.909962,
+    46.572771
+   ],
+   [
+    7.909888,
+    46.572324
+   ],
+   [
+    7.909813,
+    46.571878
+   ],
+   [
+    7.909738,
+    46.571431
+   ],
+   [
+    7.909664,
+    46.570984
+   ],
+   [
+    7.909589,
+    46.570537
+   ],
+   [
+    7.909498,
+    46.570092
+   ],
+   [
+    7.90936,
+    46.569652
+   ],
+   [
+    7.909188,
+    46.569219
+   ],
+   [
+    7.909014,
+    46.568785
+   ],
+   [
+    7.908841,
+    46.568352
+   ],
+   [
+    7.908666,
+    46.567918
+   ],
+   [
+    7.908494,
+    46.567485
+   ],
+   [
+    7.90832,
+    46.567051
+   ],
+   [
+    7.908147,
+    46.566618
+   ],
+   [
+    7.907973,
+    46.566184
+   ],
+   [
+    7.9078,
+    46.56575
+   ],
+   [
+    7.907626,
+    46.565317
+   ],
+   [
+    7.907453,
+    46.564883
+   ],
+   [
+    7.907279,
+    46.56445
+   ],
+   [
+    7.907106,
+    46.564016
+   ],
+   [
+    7.906932,
+    46.563583
+   ],
+   [
+    7.906759,
+    46.563149
+   ],
+   [
+    7.906585,
+    46.562716
+   ],
+   [
+    7.906412,
+    46.562282
+   ],
+   [
+    7.906239,
+    46.561849
+   ],
+   [
+    7.906065,
+    46.561415
+   ],
+   [
+    7.905892,
+    46.560982
+   ],
+   [
+    7.905718,
+    46.560548
+   ],
+   [
+    7.905546,
+    46.560114
+   ],
+   [
+    7.905371,
+    46.559681
+   ],
+   [
+    7.905199,
+    46.559247
+   ],
+   [
+    7.905024,
+    46.558814
+   ],
+   [
+    7.904852,
+    46.55838
+   ],
+   [
+    7.904678,
+    46.557947
+   ],
+   [
+    7.904505,
+    46.557513
+   ],
+   [
+    7.904331,
+    46.55708
+   ],
+   [
+    7.904158,
+    46.556646
+   ],
+   [
+    7.903984,
+    46.556213
+   ],
+   [
+    7.903811,
+    46.555779
+   ],
+   [
+    7.903637,
+    46.555346
+   ],
+   [
+    7.903464,
+    46.554912
+   ],
+   [
+    7.90329,
+    46.554479
+   ],
+   [
+    7.903117,
+    46.554045
+   ],
+   [
+    7.902945,
+    46.553612
+   ],
+   [
+    7.90277,
+    46.553178
+   ],
+   [
+    7.902598,
+    46.552745
+   ],
+   [
+    7.902424,
+    46.552311
+   ],
+   [
+    7.902251,
+    46.551878
+   ],
+   [
+    7.902077,
+    46.551444
+   ],
+   [
+    7.90191,
+    46.551009
+   ],
+   [
+    7.901785,
+    46.550568
+   ],
+   [
+    7.901709,
+    46.550121
+   ],
+   [
+    7.901684,
+    46.549672
+   ],
+   [
+    7.901709,
+    46.549222
+   ],
+   [
+    7.901783,
+    46.548776
+   ],
+   [
+    7.901885,
+    46.548332
+   ],
+   [
+    7.901987,
+    46.547887
+   ],
+   [
+    7.90209,
+    46.547443
+   ],
+   [
+    7.902192,
+    46.546999
+   ],
+   [
+    7.902295,
+    46.546555
+   ],
+   [
+    7.902397,
+    46.546111
+   ],
+   [
+    7.9025,
+    46.545667
+   ],
+   [
+    7.902602,
+    46.545223
+   ],
+   [
+    7.902705,
+    46.544779
+   ],
+   [
+    7.902807,
+    46.544334
+   ],
+   [
+    7.902908,
+    46.5439
+   ]
+  ],
+  "profile_file": "real_halcyon_lauterbrunnen_route_profile.csv",
+  "step_m": 50.0,
+  "tight_fraction_floor_4_to_25m_above_ground": 0.0
+ },
+ "schema": "groundtruth.radar_floor/1",
+ "stats": {
+  "cells_counted": 234256,
+  "exposed_at_ground_fraction": 0.1293,
+  "floor_abs_m": {
+   "max": 4942.611,
+   "min": 986.459
+  },
+  "floor_agl_m": {
+   "max": 3921.02,
+   "mean": 786.382,
+   "p95": 2120.803
+  },
+  "ground_abs_m": {
+   "max": 4109.723,
+   "min": 743.679
+  }
+ },
+ "terrain_source": {
+  "attribution": [
+   {
+    "collapsible": false,
+    "html": "<span><a href=\"https://cesium.com\" target=\"_blank\"><img src=\"https://assets.ion.cesium.com/ion-credit.png\" alt=\"Cesium ion\"></a></span>"
+   },
+   {
+    "collapsible": true,
+    "html": "<span>Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia</span>"
+   }
+  ],
+  "file": "lauterbrunnen_cwt_20000m_20m.fobhgt",
+  "kind": "fobhgt1",
+  "level": 13,
+  "note": "",
+  "sha256": "8f5acf8ae6b87322b270ef303b6f42184ba55e4a57b0433017b6fd756cb9e7ee",
+  "source": "Cesium World Terrain (Cesium ion asset 1), quantized-mesh",
+  "source_note": "Derived raster only; tiles are not kept. Show the attribution wherever this terrain or the floor is shown.",
+  "source_sidecar_sha256": "c838e466fc556bf92ead56d6f647fbc0260da16247aeba4a9a7144fcd4bd09ac",
+  "tiles": 130,
+  "vertical_datum": "WGS84 ellipsoidal metres (quantized-mesh heights)"
+ }
+}

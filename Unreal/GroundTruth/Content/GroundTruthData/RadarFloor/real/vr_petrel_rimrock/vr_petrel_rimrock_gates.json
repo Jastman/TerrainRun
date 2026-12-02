@@ -1,0 +1,195 @@
+{
+ "schema": "groundtruth.gates/1",
+ "label": "ILLUSTRATIVE optional gates on the best line of a generic fictional mission over Cesium World Terrain; not a real site or radar.",
+ "mission_id": "vr_petrel_rimrock",
+ "aircraft_id": "PETREL",
+ "frame": {
+  "origin": {
+   "lat": 46.670595,
+   "lon": -121.103755,
+   "height_m": 884.26
+  },
+  "axes": "ENU metres about the origin: east, north, up. Same origin and axes as the floor meshes and the corridor file (the header's mesh_origin). position_enu_m is the true 3-D point (up includes earth curvature, as the mesh)."
+ },
+ "count": 5,
+ "radius_m": 18.0,
+ "cruise_speed_mps": 28.0,
+ "definitions": {
+  "s_m": "distance along the route centreline (the corridor file's stations, 10 m apart, from the route start)",
+  "offset_m": "lateral distance from the centreline at s_m; POSITIVE = RIGHT of the direction of travel",
+  "height_agl_m": "gate centre height above the ground at the gate position",
+  "radius_m": "gate sphere radius; see pass_test",
+  "position_enu_m": "gate centre [east, north, up] in the mesh frame",
+  "forward_unit": "unit pass direction [e, n, u] of the best line at the gate",
+  "hidden_margin_m": "radar floor minus gate centre altitude at the gate, metres; positive = hidden; every gate is at least 4.0 m",
+  "radar_margin_m": "the game's margin: gate altitude minus radar floor (negative = hidden)",
+  "bank_to_next_deg": "peak bank on the best line from this gate to the next (the last value: gate to the route end)"
+ },
+ "pass_test": "A path segment From->To passes a gate (centre C, radius_m R) when the closest approach of the segment to C is within R: T = clamp(dot(C-From, To-From) / |To-From|^2, 0, 1); pass iff |From + T (To-From) - C| <= R (3-D, mesh ENU metres). The old project's SegmentPassesGate (FOBApp_DroneFlightModel.cpp). A fast segment that straddles the gate counts. Gates are taken in order; missing one never ends the run.",
+ "requirements": {
+  "count": "5 to 7",
+  "spacing_m": [
+   150,
+   300
+  ],
+  "hidden_margin_min_m": 4.0,
+  "reachable": "a Hermite line through the gate centres with the gate tangents keeps bank under 44.7 deg (limit 48.7 deg minus the design margin), turn rate under 30 deg/s and climb under 5.1 m/s at 28 m/s, stays at least 20 m above ground and under the radar floor"
+ },
+ "limits": {
+  "aircraft": "PETREL",
+  "speed_mps": 28.0,
+  "max_bank_deg": 48.7,
+  "design_bank_deg": 44.7,
+  "max_turn_rate_dps": 30.0,
+  "max_climb_mps": 6.0,
+  "min_radius_m": 70.21,
+  "design_min_radius_m": 80.76,
+  "design_climb_mps": 5.1,
+  "design_max_grade": 0.185,
+  "assist_min_agl_m": 20.0
+ },
+ "line": {
+  "start_agl_m": 22.0,
+  "length_m": 1478.0,
+  "time_s_at_cruise": 52.8,
+  "bank_max_deg": 16.9,
+  "turn_rate_max_dps": 6.1,
+  "climb_rate_max_mps": 2.36,
+  "agl_min_m": 21.6,
+  "radar_margin_max_m": -1.7,
+  "exposed_samples": 0,
+  "note": "the Hermite line is a constructive proof that the gates are reachable, not the flown path"
+ },
+ "gates": [
+  {
+   "id": 1,
+   "s_m": 150.0,
+   "offset_m": -30.0,
+   "height_agl_m": 22.0,
+   "radius_m": 18.0,
+   "position_enu_m": [
+    -519.22,
+    -681.92,
+    -76.24
+   ],
+   "forward_unit": [
+    0.9334,
+    0.3587,
+    -0.0123
+   ],
+   "lon": -121.1105385,
+   "lat": 46.6644612,
+   "ground_m": 786.08,
+   "height_abs_m": 808.08,
+   "floor_agl_m": 63.4,
+   "hidden_margin_m": 41.4,
+   "radar_margin_m": -41.4,
+   "feature": "bend",
+   "bank_to_next_deg": 4.7
+  },
+  {
+   "id": 2,
+   "s_m": 450.0,
+   "offset_m": 10.0,
+   "height_agl_m": 42.0,
+   "radius_m": 18.0,
+   "position_enu_m": [
+    -250.5,
+    -565.13,
+    -60.75
+   ],
+   "forward_unit": [
+    0.9373,
+    0.3484,
+    -0.0105
+   ],
+   "lon": -121.1070278,
+   "lat": 46.6655119,
+   "ground_m": 781.54,
+   "height_abs_m": 823.54,
+   "floor_agl_m": 50.3,
+   "hidden_margin_m": 8.3,
+   "radar_margin_m": -8.3,
+   "feature": "flow",
+   "bank_to_next_deg": 6.0
+  },
+  {
+   "id": 3,
+   "s_m": 740.0,
+   "offset_m": -10.0,
+   "height_agl_m": 30.0,
+   "radius_m": 18.0,
+   "position_enu_m": [
+    25.81,
+    -485.38,
+    -76.41
+   ],
+   "forward_unit": [
+    0.9888,
+    0.1485,
+    -0.012
+   ],
+   "lon": -121.1034178,
+   "lat": 46.6662292,
+   "ground_m": 777.87,
+   "height_abs_m": 807.87,
+   "floor_agl_m": 48.8,
+   "hidden_margin_m": 18.8,
+   "radar_margin_m": -18.8,
+   "feature": "flow",
+   "bank_to_next_deg": 7.5
+  },
+  {
+   "id": 4,
+   "s_m": 1040.0,
+   "offset_m": -10.0,
+   "height_agl_m": 32.0,
+   "radius_m": 18.0,
+   "position_enu_m": [
+    322.63,
+    -441.26,
+    -77.5
+   ],
+   "forward_unit": [
+    0.9997,
+    0.0237,
+    -0.0092
+   ],
+   "lon": -121.0995397,
+   "lat": 46.666626,
+   "ground_m": 774.78,
+   "height_abs_m": 806.78,
+   "floor_agl_m": 41.4,
+   "hidden_margin_m": 9.4,
+   "radar_margin_m": -9.4,
+   "feature": "exposed entry",
+   "bank_to_next_deg": 12.6
+  },
+  {
+   "id": 5,
+   "s_m": 1280.0,
+   "offset_m": 10.0,
+   "height_agl_m": 22.0,
+   "radius_m": 18.0,
+   "position_enu_m": [
+    560.2,
+    -473.75,
+    -89.8
+   ],
+   "forward_unit": [
+    0.9931,
+    -0.1172,
+    -0.0075
+   ],
+   "lon": -121.0964357,
+   "lat": 46.6663336,
+   "ground_m": 772.5,
+   "height_abs_m": 794.5,
+   "floor_agl_m": 38.2,
+   "hidden_margin_m": 16.2,
+   "radar_margin_m": -16.2,
+   "feature": "exposed exit",
+   "bank_to_next_deg": 16.9
+  }
+ ]
+}

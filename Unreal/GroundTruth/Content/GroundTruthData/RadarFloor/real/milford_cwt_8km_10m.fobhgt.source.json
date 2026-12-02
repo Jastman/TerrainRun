@@ -1,0 +1,30 @@
+{
+ "attribution": [
+  {
+   "collapsible": false,
+   "html": "<span><a href=\"https://cesium.com\" target=\"_blank\"><img src=\"https://assets.ion.cesium.com/ion-credit.png\" alt=\"Cesium ion\"></a></span>"
+  },
+  {
+   "collapsible": true,
+   "html": "<span>Data available from the U.S. Geological Survey, \u00a9 CGIAR-CSI, Produced using Copernicus data and information funded by the European Union - EU-DEM layers, Data available from Land Information New Zealand, Data available from data.gov.uk, Data courtesy Geoscience Australia</span>"
+  }
+ ],
+ "bbox": {
+  "east": 167.9524175269335,
+  "north": -44.62256472440637,
+  "south": -44.69743527559363,
+  "west": 167.84758247306652
+ },
+ "downloaded_bytes": 1574932,
+ "grid": {
+  "bytes": 2778936,
+  "columns": 833,
+  "rows": 834
+ },
+ "level": 14,
+ "note": "Derived raster only; tiles are not kept. Show the attribution wherever this terrain or the floor is shown.",
+ "sha256": "889abd673f3f3c99ddb5f24b915a6affbfb25b628a70e1bf678d725aa7cc1fc5",
+ "source": "Cesium World Terrain (Cesium ion asset 1), quantized-mesh",
+ "tiles": 88,
+ "vertical_datum": "WGS84 ellipsoidal metres (quantized-mesh heights)"
+}

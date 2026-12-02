@@ -1,0 +1,159 @@
+{
+ "schema": "groundtruth.gates/1",
+ "mission_id": "real_halcyon_wadirum",
+ "aircraft_id": "HALCYON",
+ "count": 7,
+ "radius_m": 100.0,
+ "cruise_speed_mps": 211.0,
+ "note": "Gates on the baked route line at the flight height (route-profile flight_alt_m), spaced evenly; optional, missing one never ends the run. Written by Tools/radar_floor/halcyon_gates.py, not by make_gates.py (HALCYON has no corridor file or flight_limits).",
+ "pass_test": "A path segment From->To passes a gate (centre C, radius_m R) when the closest approach of the segment to C is within R (3-D, mesh ENU metres). Gates are taken in order.",
+ "gates": [
+  {
+   "id": 1,
+   "s_m": 3000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 125.44,
+   "radius_m": 100.0,
+   "position_enu_m": [
+    7522.7,
+    -6582.5,
+    274.55
+   ],
+   "forward_unit": [
+    -0.486,
+    0.874,
+    0.0
+   ],
+   "lon": 35.499006,
+   "lat": 29.521172,
+   "ground_m": 1152.83,
+   "height_abs_m": 1278.27
+  },
+  {
+   "id": 2,
+   "s_m": 6000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 121.09,
+   "radius_m": 100.0,
+   "position_enu_m": [
+    6443.7,
+    -3834.4,
+    192.13
+   ],
+   "forward_unit": [
+    -0.006,
+    1.0,
+    0.0
+   ],
+   "lon": 35.487894,
+   "lat": 29.545966,
+   "ground_m": 1074.76,
+   "height_abs_m": 1195.85
+  },
+  {
+   "id": 3,
+   "s_m": 9000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 123.6,
+   "radius_m": 100.0,
+   "position_enu_m": [
+    6370.0,
+    -863.7,
+    206.08
+   ],
+   "forward_unit": [
+    -0.344,
+    0.939,
+    0.0
+   ],
+   "lon": 35.487151,
+   "lat": 29.572763,
+   "ground_m": 1086.2,
+   "height_abs_m": 1209.8
+  },
+  {
+   "id": 4,
+   "s_m": 12000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 125.46,
+   "radius_m": 100.0,
+   "position_enu_m": [
+    5073.5,
+    1825.4,
+    90.25
+   ],
+   "forward_unit": [
+    -0.194,
+    0.981,
+    0.0
+   ],
+   "lon": 35.473785,
+   "lat": 29.597025,
+   "ground_m": 968.51,
+   "height_abs_m": 1093.97
+  },
+  {
+   "id": 5,
+   "s_m": 15000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 129.16,
+   "radius_m": 100.0,
+   "position_enu_m": [
+    5100.3,
+    4813.8,
+    114.63
+   ],
+   "forward_unit": [
+    -0.146,
+    0.9893,
+    0.0
+   ],
+   "lon": 35.474076,
+   "lat": 29.623981,
+   "ground_m": 989.19,
+   "height_abs_m": 1118.35
+  },
+  {
+   "id": 6,
+   "s_m": 18000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 124.37,
+   "radius_m": 100.0,
+   "position_enu_m": [
+    3834.7,
+    7511.8,
+    27.29
+   ],
+   "forward_unit": [
+    -0.3853,
+    0.9228,
+    0.0
+   ],
+   "lon": 35.461019,
+   "lat": 29.648321,
+   "ground_m": 906.64,
+   "height_abs_m": 1031.01
+  },
+  {
+   "id": 7,
+   "s_m": 21000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 127.16,
+   "radius_m": 100.0,
+   "position_enu_m": [
+    3701.0,
+    10471.7,
+    -20.76
+   ],
+   "forward_unit": [
+    0.03,
+    0.9996,
+    0.0
+   ],
+   "lon": 35.459649,
+   "lat": 29.67502,
+   "ground_m": 855.8,
+   "height_abs_m": 982.96
+  }
+ ]
+}

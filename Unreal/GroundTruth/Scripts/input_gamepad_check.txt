@@ -1,0 +1,35 @@
+# Ground Truth scripted gamepad pilot (groundtruth.input_script/1, Flow/GTInputScript.h), gt-input 2026-11-10.
+# Run:  PLAY_INPUT_SCRIPT=Scripts/input_gamepad_check.txt Scripts/play_petrel.sh
+# Every event below is laid over the raw pad and keyboard state, so it goes through the visitor's own path (input mapper, dead zones, wall assist,
+# flight core). Format: <state> <seconds into its first visit> <control or axis or shot or quit> [value] [hold seconds].
+
+# The Wall: full stick sweeps must NOT wake it; then A does.
+Wall 0.5 LeftX 1.0 0.3
+Wall 0.9 LeftY -1.0 0.3
+Wall 1.3 RightY 1.0 0.3
+Wall 1.3 LT 1.0 0.3
+Wall 1.9 shot wall_after_sticks
+Wall 2.5 PadA
+
+# The Brief: a stick push must not launch; A does.
+Brief 0.8 LeftY 1.0 0.4
+Brief 1.4 shot brief_after_stick
+Brief 2.0 PadA
+
+# Flying PETREL (no steering input: it flies the start heading; the wall assist keeps it off the canyon walls). Speed first, at the start height
+# (+26 m under the radar floor there), then a short climb and descent so the climb does not take it above the floor for long.
+Fly 2.5 shot fly_level_cruise
+Fly 3.0 LT 1.0 5.0
+Fly 7.5 shot fly_lt_slow
+Fly 8.5 RT 1.0 5.0
+Fly 13.0 shot fly_rt_boost
+# 2026-11-29: the RIGHT stick flies (it was the left before), so the climb and descent are RightY.
+Fly 16.0 RightY 1.0 2.0
+Fly 17.6 shot fly_stick_up_climbing
+Fly 18.5 RightY -1.0 2.0
+Fly 20.1 shot fly_stick_down_descending
+Fly 21.0 KeyW 1 1.5
+Fly 22.3 shot fly_key_w_climb
+Fly 23.5 quit
+# A safety net if the flight ends early (a lock or the goal): quit two and a half minutes after the script began.
+Any 150 quit

@@ -1,0 +1,42 @@
+# PETREL pitch authority check (groundtruth.input_script/1, Flow/GTInputScript.h), Windows build, 2026-11-29.
+# Controls after the stick swap: the RIGHT stick flies (RightY = climb / dive, RightX = steer) and the LEFT stick looks around (LeftX / LeftY).
+# Climb first so a full dive has room, then a full dive, then a full climb again. Each hold is bracketed by two shots; their log lines
+# ("GTINPUT shot <name>: ... altitude %.1f m, ... speed %.1f m/s") give the altitude change and the speed, so the flight-path angle over a hold is
+# atan( altitude change / (speed * seconds) ). Compare with the old limit (6 m/s up or down) and with FLIGHT.md.
+# Run (private log so it never shares GroundTruth.log with another run; needs the ion token, which the launcher supplies):
+#   $env:BOOTH_FOLLOWUP = "0"
+#   powershell -ExecutionPolicy Bypass -File Unreal\GroundTruth\Scripts\booth_launch_win.ps1 -Exe <GroundTruth.exe> -GTFlowShots "-GTInputScript=<abs path to this file>" "-ABSLOG=<abs log path>"
+# Then:  Select-String <log> -Pattern 'GTINPUT shot'
+
+# The Choose screen opens on Waimea (PETREL), the second row of Glass Canyon (LANTERN), Waimea (PETREL), Eiger Saddle (HALCYON), ...: confirm it.
+Wall 2.5 PadA
+Choose 2.0 KeyEnter
+Brief 2.0 PadA
+
+# Level reference at the start height, then five seconds of full stick up.
+Fly 2.5 shot pitch_level
+Fly 3.0 RightY 1.0 5.0
+Fly 8.2 shot pitch_up_end
+
+# Four seconds of full stick down from there.
+Fly 9.0 RightY -1.0 4.0
+Fly 9.2 shot pitch_down_start
+Fly 13.2 shot pitch_down_end
+
+# Release: the pilot stick is a rate command, so the aircraft should hold its new altitude.
+Fly 15.5 shot pitch_released
+
+# The LEFT stick looks around (the chase camera swings round the aircraft and springs back on release): a reference, then right, left, up, down.
+Fly 17.0 shot look_ref
+Fly 17.5 LeftX 1.0 2.0
+Fly 19.3 shot look_right
+Fly 20.5 LeftX -1.0 2.0
+Fly 22.3 shot look_left
+Fly 23.5 LeftY 1.0 2.0
+Fly 25.3 shot look_up
+Fly 26.5 LeftY -1.0 2.0
+Fly 28.3 shot look_down
+Fly 31.0 shot look_back_to_normal
+Fly 32.0 quit
+# A safety net if the flight ends early (a lock or the goal): quit two and a half minutes after the script began.
+Any 150 quit

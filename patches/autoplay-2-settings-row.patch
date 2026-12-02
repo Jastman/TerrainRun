@@ -1,0 +1,125 @@
+diff a/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowDirector.cpp b/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowDirector.cpp
+--- a/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowDirector.cpp
++++ b/Unreal/GroundTruth/Source/GroundTruth/Flow/GTFlowDirector.cpp
+@@ -40,7 +40,7 @@
+ #include "Misc/ConfigCacheIni.h"
+ 
+ // Idle autoplay timeout (seconds on the Wall without any visitor input before the booth flies an unattended attract run). 0 = off.
+-// Precedence: -GTIdleAttract=<s>, console variable gt.Flow.IdleAttractSeconds (>= 0), then the default, 300 s (5 minutes).
++// Precedence: -GTIdleAttract=<s>, console variable gt.Flow.IdleAttractSeconds (>= 0), then the settings menu (Autoplay minutes; default 5).
+ // The autopilot soak runs never use it.
+ static double GTResolveIdleAttractSeconds(const FGTGreyboxSettings& Settings)
+ {
+@@ -52,7 +52,7 @@
+ 		const float CvarSeconds = Var->GetFloat();
+ 		if (CvarSeconds >= 0.0f) { return CvarSeconds; }
+ 	}
+-	return 300.0;   // 5 minutes unattended on the Wall, in the booth and in development alike (the booth launch does not have to set kiosk mode)
++	return GTPlayerSettings().AutoplayMinutes * 60.0;   // the settings menu's "AUTOPLAY AFTER" (default 5 minutes, 0 = off), the same in the booth and in development
+ }
+ 
+ // Post-mission walk-away (2026-12-02, Jake): seconds the Debrief and the Recap ("What you just saw") may sit untouched before the booth returns to the Wall by itself, with a
+diff a/Unreal/GroundTruth/Source/GroundTruth/Flow/GTPlayerSettings.h b/Unreal/GroundTruth/Source/GroundTruth/Flow/GTPlayerSettings.h
+--- a/Unreal/GroundTruth/Source/GroundTruth/Flow/GTPlayerSettings.h
++++ b/Unreal/GroundTruth/Source/GroundTruth/Flow/GTPlayerSettings.h
+@@ -31,6 +31,8 @@
+ 	double MasterVolume = 1.0;
+ 	double MusicVolume = 1.0;
+ 	double SfxVolume = 1.0;
++	/** Autoplay: minutes unattended on the Wall before the booth flies a demo by itself (Jake, 2026-12-02: 5). 0 = off. Only -GTIdleAttract and gt.Flow.IdleAttractSeconds override it. */
++	double AutoplayMinutes = 5.0;
+ 
+ 	static constexpr double kMinDeadZone = 0.05, kMaxDeadZone = 0.25;
+ 	static constexpr double kMinResponse = 1.0, kMaxResponse = 2.0;
+@@ -44,12 +46,13 @@
+ 		MasterVolume = std::min(1.0, std::max(0.0, Fin(MasterVolume, 1.0)));
+ 		MusicVolume = std::min(1.0, std::max(0.0, Fin(MusicVolume, 1.0)));
+ 		SfxVolume = std::min(1.0, std::max(0.0, Fin(SfxVolume, 1.0)));
++		AutoplayMinutes = std::min(60.0, std::max(0.0, std::round(Fin(AutoplayMinutes, 5.0))));
+ 	}
+ 
+ 	bool operator==(const FGTPlayerSettings& O) const
+ 	{
+ 		return bInvertPitch == O.bInvertPitch && bInvertKeyPitch == O.bInvertKeyPitch && bInvertLookY == O.bInvertLookY && StickDeadZone == O.StickDeadZone
+-			&& StickResponse == O.StickResponse && bStartInCockpit == O.bStartInCockpit && MasterVolume == O.MasterVolume && MusicVolume == O.MusicVolume && SfxVolume == O.SfxVolume;
++			&& StickResponse == O.StickResponse && bStartInCockpit == O.bStartInCockpit && MasterVolume == O.MasterVolume && MusicVolume == O.MusicVolume && SfxVolume == O.SfxVolume && AutoplayMinutes == O.AutoplayMinutes;
+ 	}
+ 	bool operator!=(const FGTPlayerSettings& O) const { return !(*this == O); }
+ };
+@@ -62,8 +65,8 @@
+ {
+ 	char Buffer[512];
+ 	std::snprintf(Buffer, sizeof(Buffer),
+-		"invert_pitch=%d\ninvert_key_pitch=%d\ninvert_look_y=%d\nstick_dead_zone=%.3f\nstick_response=%.2f\nstart_in_cockpit=%d\nmaster_volume=%.2f\nmusic_volume=%.2f\nsfx_volume=%.2f\n",
+-		S.bInvertPitch ? 1 : 0, S.bInvertKeyPitch ? 1 : 0, S.bInvertLookY ? 1 : 0, S.StickDeadZone, S.StickResponse, S.bStartInCockpit ? 1 : 0, S.MasterVolume, S.MusicVolume, S.SfxVolume);
++		"invert_pitch=%d\ninvert_key_pitch=%d\ninvert_look_y=%d\nstick_dead_zone=%.3f\nstick_response=%.2f\nstart_in_cockpit=%d\nmaster_volume=%.2f\nmusic_volume=%.2f\nsfx_volume=%.2f\nautoplay_minutes=%.0f\n",
++		S.bInvertPitch ? 1 : 0, S.bInvertKeyPitch ? 1 : 0, S.bInvertLookY ? 1 : 0, S.StickDeadZone, S.StickResponse, S.bStartInCockpit ? 1 : 0, S.MasterVolume, S.MusicVolume, S.SfxVolume, S.AutoplayMinutes);
+ 	return Buffer;
+ }
+ 
+@@ -95,6 +98,7 @@
+ 		else if (Key == "master_volume") { S.MasterVolume = Number; }
+ 		else if (Key == "music_volume") { S.MusicVolume = Number; }
+ 		else if (Key == "sfx_volume") { S.SfxVolume = Number; }
++		else if (Key == "autoplay_minutes") { S.AutoplayMinutes = Number; }
+ 	}
+ 	S.Sanitize();
+ 	return S;
+@@ -113,7 +117,7 @@
+ 
+ enum class EGTSettingRow : int
+ {
+-	PitchStick = 0, PitchKeys, LookY, DeadZone, Response, StartCockpit, Master, Music, Sfx, Reset, Quit, Count
++	PitchStick = 0, PitchKeys, LookY, DeadZone, Response, StartCockpit, Master, Music, Sfx, Autoplay, Reset, Quit, Count
+ };
+ 
+ constexpr int GTSettingsRowCount = static_cast<int>(EGTSettingRow::Count);
+@@ -131,6 +135,7 @@
+ 	case EGTSettingRow::Master: return "MASTER VOLUME";
+ 	case EGTSettingRow::Music: return "MUSIC VOLUME";
+ 	case EGTSettingRow::Sfx: return "EFFECTS VOLUME";
++	case EGTSettingRow::Autoplay: return "AUTOPLAY AFTER";
+ 	case EGTSettingRow::Reset: return "RESET TO DEFAULTS";
+ 	case EGTSettingRow::Quit: return "QUIT GAME";
+ 	default: return "";
+@@ -156,6 +161,7 @@
+ 	case EGTSettingRow::Master: return GTSettingsPercent(S.MasterVolume);
+ 	case EGTSettingRow::Music: return GTSettingsPercent(S.MusicVolume);
+ 	case EGTSettingRow::Sfx: return GTSettingsPercent(S.SfxVolume);
++	case EGTSettingRow::Autoplay: return S.AutoplayMinutes <= 0.0 ? std::string("OFF") : std::to_string(static_cast<int>(std::lround(S.AutoplayMinutes))) + (S.AutoplayMinutes == 1.0 ? " MINUTE ON THE WALL" : " MINUTES ON THE WALL");
+ 	case EGTSettingRow::Reset: return "CONFIRM TO RESTORE";
+ 	case EGTSettingRow::Quit: return "CONFIRM TO QUIT";
+ 	default: return "";
+@@ -181,6 +187,17 @@
+ 	case EGTSettingRow::Master: if (Direction != 0) { Step(S.MasterVolume, 0.05, 0.0, 1.0); } break;
+ 	case EGTSettingRow::Music: if (Direction != 0) { Step(S.MusicVolume, 0.05, 0.0, 1.0); } break;
+ 	case EGTSettingRow::Sfx: if (Direction != 0) { Step(S.SfxVolume, 0.05, 0.0, 1.0); } break;
++	case EGTSettingRow::Autoplay:
++	{
++		// Off, 1, 2, 3, 5, 10, 15, 30 minutes. Left and right move along it (stopping at the ends); confirm (0) steps forward and wraps.
++		static constexpr double Steps[] = {0.0, 1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 30.0};
++		constexpr int N = static_cast<int>(sizeof(Steps) / sizeof(Steps[0]));
++		int At = 0;
++		for (int I = 0; I < N; ++I) { if (Steps[I] <= S.AutoplayMinutes) { At = I; } }   // the nearest step at or below a hand-edited value
++		At = Direction == 0 ? (At + 1) % N : std::min(N - 1, std::max(0, At + Direction));
++		S.AutoplayMinutes = Steps[At];
++		break;
++	}
+ 	case EGTSettingRow::Reset: if (Direction == 0) { S = FGTPlayerSettings(); } break;
+ 	default: break;
+ 	}
+diff a/Unreal/GroundTruth/Source/GroundTruth/UI/GTUIScreens.cpp b/Unreal/GroundTruth/Source/GroundTruth/UI/GTUIScreens.cpp
+--- a/Unreal/GroundTruth/Source/GroundTruth/UI/GTUIScreens.cpp
++++ b/Unreal/GroundTruth/Source/GroundTruth/UI/GTUIScreens.cpp
+@@ -205,9 +205,9 @@
+ 	P.ClearGroup();
+ 	P.FullBleed(WithAlpha(Night, 0.80f));
+ 	P.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::SettingsClose), FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, kDesignHeight));   // a click outside the panel closes it
+-	constexpr float BoxW = 1180.0f, BoxH = 840.0f;
++	constexpr float BoxW = 1180.0f, BoxH = 975.0f;   // 12 rows (autoplay and quit rows added): rows end 884 below BoxY, the footer starts 905 below it
+ 	const float BoxX = 0.5f * (kDesignWidth - BoxW);
+-	const float BoxY = 90.0f;
++	const float BoxY = 40.0f;
+ 	P.RoundRect(FVector2f(BoxX, BoxY), FVector2f(BoxW, BoxH), kPanelRadius, WithAlpha(Night, 0.96f), WithAlpha(Amber, 0.85f), 2.0f);
+ 	P.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::SettingsRow, -1, 0), FVector2f(BoxX, BoxY), FVector2f(BoxW, BoxH));   // the panel itself: a click on it does nothing
+ 	P.Text(TEXT("SETTINGS"), EGTUIFont::Display, 46.0f, FVector2f(BoxX + 40.0f, BoxY + 28.0f), White, EGTUIAlign::Left, 0.04f);

@@ -1,0 +1,58 @@
+{
+ "mission": "real_lantern_manhattan",
+ "frame": {
+  "lat": 40.758,
+  "lon": -73.988,
+  "height_m": -18.456
+ },
+ "purpose": "Cesium polygon raster overlay (exclude inside) under ground.glb; rings are [lon, lat] degrees, CCW, not closed",
+ "inset_m": 1.0,
+ "simplify_tolerance_m": 1.5,
+ "note": "each ring is eroded by inset + tolerance before Douglas-Peucker, so it stays at least 1.0 m inside the mesh top",
+ "polygons": [
+  {
+   "ring_lonlat": [
+    [
+     -73.98725384,
+     40.76572182
+    ],
+    [
+     -73.98725986,
+     40.7565817
+    ],
+    [
+     -73.97467159,
+     40.75658094
+    ],
+    [
+     -73.97466977,
+     40.76572105
+    ]
+   ],
+   "ring_enu_m": [
+    [
+     63.0,
+     857.5
+    ],
+    [
+     62.5,
+     -157.5
+    ],
+    [
+     1125.5,
+     -157.5
+    ],
+    [
+     1125.5,
+     857.5
+    ]
+   ],
+   "vertices": 4,
+   "area_m2": 1078691.2
+  }
+ ],
+ "attribution": [
+  "\u00a9 OpenStreetMap contributors (ODbL 1.0)",
+  "Cesium World Terrain"
+ ]
+}

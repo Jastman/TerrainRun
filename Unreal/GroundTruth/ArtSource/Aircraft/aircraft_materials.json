@@ -1,0 +1,891 @@
+{
+ "materials": {
+  "MI_Carbon": {
+   "base": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "coat": 1.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.5,
+   "rough_mul": 1.0,
+   "size": 0.1,
+   "tex": {
+    "D": "textures/T_Carbon_D.png",
+    "N": "textures/T_Carbon_N.png",
+    "ORM": "textures/T_Carbon_ORM.png"
+   },
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_AnoBlack": {
+   "base": [
+    0.03,
+    0.03,
+    0.033
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 1.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.33,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_AnoGunmetal": {
+   "base": [
+    0.2,
+    0.205,
+    0.215
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 1.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.3,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_AnoOrange": {
+   "base": [
+    0.85,
+    0.2,
+    0.03
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 1.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.3,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_BatteryGrey": {
+   "base": [
+    0.075,
+    0.077,
+    0.08
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.62,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_Copper": {
+   "base": [
+    0.78,
+    0.34,
+    0.15
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 1.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.3,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_Exhaust": {
+   "base": [
+    0.09,
+    0.075,
+    0.065
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.85,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.55,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_GimbalGrey": {
+   "base": [
+    0.2,
+    0.205,
+    0.2
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.45,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_GlossBlack": {
+   "base": [
+    0.006,
+    0.006,
+    0.007
+   ],
+   "coat": 1.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.06,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_Gold": {
+   "base": [
+    0.9,
+    0.7,
+    0.35
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 1.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.25,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_HiVisOrange": {
+   "base": [
+    0.95,
+    0.17,
+    0.012
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.48,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_IRWindow": {
+   "base": [
+    0.05,
+    0.05,
+    0.058
+   ],
+   "coat": 1.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.7,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.05,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_ISRGrey": {
+   "base": [
+    0.055,
+    0.058,
+    0.063
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.4,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_PaintGrey": {
+   "base": [
+    0.12,
+    0.123,
+    0.118
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.74,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_PaintGreyWorn": {
+   "base": [
+    0.175,
+    0.177,
+    0.17
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.84,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_PropBlack": {
+   "base": [
+    0.016,
+    0.016,
+    0.018
+   ],
+   "coat": 0.25,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.32,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_PropCarbon": {
+   "base": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "coat": 1.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.5,
+   "rough_mul": 1.0,
+   "size": 0.05,
+   "tex": {
+    "D": "textures/T_Carbon_D.png",
+    "N": "textures/T_Carbon_N.png",
+    "ORM": "textures/T_Carbon_ORM.png"
+   },
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_Seam": {
+   "base": [
+    0.022,
+    0.021,
+    0.02
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.85,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_ShellBlack": {
+   "base": [
+    0.012,
+    0.012,
+    0.013
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.58,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_ShellCharcoal": {
+   "base": [
+    0.034,
+    0.035,
+    0.038
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.5,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_Soot": {
+   "base": [
+    0.03,
+    0.027,
+    0.025
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.9,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_SootLight": {
+   "base": [
+    0.12,
+    0.1,
+    0.075
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.85,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Drone_TapeBlack": {
+   "base": [
+    0.01,
+    0.01,
+    0.011
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.3,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Glass_Dark": {
+   "base": [
+    0.01,
+    0.011,
+    0.012
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.12,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_LED_Green": {
+   "base": [
+    0.0,
+    0.2,
+    0.0
+   ],
+   "coat": 0.0,
+   "emis": [
+    0.05,
+    1.0,
+    0.15
+   ],
+   "emis_str": 30.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.5,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_LED_Red": {
+   "base": [
+    0.2,
+    0.0,
+    0.0
+   ],
+   "coat": 0.0,
+   "emis": [
+    1.0,
+    0.05,
+    0.02
+   ],
+   "emis_str": 30.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.5,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_LED_White": {
+   "base": [
+    0.3,
+    0.3,
+    0.3
+   ],
+   "coat": 0.0,
+   "emis": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "emis_str": 40.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.5,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Lens": {
+   "base": [
+    0.005,
+    0.006,
+    0.01
+   ],
+   "coat": 1.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.05,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Metal_White": {
+   "base": [
+    0.7,
+    0.7,
+    0.68
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.45,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Plastic_Black": {
+   "base": [
+    0.016,
+    0.016,
+    0.018
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.42,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Plastic_Grey": {
+   "base": [
+    0.2,
+    0.2,
+    0.21
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.45,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Plastic_Red": {
+   "base": [
+    0.5,
+    0.03,
+    0.02
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.35,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Plastic_White": {
+   "base": [
+    0.72,
+    0.72,
+    0.7
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.4,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Rubber": {
+   "base": [
+    0.022,
+    0.022,
+    0.022
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.85,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Steel_Bare": {
+   "base": [
+    0.55,
+    0.55,
+    0.56
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 1.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.3,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Steel_Dark": {
+   "base": [
+    0.25,
+    0.25,
+    0.26
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 1.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.45,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  }
+ },
+ "schema": "groundtruth.aircraft_materials/1"
+}

@@ -1,0 +1,127 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * Engine-independent arcade sound synthesiser for the flight minigame: retro cue jingles plus a continuous engine
+ * loop per airframe class. Everything is generated procedurally (no audio assets) as 48 kHz mono float samples, so it
+ * is deterministic for a given seed and testable outside Unreal. Not thread-safe: the owner serialises access.
+ */
+namespace GTFlightAudio
+{
+	enum class ECue : uint8
+	{
+		MenuMove, MenuSelect, MenuBack,
+		CountBeep, CountGo,
+		Gate, Bullseye, Ring, Boost, Bump, Crash,
+		TimeWarn, TimeUp, Finish, NewBest,
+		Type, Delete, Toggle, Error, Saved,
+		// TARGET ACQUISITION (Flow/GTAcqFeedback.h): the pitch argument rises with the tile index for AcqReveal and AcqOk.
+		AcqReveal, AcqGo, AcqOk, AcqWrong, AcqTimeout, AcqSuccess, AcqWarn,
+		Count
+	};
+
+	enum class EEngine : uint8 { None, SmallRotor, LargeRotor, Prop, Jet };
+
+	struct FEngineState
+	{
+		EEngine Kind = EEngine::None;
+		/** Throttle / thrust, 0..1. */
+		float Power = 0.f;
+		/** Airspeed as a fraction of the airframe's maximum, 0..1 (drives wind noise). */
+		float Speed = 0.f;
+		/** Boost intensity, 0..1. */
+		float Boost = 0.f;
+		float Volume = 1.f;
+		// [Gemini GEM-AUDIO] High-G aerodynamic buffet roar (0..1) and low-AGL ground rush presence (0..1).
+		float GLoad = 0.f;
+		float GroundRush = 0.f;
+	};
+
+	class GROUNDTRUTH_API FSynth
+	{
+	public:
+		static constexpr int32 SampleRate = 48000;
+		static constexpr int32 MaxVoices = 12;
+		static constexpr float MasterGain = 0.5f;
+
+		FSynth() { Reset(1); }
+		void Reset(uint32 Seed);
+		void SetEngine(const FEngineState& State) { EngineTarget = State; }
+		/** Pitch scales every note of the cue (1 = as authored). Steals the oldest voice when all are busy. */
+		void Trigger(ECue Cue, float Pitch = 1.f);
+		/** Writes NumFrames mono samples in [-1, 1]. */
+		void Render(float* Out, int32 NumFrames);
+		int32 ActiveVoices() const;
+		/** Seconds until the cue's last voice ends. */
+		static float CueDuration(ECue Cue);
+
+	private:
+		enum class EWave : uint8 { Square, Triangle, Saw, Sine, Noise };
+
+		struct FLayer
+		{
+			EWave Wave = EWave::Square;
+			float BaseHz = 440.f;
+			/** Frequency (or noise cutoff) ratio reached by the end of the layer. */
+			float GlideRatio = 1.f;
+			float StepSeconds = 0.f;
+			int8 Steps[8] = {};
+			int8 NumSteps = 1;
+			/** Ring-out after the last note starts. */
+			float TailSeconds = 0.1f;
+			float Gain = 0.2f;
+			/** Exponential amplitude decay per note, 1/s. */
+			float Decay = 10.f;
+			float Duty = 0.5f;
+		};
+
+		struct FVoice
+		{
+			const FLayer* Layer = nullptr;
+			float Pitch = 1.f;
+			int32 Sample = 0;
+			int32 TotalSamples = 0;
+			int32 StepSamples = 0;
+			int32 Step = -1;
+			uint32 Age = 0;
+			double Phase = 0.0;
+			float NoteHz = 0.f;
+			float Glide = 1.f;
+			float GlideMul = 1.f;
+			float Env = 0.f;
+			float EnvMul = 1.f;
+			float Lowpass = 0.f;
+		};
+
+		static const FLayer* CueLayers(ECue Cue, int32& OutCount);
+		float RenderVoice(FVoice& Voice);
+		void UpdateEngineControl(int32 BlockFrames);
+		float RenderEngine();
+		float Noise();
+
+		FVoice Voices[MaxVoices];
+		uint32 NextAge = 1;
+		uint32 NoiseState = 1;
+
+		FEngineState EngineTarget;
+		FEngineState Engine;
+		EEngine EngineKind = EEngine::None;
+		float EngineLevel = 0.f;
+		double EnginePhase[4] = {};
+		float EngineFilter[5] = {};
+		/** Control-rate engine coefficients. */
+		float EngineHz = 0.f;
+		float NoiseCoef[4] = {};
+		float NoiseNorm[4] = {};
+		// [Gemini GEM-AUDIO] Bandpass (high LP minus low LP) for G-load aero roar + LP for low-AGL ground rush.
+		float AeroFilterHigh = 0.f;
+		float AeroFilterLow = 0.f;
+		float GroundFilter = 0.f;
+		float AeroHighCoef = 0.f;
+		float AeroHighNorm = 0.f;
+		float AeroLowCoef = 0.f;
+		float GroundCoef = 0.f;
+		float GroundNorm = 0.f;
+	};
+}

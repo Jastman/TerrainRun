@@ -1,0 +1,20 @@
+# Choose-screen location list check (groundtruth.input_script/1, 2026-11-18). Steps the strip with the arrow keys (the visitor's keyboard path),
+# photographs the far-side locked rows during and after the spin, tries confirm on a locked row.
+# Rows (5): 0 Zion, 1 Waimea (default), 2 TR-03 EIGER SADDLE (unlocked; was RED MESA before 2026-11-28), 3 TR-02 FJORD SHADOW (locked), 4 TR-01 GLASS CANYON (locked).
+# Two quick presses go past row 2 (an unlocked row would run the timed start after 8 s idle); locked rows hold Choose.
+# Run:  GT_FLOW_BOTH=1 GT_FLOW_SKIP_BUILD_CHECK=1 Scripts/world_run_flow.sh GT_Petrel_Snake -GTFlowShots -GTInputScript="$PWD/Scripts/input_choose_list.txt"
+
+Wall 2.0 PadA
+Choose 1.5 shot choose_start
+Choose 2.0 KeyDown
+Choose 2.6 KeyDown
+Choose 5.0 shot fjord_midspin
+Choose 9.0 shot fjord_settling
+Choose 16.0 shot fjord_settled
+Choose 20.0 shot fjord_settled_late
+Choose 20.5 KeyDown
+Choose 32.0 shot glass_settled
+Choose 32.5 KeyEnter
+Choose 33.0 shot glass_confirm_ignored
+Choose 36.0 quit
+Any 300 quit

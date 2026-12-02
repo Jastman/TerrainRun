@@ -1,0 +1,151 @@
+{
+  "_label": "ILLUSTRATIVE planning constraints for the candidate-scoring mode. Generic fictional aircraft; nothing here is a real vehicle or radar. Route lengths and bend radii come from Docs/GroundTruth/AIRCRAFT_CHOICE.md and PLAN.md section 9.6. Items marked ASSUMED are placeholders chosen by gt-radar so the scorer can run; gt-flight (terrain-hug AGL band) and the mission designers own the real values, so change them here, not in code.",
+  "aircraft": {
+    "LANTERN": {
+      "kind": "six-rotor survey hex, hover and strafe",
+      "flight_limits": {
+        "_note": "Read by rfloor/gates.py (2026-11-18). Multirotor: copied from Source/GroundTruth/Flight/GTAircraft.cpp MakeLantern(): MaxLateralAccel 0.7 g (35 deg equivalent bank), TurnRateDegPerSec 80, MaxClimbMps 4, MaxSpeedMps 14, Assist.MinAglM 3. No cruise speed exists for a multirotor; valley_cruise_mps 10 m/s is the design speed for gate spacing and turns (a data choice).",
+        "max_bank_deg": 35.0,
+        "max_turn_rate_dps": 80.0,
+        "max_climb_mps": 4.0,
+        "min_speed_mps": 0.0,
+        "cruise_speed_mps": 10.0,
+        "valley_cruise_mps": 10.0,
+        "max_speed_mps": 14.0,
+        "assist_min_agl_m": 3.0,
+        "design_margin_bank_deg": 4.0,
+        "design_margin_climb": 0.85
+      },
+      "terrain_type": "tight desert canyon",
+      "route_length_m": 700,
+      "route_length_tolerance": 0.1,
+      "min_bend_radius_m": 0,
+      "min_bend_radius_note": "about zero turn radius (hover and strafe); the scorer still keeps bends no tighter than 4 route steps",
+      "fly_agl_m": 20,
+      "fly_agl_note": "ASSUMED terrain-hug height above ground",
+      "route_step_m": 5,
+      "search_cell_m": 4,
+      "radar_standoff_m": [
+        60,
+        450
+      ],
+      "radar_standoff_note": "ASSUMED: horizontal distance from the route's middle to the radar site",
+      "recommended_box_m": 1000,
+      "recommended_cell_m": 2,
+      "recommended_mesh_cell_m": 4,
+      "trench_band": {
+        "width_m": [
+          40,
+          120
+        ],
+        "wall_min_m": 80,
+        "min_bend_radius_m": 0,
+        "required_length_m": 560,
+        "_note": "Starting proposal for trench-run feel (Docs/GroundTruth/RADAR_FLOOR.md section 15): width = corridor width at the flight height, wall_min = wall height above flight height. required_length_m: 0.8 x the 700 m mission"
+      }
+    },
+    "PETREL": {
+      "kind": "fixed wing, banks to turn, never hovers",
+      "terrain_type": "fjord coast with open bends",
+      "route_length_m": 1500,
+      "route_length_tolerance": 0.1,
+      "min_bend_radius_m": 50,
+      "min_bend_radius_note": "about 50 m at 25 m/s cruise and 30 deg/s",
+      "fly_agl_m": 40,
+      "fly_agl_note": "ASSUMED terrain-hug height above ground (water or ground)",
+      "flight_limits": {
+        "_note": "Read by rfloor/gates.py and valley_mission.py (gt-radar2, 2026-11-09). Values copied READ-ONLY from Source/GroundTruth/Flight/GTAircraft.cpp MakePetrel(): MaxBankRadians 0.85 (48.7 deg), TurnRateDegPerSec 30, MaxClimbMps 6, MinSpeedMps 17, CruiseSpeedMps 25, MaxSpeedMps 38, Assist.MinAglM 20. valley_cruise_mps is the proposed 28 m/s of the valley run (data only, SKILL_CONTENT.md 6.6). The design margins are mine.",
+        "max_bank_deg": 48.7,
+        "max_turn_rate_dps": 30.0,
+        "max_climb_mps": 6.0,
+        "min_speed_mps": 17.0,
+        "cruise_speed_mps": 25.0,
+        "valley_cruise_mps": 28.0,
+        "max_speed_mps": 38.0,
+        "assist_min_agl_m": 20.0,
+        "design_margin_bank_deg": 4.0,
+        "design_margin_climb": 0.85
+      },
+      "route_step_m": 10,
+      "search_cell_m": 8,
+      "radar_standoff_m": [
+        150,
+        1000
+      ],
+      "radar_standoff_note": "ASSUMED",
+      "recommended_box_m": 2400,
+      "recommended_cell_m": 5,
+      "recommended_mesh_cell_m": 10,
+      "trench_band": {
+        "width_m": [
+          150,
+          400
+        ],
+        "wall_min_m": 200,
+        "min_bend_radius_m": 100,
+        "required_length_m": 1200,
+        "_note": "Starting proposal for trench-run feel (Docs/GroundTruth/RADAR_FLOOR.md section 15): width = corridor width at the flight height, wall_min = wall height above flight height. required_length_m: 0.8 x 1500 m (missions are 1.2 to 1.5 km)"
+      }
+    },
+    "HALCYON": {
+      "kind": "fixed-wing jet, agile after the retune (PLAN 9.6)",
+      "terrain_type": "alpine valley with bends wider than about 500 m",
+      "route_length_m": 8000,
+      "route_length_tolerance": 0.1,
+      "min_bend_radius_m": 500,
+      "min_bend_radius_note": "retuned cruise turn radius is about 460 m, so route bends must be at least about 500 m; it was about 1.5 km before the retune (the earlier single 6 km figure is retired)",
+      "fly_agl_m": 120,
+      "fly_agl_note": "ASSUMED terrain-hug height above ground",
+      "route_step_m": 50,
+      "search_cell_m": 50,
+      "radar_standoff_m": [
+        800,
+        4500
+      ],
+      "radar_standoff_note": "ASSUMED",
+      "recommended_box_m": 10000,
+      "recommended_cell_m": 25,
+      "recommended_mesh_cell_m": 25,
+      "trench_band": {
+        "width_m": [
+          500,
+          1200
+        ],
+        "wall_min_m": 400,
+        "min_bend_radius_m": 500,
+        "required_length_m": 8000,
+        "_note": "Starting proposal for trench-run feel (Docs/GroundTruth/RADAR_FLOOR.md section 15). required_length_m is the full 8 km mission (restored 2026-11-09 for the 12 km rasters; the 8 km and smaller boxes surveyed earlier were assessed at 4 km)."
+      }
+    },
+    "MOTH": {
+      "kind": "handheld quad, hover and strafe (spare)",
+      "terrain_type": "same canyon as LANTERN",
+      "route_length_m": 800,
+      "route_length_tolerance": 0.1,
+      "min_bend_radius_m": 0,
+      "min_bend_radius_note": "about zero turn radius",
+      "fly_agl_m": 20,
+      "fly_agl_note": "ASSUMED",
+      "route_step_m": 5,
+      "search_cell_m": 4,
+      "radar_standoff_m": [
+        60,
+        500
+      ],
+      "radar_standoff_note": "ASSUMED",
+      "recommended_box_m": 1000,
+      "recommended_cell_m": 2,
+      "recommended_mesh_cell_m": 4,
+      "trench_band": {
+        "width_m": [
+          40,
+          120
+        ],
+        "wall_min_m": 80,
+        "min_bend_radius_m": 0,
+        "required_length_m": 640,
+        "_note": "Starting proposal for trench-run feel (Docs/GroundTruth/RADAR_FLOOR.md section 15): width = corridor width at the flight height, wall_min = wall height above flight height. required_length_m: 0.8 x 800 m"
+      }
+    }
+  }
+}
