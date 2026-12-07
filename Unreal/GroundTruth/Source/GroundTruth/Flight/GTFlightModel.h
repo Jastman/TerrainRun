@@ -81,6 +81,14 @@ struct FGTFlightModel
 		double CruiseSpeedMps = 0.0;
 		double BoostThrustScale = 1.0;
 		double AirbrakeDragScale = 0.0;
+		/** 2026-12-07 (Jake, HALCYON: "i can point the nose down/up further, but the movement/physics of the jet doesnt seem to match"). 0 = off, the old behaviour (PETREL): the speed brake
+		 *  feathers in whenever the forward speed runs more than 3 m/s over the commanded speed, from whatever cause. Once the nose could go to -70 degrees (2026-12-02) that meant a dive never
+		 *  gained speed: gravity pulled 0.94 of the weight along the path and the brake (2.2 x the parasitic drag) ate all of it, so the jet sat at 168 m/s in a 70 degree dive while the nose
+		 *  and the sink rate said otherwise. Above 0 (m/s, HALCYON's MaxSpeedMps): in a dive the speed the brake works against rises from the commanded speed by the sine of the dive angle
+		 *  times (this - the commanded speed), so a dive gains speed in proportion to how steep it is and a vertical dive is held at this top speed. Level flight and climbs keep the old
+		 *  hold (a boost that ends is still pulled back to cruise within seconds), and a throttle held below cruise (LT) brakes to the commanded speed in a dive too, as before; the two blend
+		 *  over the 8 percent of cruise speed under cruise. */
+		double OverspeedBrakeMps = 0.0;
 		double MaxRudderYawRateRps = 0.0;
 	};
 

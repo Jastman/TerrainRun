@@ -259,6 +259,8 @@ namespace
 		P.CruiseSpeedMps = S.CruiseSpeedMps;
 		P.BoostThrustScale = S.BoostThrustScale;
 		P.AirbrakeDragScale = S.AirbrakeDragScale;
+		// 2026-12-07 (Jake): a dive gains speed (the brake no longer holds the commanded speed on the way down); it only governs above the top speed. FLIGHT.md.
+		P.OverspeedBrakeMps = S.MaxSpeedMps;
 		P.MaxRudderYawRateRps = S.MaxRudderYawRateRps;
 		S.MaxClimbMps = 80.0;
 		S.TurnRateDegPerSec = 30.0;

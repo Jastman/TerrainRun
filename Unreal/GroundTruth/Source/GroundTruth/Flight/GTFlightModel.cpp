@@ -124,8 +124,19 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 		const double BaseDrag = DynamicPressureArea * (ParasiticCoefficient + 0.065 * LiftCoefficient * LiftCoefficient
 			+ Stall + 0.5 * Sideslip * Sideslip);
 		// [Gemini GEM-FLIGHT] Real speedbrake drag on LT/brake (smoothly feathered over 1.5..3.0 m/s excess speed; excluded from trim thrust so engines never fight the brake).
+		// 2026-12-07: with OverspeedBrakeMps, gravity may buy speed. The brake still holds the commanded speed in level flight and in a climb (so a boost that ends is still pulled back to
+		// cruise within seconds, as the boost tests require), but in a dive the speed it works against rises with the sine of the dive angle, up to OverspeedBrakeMps (the top speed) in a vertical
+		// dive. A throttle held below cruise (LT) asks for the brake itself, so it keeps the old hold (blended over the 8 percent of cruise speed under cruise, so a light touch on LT does not
+		// flip the behaviour).
+		double BrakeFromSpeed = TargetSpeed;
+		if (Params.OverspeedBrakeMps > 0.0 && Params.CruiseSpeedMps > 0.0)
+		{
+			const double DiveSine = GT::Clamp(-VelocityMps.Dot(Up) / std::max(1.0, Speed), 0.0, 1.0);
+			const double BrakeDemanded = GT::Clamp((Params.CruiseSpeedMps - TargetSpeed) / (0.08 * Params.CruiseSpeedMps), 0.0, 1.0);
+			BrakeFromSpeed = TargetSpeed + (1.0 - BrakeDemanded) * DiveSine * std::max(0.0, Params.OverspeedBrakeMps - TargetSpeed);
+		}
 		const double AirbrakeBlend = Params.AirbrakeDragScale > 0.0
-			? GT::Clamp((ForwardSpeed - TargetSpeed - 1.5) / 1.5, 0.0, 1.0)
+			? GT::Clamp((ForwardSpeed - BrakeFromSpeed - 1.5) / 1.5, 0.0, 1.0)
 			: 0.0;
 		const double AirbrakeDrag = AirbrakeBlend * Params.AirbrakeDragScale * DynamicPressureArea * ParasiticCoefficient;
 		const double Drag = BaseDrag + AirbrakeDrag;

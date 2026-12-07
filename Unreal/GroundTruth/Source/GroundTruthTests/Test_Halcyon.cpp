@@ -289,6 +289,75 @@ GT_TEST(halcyon_5c_full_nose_down_in_a_hard_turn_still_dives)
 	GT_CHECK(PeakSink > 0.6 * Run.GetSpec().MaxClimbMps);   // was about 20 m/s (a quarter of the limit) at 80 deg bank
 }
 
+// Jake, 2026-12-07: "i can point the nose down/up further, but the movement/physics of the jet doesnt seem to match". Since the pitch limits came off (2026-12-02) full stick is a 70 degree
+// flight path. The speed brake used to feather in whenever the speed ran 3 m/s over the command, so a 70 degree dive sat at 168 m/s for ever: the nose and the sink rate said "diving", the
+// speed said "level". The brake is now a top-speed limit unless the pilot asks for less than cruise (FAirframeParams::OverspeedBrakeMps).
+namespace
+{
+	struct FDive { double StartSpeed = 0.0, EndSpeed = 0.0, PeakSpeed = 0.0, DropM = 0.0; };
+
+	/** Four seconds at the throttle (-1 LT .. 0 cruise), then full nose down for HoldSeconds, from StartAglM over flat ground. */
+	FDive FlyDive(double Throttle, double HoldSeconds, double StartAglM)
+	{
+		FFlatGround Ground(0.0);
+		FGTFlightRun Run;
+		Run.Start(OpenAirMission(EGTAircraftId::Halcyon, StartAglM), &Ground, nullptr);
+		FGTPilotInput In;
+		In.bAbsoluteThrottle = true;
+		In.Forward = Throttle;
+		for (int K = 0; K < 120 * 4; ++K) { Run.StepTick(In); }
+		FDive D;
+		D.StartSpeed = Run.GetSpeedMps();
+		const double Alt0 = Run.GetAltitudeM();
+		In.Climb = -1.0;
+		for (int K = 0; K < static_cast<int>(HoldSeconds * 120.0); ++K)
+		{
+			Run.StepTick(In);
+			D.PeakSpeed = std::max(D.PeakSpeed, Run.GetSpeedMps());
+		}
+		D.EndSpeed = Run.GetSpeedMps();
+		D.DropM = Alt0 - Run.GetAltitudeM();
+		return D;
+	}
+}
+
+GT_TEST(halcyon_7a_a_dive_gains_the_speed_the_height_it_gives_up_is_worth)
+{
+	const FDive D = FlyDive(0.0, 8.0, 6000.0);
+	// Free fall from the same height would add sqrt(v0^2 + 2 g h) - v0; drag and the nose-over take most of it, but not nearly all (the old brake left 3 m/s of 56).
+	const double FreeFall = std::sqrt(D.StartSpeed * D.StartSpeed + 2.0 * GT::Gravity * D.DropM) - D.StartSpeed;
+	const double Gained = D.EndSpeed - D.StartSpeed;
+	GT_INFO("8 s of full nose down from %.0f m/s at cruise throttle: dropped %.0f m, now %.1f m/s (+%.1f of %.1f for free fall)", D.StartSpeed, D.DropM, D.EndSpeed, Gained, FreeFall);
+	GT_CHECK(D.DropM > 800.0);                 // it is a steep dive (about 70 degrees)
+	GT_CHECK(Gained > 0.40 * FreeFall);
+	GT_CHECK(D.EndSpeed > Jet().CruiseSpeedMps + 20.0);
+}
+
+GT_TEST(halcyon_7b_a_long_dive_ends_at_the_top_speed_not_beyond_it)
+{
+	const FDive D = FlyDive(0.0, 32.0, 9000.0);
+	GT_INFO("32 s of full nose down from 9000 m: peak %.1f m/s, end %.1f m/s (top speed %.0f), dropped %.0f m", D.PeakSpeed, D.EndSpeed, Jet().MaxSpeedMps, D.DropM);
+	GT_CHECK(D.PeakSpeed > 0.9 * Jet().MaxSpeedMps);       // the dive does get fast
+	GT_CHECK(D.PeakSpeed < 1.04 * Jet().MaxSpeedMps);      // and the limit holds
+}
+
+GT_TEST(halcyon_7c_a_held_left_trigger_still_brakes_a_dive)
+{
+	const FDive Cruise = FlyDive(0.0, 6.0, 6000.0);
+	const FDive Slow = FlyDive(-1.0, 6.0, 6000.0);
+	GT_INFO("6 s of full nose down: cruise throttle %.1f m/s, LT held %.1f m/s", Cruise.EndSpeed, Slow.EndSpeed);
+	GT_CHECK(Slow.EndSpeed < Cruise.EndSpeed - 30.0);
+	GT_CHECK(Slow.EndSpeed < Jet().CruiseSpeedMps);        // never speeds up past cruise with the brake on
+}
+
+GT_TEST(halcyon_7d_only_halcyon_uses_the_overspeed_brake)
+{
+	GT_CHECK_NEAR(Jet().Params.OverspeedBrakeMps, Jet().MaxSpeedMps, 1e-9);
+	GT_CHECK_NEAR(Jet().EffectiveParams().OverspeedBrakeMps, Jet().MaxSpeedMps, 1e-9);
+	GT_CHECK_NEAR(GTGetAircraftSpec(EGTAircraftId::Petrel).EffectiveParams().OverspeedBrakeMps, 0.0, 1e-9);     // PETREL keeps the old hold-the-commanded-speed brake
+	GT_CHECK_NEAR(GTGetAircraftSpec(EGTAircraftId::Lantern).EffectiveParams().OverspeedBrakeMps, 0.0, 1e-9);
+}
+
 // (6) The mock alpine route.
 GT_TEST(halcyon_6_mock_alpine_route_flown_at_cruise_stays_in_the_valley_without_saturating_the_assist)
 {
