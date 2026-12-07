@@ -1,6 +1,6 @@
 # Ground Truth audio: sources and licences
 
-Every file in this folder is listed here. A file not listed must not ship. Booth use is commercial (I/ITSEC trade-show display), so each source must allow that.
+Every file in this folder is listed here. A file not listed must not ship. Public display use is commercial (trade-show booth or office arcade), so each source must allow that.
 
 | File | Source | Licence / terms | Status |
 |---|---|---|---|

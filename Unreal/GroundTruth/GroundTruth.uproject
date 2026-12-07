@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.8",
 	"Category": "",
-	"Description": "Ground Truth - I/ITSEC 2026 Cesium booth demo: fly a fictional low-observable aircraft through terrain masking a synthetic radar floor. Illustrative only.",
+	"Description": "Terrain Run Arcade: a Cesium arcade game. Fly a fictional low-observable aircraft through terrain masking a synthetic radar floor. Illustrative only.",
 	"Modules": [
 		{
 			"Name": "GroundTruth",

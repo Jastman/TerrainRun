@@ -1,4 +1,5 @@
 #include "UI/GTUIScreenKit.h"
+#include "Arcade/GTArcadeTitle.h"
 
 // The world loading screen, the LAUNCH beat (pre-flight, then 3-2-1) and the MISSION START banner. Same rules as the other screens:
 // design pixels on 1920 x 1080, content between y = 54 and y = 940, text 22 px or larger, no disclaimer copy.
@@ -115,13 +116,13 @@ void FGTUIScreenKit::Loading()
 
 	Rise(0.0f);
 	DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left);
-	P.Label(TEXT("Cesium ") + U(kMiddleDot) + TEXT(" Bentley ") + U(kMiddleDot) + TEXT(" I/ITSEC 2026"), FVector2f(58.0f, 140.0f));
 
 	Rise(0.12f);
 	if (L.bLaunch || L.MissionName.empty())
 	{
 		P.Text(TEXT("TERRAIN"), EGTUIFont::Display, 170.0f, FVector2f(58.0f, 290.0f), White, EGTUIAlign::Left, 0.0f, true);
 		P.Text(TEXT("RUN"), EGTUIFont::Display, 170.0f, FVector2f(58.0f, 290.0f + 150.0f), Amber, EGTUIAlign::Left, 0.0f, true);
+		GTArcade::DrawWordmarkBesideText(P, FString(TEXT("RUN")), EGTUIFont::Display, 170.0f, FVector2f(58.0f, 290.0f + 150.0f));   // ARCADE in pixel italics
 	}
 	else
 	{

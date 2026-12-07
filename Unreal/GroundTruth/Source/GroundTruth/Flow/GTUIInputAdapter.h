@@ -6,6 +6,7 @@
 //   WallStart            -> any button (A)               PromptA  -> A (Launch, Fly, What you just saw, Next flight)
 //   ChoosePin(i) hover   -> highlight row i (globe turns)  ChoosePin(i) click -> highlight row i and A (a locked row does nothing)
 //   ChooseCard(i) hover  -> highlight card i             ChooseCard(i) click -> select card i and A
+//   ChooseMode(i) hover  -> highlight mode card i        ChooseMode(i) click -> highlight mode card i and A (ARCADE mode screen)
 //   PromptX / PromptY    -> X lens / Y radar floor       PromptB  -> back (the loop has no use for it)
 //   ReplayPlayPause      -> LB                           ReplayRate(1|2|4) -> set that rate        ReplayScrub(v) -> jump to v of the flight
 //   InitialLetter(s, d)  -> cursor to letter s, then up (d = 1), down (d = -1) or just the cursor (d = 0)
@@ -31,6 +32,7 @@ inline FGTUIActionResult GTUITargetToAction(const FGTUITarget& Target, bool bCli
 		// Hover only moves the Choose selection (as the stick would); everything else highlights in the UI.
 		if (Target.Kind == EGTUITargetKind::ChooseCard && Target.Index >= 0) { In.SelectIndex = Target.Index; In.bAnyButton = true; }
 		if (Target.Kind == EGTUITargetKind::ChoosePin && Target.Index >= 0) { In.ChoosePin = Target.Index; In.bAnyButton = true; }
+		if (Target.Kind == EGTUITargetKind::ChooseMode && Target.Index >= 0) { In.ModeSelect = Target.Index; In.bAnyButton = true; }
 		return R;
 	}
 	In.bAnyButton = true;
@@ -40,6 +42,7 @@ inline FGTUIActionResult GTUITargetToAction(const FGTUITarget& Target, bool bCli
 	case EGTUITargetKind::WallStart: In.bConfirm = true; break;
 	case EGTUITargetKind::ChooseCard: In.SelectIndex = Target.Index; In.bConfirm = true; break;
 	case EGTUITargetKind::ChoosePin: In.ChoosePin = Target.Index; In.bConfirm = true; break;
+	case EGTUITargetKind::ChooseMode: In.ModeSelect = Target.Index; In.bConfirm = true; break;
 	case EGTUITargetKind::PromptA: In.bConfirm = true; break;
 	case EGTUITargetKind::PromptB: In.bBack = true; In.bAnyButton = false; break;
 	case EGTUITargetKind::PromptX: In.bCycleLens = true; break;

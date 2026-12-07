@@ -186,6 +186,26 @@ namespace
 		const double Outer[4] = { Map ? Map->MinEastM : 0.0, Map ? Map->MaxEastM : 0.0, Map ? Map->MinNorthM : 0.0, Map ? Map->MaxNorthM : 0.0 };
 		GTUI::FillMapBox(MinE, MaxE, MinN, MaxN, Box.X, Box.Y, Map ? Outer : nullptr);
 	}
+
+	/** The bounds of the CIRCULAR minimap (2026-12-02): a square centred on the route and relay whose inscribed circle holds all of them with the band padding to spare
+	 *  (a circle loses the corners of the old rectangle, so the rectangle's own bounds would push the route off the edge). Falls back to the mission raster. */
+	bool GTUICircleMapBounds(const FGTFlowSnapshot& S, double& MinE, double& MaxE, double& MinN, double& MaxN)
+	{
+		double BoxMinE = 0.0, BoxMaxE = 0.0, BoxMinN = 0.0, BoxMaxN = 0.0;
+		if (!GTUIMapBounds(S, BoxMinE, BoxMaxE, BoxMinN, BoxMaxN)) { return false; }
+		const FGTMissionBrief& M = S.Mission;
+		const double CentreE = 0.5 * (BoxMinE + BoxMaxE), CentreN = 0.5 * (BoxMinN + BoxMaxN);
+		double Radius = 0.5 * std::hypot(BoxMaxE - BoxMinE, BoxMaxN - BoxMinN);   // no route: the whole raster
+		if (!M.Route.empty())
+		{
+			double Far = 0.0;
+			for (const FGTMapPoint& Pt : M.Route) { Far = FMath::Max(Far, std::hypot(Pt.EastM - CentreE, Pt.NorthM - CentreN)); }
+			if (M.bValid) { Far = FMath::Max(Far, std::hypot(M.Relay.EastM - CentreE, M.Relay.NorthM - CentreN)); }
+			Radius = Far + GTUI::kMapBandPadM;
+		}
+		MinE = CentreE - Radius; MaxE = CentreE + Radius; MinN = CentreN - Radius; MaxN = CentreN + Radius;
+		return Radius > 1.0;
+	}
 }
 
 // ---- pieces shared by the flight screens -----------------------------------------------------------------------------------
@@ -206,8 +226,9 @@ void FGTUIScreenKit::DrawRedEdge(float Blend)
 
 void FGTUIScreenKit::DrawMarginPanel(FVector2f Pos, float Width, EGTAircraftId Aircraft)
 {
-	// Compact indicator (Jake, Nov 18): label and state word on one line, the real margin number with a slim gauge beside it. Same data and
-	// colours as the old large panel (HiddenMarginM is positive when hidden; never smoothed in the number).
+	// Compact indicator (Jake, Nov 18; narrowed 2026-12-02 to the width of the circular minimap it sits above): the real margin number, one short state word and a slim
+	// gauge under them. Same data and colours as before (HiddenMarginM is positive when hidden; never smoothed in the number). Radar rules only: the radar is off in the
+	// shipped config, so this panel normally never draws.
 	using namespace GTUI;
 	const FGTLiveFlight& L = S.Live;
 	const EMarginState State = ClassifyMargin(L.bFloorKnown, L.bSeen);
@@ -217,20 +238,19 @@ void FGTUIScreenKit::DrawMarginPanel(FVector2f Pos, float Width, EGTAircraftId A
 
 	const FRgba SeenEdge = Red;
 	P.Glass(Pos, FVector2f(Width, Height), false, State == EMarginState::Seen ? &SeenEdge : nullptr, State == EMarginState::Seen ? 3.0f : 1.0f);
-	P.Text(TEXT("RADAR MARGIN"), EGTUIFont::Mono, kMinTextPx, Pos + FVector2f(18.0f, 8.0f), Label, EGTUIAlign::Left, 0.06f);
-	P.Text(U(MarginWord(State)), EGTUIFont::Mono, kMinTextPx, Pos + FVector2f(Width - 18.0f, 8.0f), Col, EGTUIAlign::Right, 0.06f);
-
 	const FString Number = L.bFloorKnown ? GTUIMarginNumber(L.HiddenMarginM) : FString(TEXT("--"));
 	constexpr float NumPx = 44.0f;
 	const float NumberW = P.MeasureText(Number, EGTUIFont::Display, NumPx).X;
-	P.Text(Number, EGTUIFont::Display, NumPx, Pos + FVector2f(18.0f, 30.0f), Col, EGTUIAlign::Left, 0.0f, true);
-	P.Text(TEXT("m"), EGTUIFont::Mono, kMinTextPx, Pos + FVector2f(18.0f + NumberW + 6.0f, 50.0f), Label);
+	P.Text(Number, EGTUIFont::Display, NumPx, Pos + FVector2f(16.0f, 8.0f), Col, EGTUIAlign::Left, 0.0f, true);
+	P.Text(TEXT("m"), EGTUIFont::Mono, kMinTextPx, Pos + FVector2f(16.0f + NumberW + 6.0f, 28.0f), Label);
+	const FString Word = State == EMarginState::Hidden ? FString(TEXT("HIDDEN")) : (State == EMarginState::Seen ? FString(TEXT("SEEN")) : FString(TEXT("NO FLOOR")));
+	P.Text(Word, EGTUIFont::Mono, kMinTextPx, Pos + FVector2f(Width - 16.0f, 20.0f), Col, EGTUIAlign::Right, 0.06f);
 
-	// Slim gauge: red on the seen side (left), cyan on the hidden side (right), a needle that glides. Starts right of the number.
-	const float Bx0 = Pos.X + FMath::Max(150.0f, 18.0f + NumberW + 50.0f);
-	const float Bx1 = Pos.X + Width - 18.0f;
+	// Slim gauge across the full width: red on the seen side (left), cyan on the hidden side (right), a needle that glides.
+	const float Bx0 = Pos.X + 16.0f;
+	const float Bx1 = Pos.X + Width - 16.0f;
 	const float Bh = 12.0f;
-	const float By = Pos.Y + 52.0f;
+	const float By = Pos.Y + Height - 24.0f;
 	const float Cx = 0.5f * (Bx0 + Bx1);
 	P.Rect(FVector2f(Bx0, By), FVector2f(Cx - 2.0f - Bx0, Bh), WithAlpha(Red, 0.95f));
 	P.Rect(FVector2f(Cx - 2.0f, By), FVector2f(4.0f, Bh), Hex(0x0A0F14));
@@ -244,41 +264,50 @@ void FGTUIScreenKit::DrawMarginPanel(FVector2f Pos, float Width, EGTAircraftId A
 	}
 }
 
+void FGTUIScreenKit::DrawClockPanel()
+{
+	// The strip's left wing (2026-12-02): the clock in big numerals and the par time under it. The aircraft's name is no longer written here (the aircraft is on screen).
+	using namespace GTUI;
+	const FGTLiveFlight& L = S.Live;
+	const FPanelRect R = ClockPanelRect();
+	P.Glass(FVector2f(R.X, R.Y), FVector2f(R.W, R.H));
+	P.Label(TEXT("Time"), FVector2f(R.X + 16.0f, R.Y + 12.0f));
+	P.Text(U(FormatClockTenths(L.ClockSeconds)), EGTUIFont::Display, 68.0f, FVector2f(R.X + 16.0f, R.Y + 30.0f), White, EGTUIAlign::Left, 0.0f, true);
+	const double Par = L.ParSeconds > 0.0 ? L.ParSeconds : S.Mission.ParSeconds;
+	if (Par > 0.0) { P.Label(TEXT("Par ") + U(FormatPar(Par)), FVector2f(R.X + 16.0f, R.Y + 118.0f), Label); }
+}
+
 void FGTUIScreenKit::DrawGatesPanel()
 {
+	// The strip's right wing (2026-12-02): the count in big numerals and the gate pips. The distance to the next gate moved to the gate marker (DrawNextGateMarker).
 	using namespace GTUI;
 	const FGTLiveFlight& L = S.Live;
 	if (!L.bGates || L.GatesTotal <= 0) { return; }
 	const FPanelRect Rect = GatesPanelRect();
 	const float Rw = Rect.W;
-	const float Rh = Rect.H;
 	const float Rx = Rect.X;
 	const float Ry = Rect.Y;
 	const int Tier = GateStreakTier(L);
 	const FRgba TierColour = Tier >= 3 ? White : (Tier == 2 ? Hex(0xFFD27A) : Amber);
 	const FRgba TierEdge = TierColour;
 	const float Beat = 0.75f + 0.25f * Pulse(A.TimeSeconds, Tier >= 3 ? 0.5f : 0.9f);
-	P.Glass(FVector2f(Rx, Ry), FVector2f(Rw, Rh), false, Tier >= 1 ? &TierEdge : nullptr, Tier >= 3 ? 4.0f : (Tier >= 1 ? 2.0f : 1.0f));
-	P.Label(TEXT("Gates"), FVector2f(Rx + 24.0f, Ry + 16.0f));
-	// The combo and the points of each gate now live in the score panel and the score pops (2026-12-02, UI/GTUIScoreHud.cpp); the panel's edge still takes the combo colour.
-	P.Text(U(GateCounterText(L)), EGTUIFont::Display, 64.0f, FVector2f(Rx + 24.0f, Ry + 40.0f), White, EGTUIAlign::Left, 0.0f, true);
-
-	// One line: the distance to the next gate.
-	const std::string Next = NextGateText(L);
-	if (!Next.empty()) { P.Text(U(Next), EGTUIFont::Mono, kMinTextPx, FVector2f(Rx + 24.0f, Ry + 112.0f), Label, EGTUIAlign::Left, 0.04f); }
+	P.Glass(FVector2f(Rx, Ry), FVector2f(Rw, Rect.H), false, Tier >= 1 ? &TierEdge : nullptr, Tier >= 3 ? 4.0f : (Tier >= 1 ? 2.0f : 1.0f));
+	P.Label(TEXT("Gates"), FVector2f(Rx + 16.0f, Ry + 12.0f));
+	// The combo and the points of each gate live in the score panel and the point deltas (UI/GTUIScoreHud.cpp); the panel's edge still takes the combo colour.
+	P.Text(U(GateCounterText(L)), EGTUIFont::Display, 68.0f, FVector2f(Rx + 16.0f, Ry + 30.0f), White, EGTUIAlign::Left, 0.0f, true);
 
 	// The count as pips: filled when passed, the next one highlighted, hollow when still to come, a red mark when missed.
 	const std::vector<GTCue::EPip> Pips = GatePipStates(L);
 	if (!Pips.empty())
 	{
-		const float Avail = Rw - 48.0f;
-		const float Gap = 8.0f;
+		const float Avail = Rw - 32.0f;
+		const float Gap = 6.0f;
 		const float N = static_cast<float>(Pips.size());
 		const float Pw = FMath::Min(30.0f, (Avail - Gap * (N - 1.0f)) / N);
 		const float Ph = 26.0f;
 		const float Total = Pw * N + Gap * (N - 1.0f);
-		float Px = Rx + 24.0f + 0.5f * (Avail - Total);
-		const float Py = Ry + 152.0f;
+		float Px = Rx + 16.0f + 0.5f * (Avail - Total);
+		const float Py = Ry + 120.0f;
 		for (const GTCue::EPip Pip : Pips)
 		{
 			switch (Pip)
@@ -307,7 +336,7 @@ void FGTUIScreenKit::DrawRadarWarning()
 	const FRadarWarningView V = BuildRadarWarningView(S);
 	if (!V.bShow) { return; }
 	const FGTLiveFlight& L = S.Live;
-	// Right edge, under the gates panel: never over the middle of the picture where the aircraft is. The gates panel is 200 tall at the top.
+	// Top right (the gate count is in the top strip now): never over the middle of the picture where the aircraft is.
 	const FPanelRect Rect = RadarWarningRect(L.bGates && L.GatesTotal > 0);
 	const float Rw = Rect.W;
 	const float Rh = Rect.H;
@@ -414,91 +443,361 @@ void FGTUIScreenKit::DrawBriefMap(FVector2f Pos, FVector2f Size)
 	P.RoundRect(Pos, Size, kPanelRadius, WithAlpha(Night, 0.0f), GlassEdge, 1.5f);
 }
 
-void FGTUIScreenKit::DrawMiniMap(FVector2f Pos, FVector2f Size, bool bSeen)
+void FGTUIScreenKit::DrawMiniMap(FVector2f Centre, float Radius, bool bSeen)
 {
 	using namespace GTUI;
-	// Map pass 2026-11-12 (Jake): the imagery fills the panel edge to edge, zoomed on the route and its coverage band (no radar site or
-	// range ring), with a minimal tier key overlaid in the top-left corner and the imagery credit as one line inside the bottom edge.
-	const FRgba Edge = bSeen ? Red : GlassEdge;
-	// [Gemini GEM-UI] Skip expensive glass blur behind opaque Bing basemap imagery during flight.
-	if (C.Logos.FindBasemap(U(S.Mission.MissionId)) != nullptr)
-	{
-		P.RoundRect(Pos, Size, kPanelRadius, WithAlpha(Night, 0.88f), Edge, bSeen ? 3.0f : 1.0f);
-	}
-	else
-	{
-		P.Glass(Pos, Size, false, &Edge, bSeen ? 3.0f : 1.0f);
-	}
+	// Circular minimap (2026-12-02, Jake: "make minimap circular"). The imagery is cropped to the circle by the painter (a rounded box that samples the texture),
+	// the route is clipped to it, the relay marker and the aircraft arrow are held inside it. The radar coverage overlay and its tier key are not drawn here: the radar is
+	// not part of the game and they were drawn into the corners of the old rectangle.
+	const FRgba Edge = bSeen ? Red : WithAlpha(White, 0.40f);
+	const float Rim = 3.0f;
+	const float Inner = Radius - Rim;
+	const FVector2f Origin = Centre - FVector2f(Inner, Inner);
+	const FVector2f Box(2.0f * Inner, 2.0f * Inner);
+	P.Dot(Centre, Radius, WithAlpha(Night, 0.88f));   // the dark disc under the imagery, and the whole look without any
+
 	double MinE = 0.0, MaxE = 0.0, MinN = 0.0, MaxN = 0.0;
-	if (!GTUIMapBounds(S, MinE, MaxE, MinN, MaxN)) { return; }
+	if (!GTUICircleMapBounds(S, MinE, MaxE, MinN, MaxN))
+	{
+		P.Circle(Centre, Radius - 0.5f * Rim, Edge, Rim, 72);
+		return;
+	}
 	const FGTMissionBrief& M = S.Mission;
-	const float Inset = 1.0f;   // inside the glass edge line
-	const FVector2f Origin = Pos + FVector2f(Inset, Inset);
-	const FVector2f Box = Size - FVector2f(2.0f * Inset, 2.0f * Inset);
 	GTUIFillBox(C.Logos, M, MinE, MaxE, MinN, MaxN, Box);
 	const FMapFit Fit = FitMap(MinE, MaxE, MinN, MaxN, Box.X, Box.Y);
 	auto At = [&](double E, double N) { return Origin + FVector2f(MapX(Fit, E, MinE), MapY(Fit, N, MaxN)); };
 
-	P.ClipBegin(Origin, Box);
-	const FGTUIBasemap* Basemap = GTUIDrawBasemap(P, C.Logos, M, At, 0xA0A0A0);   // real imagery, dimmed (vector-only without it)
-	// Coverage over the imagery, under everything else (the ILLUSTRATIVE radar floor; raster built once in BuildBrief).
-	if (M.Coverage.IsValid() && GTRadarRules()) { GTUIDrawCoverage(P, M.Coverage, At, 1.0f); }
+	// Imagery: the part of the mission's basemap that the square box shows, as a circle.
+	const FGTUIBasemap* Basemap = C.Logos.FindBasemap(U(M.MissionId));
+	if (Basemap && Basemap->Brush.IsValid())
+	{
+		const FVector2f ImgTL = At(Basemap->MinEastM, Basemap->MaxNorthM);   // the whole basemap image on screen
+		const FVector2f ImgBR = At(Basemap->MaxEastM, Basemap->MinNorthM);
+		if (ImgBR.X - ImgTL.X > 1.0f && ImgBR.Y - ImgTL.Y > 1.0f)
+		{
+			const FVector2f UV0((Origin.X - ImgTL.X) / (ImgBR.X - ImgTL.X), (Origin.Y - ImgTL.Y) / (ImgBR.Y - ImgTL.Y));
+			const FVector2f UV1((Origin.X + Box.X - ImgTL.X) / (ImgBR.X - ImgTL.X), (Origin.Y + Box.Y - ImgTL.Y) / (ImgBR.Y - ImgTL.Y));
+			P.ImageCircleUV(Basemap->Brush.Get(), UV0, UV1, Centre, Inner, Hex(0xA0A0A0, 1.0f));   // real imagery, dimmed
+		}
+	}
+
+	// The route, clipped to the circle (a dark under-stroke so the amber line reads on bright imagery).
 	if (M.Route.size() >= 2)
 	{
-		TArray<FVector2f> Pts;
-		for (const FGTMapPoint& Pt : M.Route) { Pts.Add(At(Pt.EastM, Pt.NorthM)); }
-		P.Poly(Pts, WithAlpha(Night, 0.75f), 7.0f);   // a dark under-stroke so the amber route stays apart from the yellow and red coverage
-		P.Poly(Pts, WithAlpha(Amber, 0.85f), 4.0f);
+		TArray<FVector2f> Run;
+		auto Flush = [&]()
+		{
+			if (Run.Num() >= 2)
+			{
+				P.Poly(Run, WithAlpha(Night, 0.75f), 7.0f);
+				P.Poly(Run, WithAlpha(Amber, 0.85f), 4.0f);
+			}
+			Run.Reset();
+		};
+		FVector2f Prev = At(M.Route[0].EastM, M.Route[0].NorthM);
+		for (size_t I = 1; I < M.Route.size(); ++I)
+		{
+			const FVector2f Cur = At(M.Route[I].EastM, M.Route[I].NorthM);
+			float T0 = 0.0f, T1 = 1.0f;
+			if (ClipSegmentToCircle(Prev.X, Prev.Y, Cur.X, Cur.Y, Centre.X, Centre.Y, Inner - 2.0f, T0, T1))
+			{
+				const FVector2f SegA = Prev + (Cur - Prev) * T0;
+				const FVector2f SegB = Prev + (Cur - Prev) * T1;
+				if (Run.Num() == 0 || T0 > 0.0f) { Flush(); Run.Add(SegA); }
+				Run.Add(SegB);
+				if (T1 < 1.0f) { Flush(); }
+			}
+			else { Flush(); }
+			Prev = Cur;
+		}
+		Flush();
 	}
-	for (const FGTStructureInfo& I : M.Structures) { P.Dot(At(I.EastM, I.NorthM), 5.0f, StructureColor(I)); }
+	for (const FGTStructureInfo& I : M.Structures)
 	{
-		const FVector2f G = At(M.Relay.EastM, M.Relay.NorthM);
+		const FVector2f Q = At(I.EastM, I.NorthM);
+		if ((Q - Centre).Size() < Inner - 8.0f) { P.Dot(Q, 5.0f, StructureColor(I)); }
+	}
+	// The relay: the blue square marker; if it ever falls outside the circle it is pinned to the inside of the rim.
+	{
+		FVector2f G = At(M.Relay.EastM, M.Relay.NorthM);
+		const FVector2f Off = G - Centre;
+		if (Off.Size() > Inner - 16.0f) { G = Centre + Off.GetSafeNormal() * (Inner - 16.0f); }
 		P.RectOutline(G - FVector2f(10.0f, 10.0f), FVector2f(20.0f, 20.0f), TileBlue, 3.0f);
 	}
 	// The aircraft: an arrowhead pointing along its heading (clockwise from north), cyan while hidden, red with a white edge and a ring while seen.
-	// Off the zoomed map it is held on the edge, so it is never lost.
+	// Off the zoomed map it is held on the inside of the rim, so it is never lost.
 	{
-		const float Keep = 24.0f;
+		const float Keep = 26.0f;
 		FVector2f Q = At(S.Live.Position.EastM, S.Live.Position.NorthM);
-		Q.X = FMath::Clamp(Q.X, Origin.X + Keep, Origin.X + Box.X - Keep);
-		Q.Y = FMath::Clamp(Q.Y, Origin.Y + Keep, Origin.Y + Box.Y - Keep);
+		const FVector2f Off = Q - Centre;
+		if (Off.Size() > Inner - Keep) { Q = Centre + Off.GetSafeNormal() * (Inner - Keep); }
 		const float H = FMath::DegreesToRadians(static_cast<float>(S.Live.HeadingDegrees));
 		const FVector2f Fwd(FMath::Sin(H), -FMath::Cos(H));
 		const FVector2f Side(-Fwd.Y, Fwd.X);
-		const float Nose = 24.0f, Tail = 14.0f, Half = 16.0f, Rim = 2.5f;
+		const float Nose = 24.0f, Tail = 14.0f, Half = 16.0f, Rim2 = 2.5f;
 		if (bSeen)
 		{
-			P.Dot(Q, 34.0f, WithAlpha(Red, 0.30f));                  // a red halo, so the seen state reads as red at a glance
-			P.Circle(Q, 39.0f, WithAlpha(White, 0.95f), 3.0f, 44);    // a white outer edge, so the ring does not melt into the red tier
+			P.Dot(Q, 34.0f, WithAlpha(Red, 0.30f));
+			P.Circle(Q, 39.0f, WithAlpha(White, 0.95f), 3.0f, 44);
 			P.Circle(Q, 34.0f, WithAlpha(Red, 0.95f), 5.0f, 40);
 		}
-		P.FillTriangle(Q + Fwd * (Nose + Rim * 1.6f), Q - Fwd * (Tail + Rim) + Side * (Half + Rim * 1.4f), Q - Fwd * (Tail + Rim) - Side * (Half + Rim * 1.4f),
+		P.FillTriangle(Q + Fwd * (Nose + Rim2 * 1.6f), Q - Fwd * (Tail + Rim2) + Side * (Half + Rim2 * 1.4f), Q - Fwd * (Tail + Rim2) - Side * (Half + Rim2 * 1.4f),
 			bSeen ? White : WithAlpha(Hex(0x081018), 0.9f));
 		P.FillTriangle(Q + Fwd * Nose, Q - Fwd * Tail + Side * Half, Q - Fwd * Tail - Side * Half, bSeen ? Red : Cyan);
 	}
-	// The tier key, minimal: [red] 30 [yellow] 60 M on a small dark chip in the top-left corner (no sentence; the margin panel carries the meaning).
-	if (M.Coverage.IsValid() && GTRadarRules())
+	P.Circle(Centre, Radius - 0.5f * Rim, Edge, Rim, 72);   // the rim, over the imagery
+
+	// The imagery credit (licence requirement) as one small line above the circle, on a dark chip, right-aligned with it.
+	if (Basemap && !Basemap->Credit.IsEmpty())
 	{
-		const float Px = kMinTextPx, Gap = 7.0f, Sw = 0.8f * kMinTextPx;
-		const FString TNear = FString::Printf(TEXT("%.0f"), GTCoverage::kSeenAboveNearM);
-		const FString TFar = FString::Printf(TEXT("%.0f M"), GTCoverage::kSeenAboveFarM);
-		const float WNear = P.MeasureText(TNear, EGTUIFont::Mono, Px, 0.04f).X, WFar = P.MeasureText(TFar, EGTUIFont::Mono, Px, 0.04f).X;
-		const float ChipW = 2.0f * Sw + WNear + WFar + 5.0f * Gap + 4.0f;
-		const FVector2f K0 = Origin + FVector2f(8.0f, 8.0f);
-		P.RoundRect(K0, FVector2f(ChipW, Px + 12.0f), 6.0f, WithAlpha(Night, 0.62f), WithAlpha(Night, 0.0f), 0.0f);
-		float Kx = K0.X + Gap;
-		const float Ky = K0.Y + 6.0f;
-		P.Rect(FVector2f(Kx, Ky + 0.12f * Px), FVector2f(Sw, Sw), GTUICoverageSwatch(2));
-		Kx += Sw + Gap;
-		P.Text(TNear, EGTUIFont::Mono, Px, FVector2f(Kx, Ky), White, EGTUIAlign::Left, 0.04f);
-		Kx += WNear + Gap + 2.0f;
-		P.Rect(FVector2f(Kx, Ky + 0.12f * Px), FVector2f(Sw, Sw), GTUICoverageSwatch(1));
-		Kx += Sw + Gap;
-		P.Text(TFar, EGTUIFont::Mono, Px, FVector2f(Kx, Ky), White, EGTUIAlign::Left, 0.04f);
+		P.SetSmallTextAllowed(true);
+		const float Px = kFooterPx;
+		const float W = P.MeasureText(Basemap->Credit, EGTUIFont::Sans, Px, 0.0f).X + 16.0f;
+		const FVector2f ChipPos(Centre.X + Radius - W, Centre.Y - Radius - 20.0f);
+		P.RoundRect(ChipPos, FVector2f(W, 20.0f), 4.0f, WithAlpha(Night, 0.62f), WithAlpha(Night, 0.0f), 0.0f);
+		P.Text(Basemap->Credit, EGTUIFont::Sans, Px, FVector2f(ChipPos.X + 8.0f, ChipPos.Y + 1.0f), WithAlpha(White, 0.90f), EGTUIAlign::Left, 0.0f, false);
+		P.SetSmallTextAllowed(false);
 	}
-	GTUIDrawBasemapCredit(P, Basemap, Origin, Box, false);
-	P.ClipEnd();
-	P.RoundRect(Pos, Size, kPanelRadius, WithAlpha(Night, 0.0f), Edge, bSeen ? 3.0f : 1.5f);   // the panel edge again, over the imagery
+}
+
+void FGTUIScreenKit::DrawNavPod(EGTAircraftId Aircraft, bool bSeen)
+{
+	// Bottom right (2026-12-02): the circular minimap with the relay distance merged into a pill on its lower rim (a bearing arrow, "RELAY", the distance) and the altitude
+	// and speed in one line under it. It replaces the Objective panel (top left), the height panel and the speed card (left column).
+	using namespace GTUI;
+	const FGTLiveFlight& L = S.Live;
+	const FPanelRect Pod = MiniMapPodRect();
+	const float Radius = 0.5f * kMiniMapDiameter;
+	const FVector2f Centre(Pod.X + Radius, Pod.Y + 20.0f + Radius);
+	DrawMiniMap(Centre, Radius, bSeen);
+
+	// The relay pill, centred on the rim at the bottom.
+	{
+		const FString Dist = U(FormatDistance(L.DistanceToGoalM)).ToUpper();
+		constexpr float PillH = 52.0f, PadL = 14.0f, ArrowS = 26.0f, Gap = 10.0f, PadR = 18.0f;
+		const float LabelW = P.MeasureText(TEXT("RELAY"), EGTUIFont::Mono, kLabelPx, kLabelTracking).X;
+		const float DistW = P.MeasureText(Dist, EGTUIFont::Display, 44.0f).X;
+		const float PillW = PadL + ArrowS + Gap + LabelW + Gap + DistW + PadR;
+		const FVector2f PillPos(Centre.X - 0.5f * PillW, Centre.Y + Radius - 0.5f * PillH);
+		P.Glass(PillPos, FVector2f(PillW, PillH));
+		const float Bearing = static_cast<float>(GTCue::RelativeBearingDegrees(L.HeadingDegrees, L.Position.EastM, L.Position.NorthM, S.Mission.Relay.EastM, S.Mission.Relay.NorthM));
+		const float Rad = FMath::DegreesToRadians(Bearing);
+		const FVector2f Fwd(FMath::Sin(Rad), -FMath::Cos(Rad));   // up is straight ahead
+		const FVector2f Side(-Fwd.Y, Fwd.X);
+		const FVector2f Q(PillPos.X + PadL + 0.5f * ArrowS, PillPos.Y + 0.5f * PillH);
+		P.FillTriangle(Q + Fwd * 13.0f, Q - Fwd * 10.0f + Side * 11.0f, Q - Fwd * 10.0f - Side * 11.0f, Amber);
+		const float Tx = PillPos.X + PadL + ArrowS + Gap;
+		P.Label(TEXT("Relay"), FVector2f(Tx, PillPos.Y + 15.0f), Label);
+		P.Text(Dist, EGTUIFont::Display, 44.0f, FVector2f(Tx + LabelW + Gap, PillPos.Y + 4.0f), Amber, EGTUIAlign::Left, 0.0f, true);
+	}
+
+	// Altitude above the ground and speed, one line under the circle. Altitude warns like the old height panel did (amber, then red, near the ground); the speed is
+	// metres a second for a multirotor, knots for a fixed wing (as the old speed card did). The line is centred under the circle and, when it is wider than the block
+	// (the Halcyon with its Mach number), grows to the left from the right margin.
+	{
+		const bool bMulti = (Aircraft == EGTAircraftId::Lantern || Aircraft == EGTAircraftId::Moth);
+		const double WarnAglM = bMulti ? 15.0 : 40.0;
+		const double DangerAglM = bMulti ? 7.0 : 18.0;
+		const bool bAglDanger = L.bAglKnown && L.bClockRunning && !L.bCrashed && L.AglM < DangerAglM;
+		const bool bAglWarn = !bAglDanger && L.bAglKnown && L.bClockRunning && !L.bCrashed && L.AglM < WarnAglM;
+		const FRgba AglInk = bAglDanger ? Red : (bAglWarn ? Amber : White);
+		const FString Alt = L.bAglKnown ? FString::Printf(TEXT("ALT %d M"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.AglM)))) : FString(TEXT("ALT --"));
+		const FString Speed = bMulti ? FString::Printf(TEXT("%d M/S"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps))))
+			: FString::Printf(TEXT("%d KTS"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps * 1.94384449))));
+		// The Halcyon also shows its Mach number from M0.45 (amber), as the old speed card did.
+		const double Mach = L.SpeedMps / 340.29;
+		const FString MachText = (Aircraft == EGTAircraftId::Halcyon && Mach >= 0.45) ? FString::Printf(TEXT("M%.2f"), Mach) : FString();
+		constexpr float Px = 24.0f, Tracking = 0.06f, PadX = 16.0f, SepW = 34.0f, PillH = 34.0f;
+		const float AltW = P.MeasureText(Alt, EGTUIFont::Mono, Px, Tracking).X;
+		const float SpdW = P.MeasureText(Speed, EGTUIFont::Mono, Px, Tracking).X;
+		const float MachW = MachText.IsEmpty() ? 0.0f : SepW + P.MeasureText(MachText, EGTUIFont::Mono, Px, Tracking).X;
+		const float PillW = PadX + AltW + SepW + SpdW + MachW + PadX;
+		float PillX = Centre.X - 0.5f * PillW;   // centred under the circle, but never past the right margin
+		if (PillX + PillW > Pod.X + Pod.W) { PillX = Pod.X + Pod.W - PillW; }
+		const FVector2f PillPos(PillX, Pod.Y + Pod.H - PillH);
+		P.Glass(PillPos, FVector2f(PillW, PillH), false, bAglDanger ? &Red : (bAglWarn ? &Amber : nullptr), (bAglDanger || bAglWarn) ? 2.0f : 1.0f);
+		const float Ty = PillPos.Y + 0.5f * (PillH - Px * 1.1f);
+		P.Text(Alt, EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX, Ty), AglInk, EGTUIAlign::Left, Tracking);
+		P.Text(U(kMiddleDot), EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + 0.5f * SepW, Ty), Mute, EGTUIAlign::Center);
+		P.Text(Speed, EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + SepW, Ty), White, EGTUIAlign::Left, Tracking);
+		if (!MachText.IsEmpty())
+		{
+			P.Text(U(kMiddleDot), EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + SepW + SpdW + 0.5f * SepW, Ty), Mute, EGTUIAlign::Center);
+			P.Text(MachText, EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + SepW + SpdW + SepW, Ty), Amber, EGTUIAlign::Left, Tracking);
+		}
+	}
+}
+
+void FGTUIScreenKit::DrawNextGateMarker()
+{
+	// The next gate (2026-12-02): corner brackets with "NEXT 34 M" under them while the whole ring is in view, the edge arrow with the same label when it is not (the chase
+	// camera looks down, so the ring is often above or beside the frame). Both stay under the top strip, the point deltas and (when it is up) the terrain warning.
+	using namespace GTUI;
+	const FGTLiveFlight& L = S.Live;
+	if (!L.bGates || L.NextGateIndex < 0) { return; }
+	const std::string NextText = NextGateText(L);
+	const float Cx = 0.5f * kDesignWidth;
+	const float Cy = 0.5f * kDesignHeight;
+	const float MinY = L.bImpactWarning ? 430.0f : 340.0f;
+	const float MinX = 430.0f, MaxX = kDesignWidth - 430.0f, MaxY = 780.0f;
+	const FVector2f Target(Cx + static_cast<float>(L.NextGateNdcX) * Cx, Cy - static_cast<float>(L.NextGateNdcY) * Cy);
+	const bool bInView = !L.bNextGateMarker && Target.X >= MinX && Target.X <= MaxX && Target.Y >= MinY && Target.Y <= MaxY;
+
+	if (bInView)
+	{
+		const float D = static_cast<float>(FMath::Max(0.0, L.NextGateDistanceM));
+		const float W = FMath::Clamp(240.0f - D * 0.55f, 110.0f, 230.0f);
+		const float H = 0.7f * W;
+		const float Arm = 34.0f;
+		const FRgba Shade = WithAlpha(Night, 0.55f);
+		for (int32 Sx = -1; Sx <= 1; Sx += 2)
+		{
+			for (int32 Sy = -1; Sy <= 1; Sy += 2)
+			{
+				const FVector2f Corner = Target + FVector2f(static_cast<float>(Sx) * 0.5f * W, static_cast<float>(Sy) * 0.5f * H);
+				const FVector2f ArmX = Corner - FVector2f(static_cast<float>(Sx) * Arm, 0.0f);
+				const FVector2f ArmY = Corner - FVector2f(0.0f, static_cast<float>(Sy) * Arm);
+				P.Line(Corner, ArmX, Shade, 7.0f); P.Line(Corner, ArmY, Shade, 7.0f);
+				P.Line(Corner, ArmX, Amber, 4.0f); P.Line(Corner, ArmY, Amber, 4.0f);
+			}
+		}
+		if (!NextText.empty())
+		{
+			const float PlateW = 210.0f;
+			P.Glass(FVector2f(Target.X - 0.5f * PlateW, Target.Y + 0.5f * H + 14.0f), FVector2f(PlateW, 48.0f));
+			P.Text(U(NextText), EGTUIFont::Mono, 28.0f, FVector2f(Target.X, Target.Y + 0.5f * H + 14.0f + 9.0f), Amber, EGTUIAlign::Center, 0.04f);
+		}
+		return;
+	}
+
+	FVector2f Dir(static_cast<float>(L.NextGateNdcX) * Cx, static_cast<float>(-L.NextGateNdcY) * Cy);
+	const float Len = FMath::Max(1.0f, Dir.Size());
+	Dir /= Len;
+	const FVector2f Pos(FMath::Clamp(Target.X, MinX, MaxX), FMath::Clamp(Target.Y, MinY, MaxY));
+	const FVector2f Perp(-Dir.Y, Dir.X);
+	const FRgba MarkColour = WithAlpha(Amber, 0.95f);
+	P.FillTriangle(Pos + Dir * 30.0f, Pos - Dir * 16.0f + Perp * 24.0f, Pos - Dir * 16.0f - Perp * 24.0f, MarkColour);
+	if (!NextText.empty())
+	{
+		// Beside the arrow, on a dark plate (below it the MISSION START banner covered the text).
+		const bool bRight = Pos.X < 1300.0f;
+		const float PlateW = 210.0f;
+		const float PlateX = bRight ? Pos.X + 44.0f : Pos.X - 44.0f - PlateW;
+		P.Glass(FVector2f(PlateX, Pos.Y - 24.0f), FVector2f(PlateW, 48.0f));
+		P.Text(U(NextText), EGTUIFont::Mono, 28.0f, FVector2f(PlateX + 14.0f, Pos.Y - 15.0f), Amber, EGTUIAlign::Left, 0.04f);
+	}
+}
+
+void FGTUIScreenKit::DrawGamepadCard(FVector2f Pos, EGTAircraftId Aircraft)
+{
+	// The gamepad controls (2026-12-02, Jake: "a silhouette of an xbox controller, with lines pointing to the buttons/thumbsticks/etc calling out the controls ... minimal
+	// text"; the first hand-drawn controller "looks terrible", so the drawing is now his own outline SVG, converted to point data by Tools/gamepad_outline/svg_to_cpp.py):
+	// the body in white, the controls in use lit amber (sticks, Y, the shoulder bump that holds the bumper and trigger), each with a leader line to ONE word
+	// (GamepadCallouts), the rest drawn faint.
+	using namespace GTUI;
+	const FPanelRect R = ControlsCardRect(true);
+	P.Glass(Pos, FVector2f(R.W, R.H));
+	const FVector2f O = Pos + FVector2f(170.0f, 28.0f);   // the controller's origin; its box is 360 x GamepadBoxHeight()
+	auto At = [&](float Cx, float Cy) { return O + FVector2f(Cx, Cy); };
+	auto ToPath = [&](const std::vector<FGamepadPoint>& Points)
+	{
+		TArray<FVector2f> Out;
+		Out.Reserve(static_cast<int32>(Points.size()));
+		for (const FGamepadPoint& Pt : Points) { Out.Add(At(Pt.X, Pt.Y)); }
+		return Out;
+	};
+
+	const FRgba BodyInk = WithAlpha(White, 0.70f);
+	const FRgba Faint = WithAlpha(White, 0.42f);
+	const FRgba Soft = WithAlpha(Amber, 0.28f);
+	for (const FGamepadShape& Shape : GamepadShapes())
+	{
+		const bool bBody = Shape.Role == "BODY";
+		const bool bShoulder = Shape.Role == "SHOULDER_L" || Shape.Role == "SHOULDER_R";
+		P.Poly(ToPath(Shape.Points), bShoulder ? Amber : (bBody ? BodyInk : Faint), bShoulder ? 3.5f : (bBody ? 3.0f : 2.0f), true);
+	}
+	for (const FGamepadCircle& Circle : GamepadCircles())
+	{
+		const bool bRing = Circle.Role == "LS_OUTER" || Circle.Role == "RS_OUTER";
+		const bool bFill = Circle.Role == "LS" || Circle.Role == "RS" || Circle.Role == "Y";   // the lit controls get a soft amber fill
+		const bool bLit = bRing || bFill;
+		if (bFill) { P.Dot(At(Circle.X, Circle.Y), Circle.R, Soft); }
+		P.Circle(At(Circle.X, Circle.Y), Circle.R, bLit ? Amber : Faint, bLit ? 3.0f : 2.0f, Circle.R > 20.0f ? 56 : 32);
+	}
+
+	// The leader lines and their one word each.
+	for (const FGamepadCallout& Call : GamepadCallouts(Aircraft))
+	{
+		const FVector2f Anchor = At(Call.Anchor.X, Call.Anchor.Y);
+		const float Ey = Pos.Y + Call.LabelY;
+		const float Ex = Pos.X + (Call.bLeft ? 158.0f : 552.0f);
+		const float Mx = Call.bLeft ? Ex + 36.0f : Ex - 36.0f;
+		TArray<FVector2f> Leader;
+		Leader.Add(Anchor); Leader.Add(FVector2f(Mx, Ey)); Leader.Add(FVector2f(Ex, Ey));
+		P.Poly(Leader, Amber, 2.5f);
+		P.Dot(Anchor, 5.0f, Amber);
+		P.Text(U(Call.Label), EGTUIFont::Mono, 24.0f, FVector2f(Pos.X + (Call.bLeft ? 150.0f : 560.0f), Ey - 14.0f), White, Call.bLeft ? EGTUIAlign::Right : EGTUIAlign::Left, 0.06f);
+	}
+}
+
+void FGTUIScreenKit::DrawControlsCard(EGTAircraftId Aircraft, float Fade)
+{
+	// Controls card, bottom left (Jake, 2026-11-30): one compact card at the start of each mission that lists the controls of the ACTIVE device only (gamepad buttons or
+	// keyboard keys, never both), switching live when the visitor changes device. Gamepad: the controller silhouette (2026-12-02); keyboard: the amber cap list. Not
+	// clickable (the cursor is hidden while flying). Fades out smoothly over 12..14 s of the clock (P2 declutter 2026-11-13); nothing about the controls stays on screen after.
+	using namespace GTUI;
+	if (Fade <= 0.005f) { return; }
+	if (Fade < 0.999f) { P.SetGroup(P.GetGroupAlpha() * Fade, 0.0f); }
+	if (!X.bKeyboardActive)
+	{
+		const FPanelRect R = ControlsCardRect(true);
+		DrawGamepadCard(FVector2f(R.X, R.Y), Aircraft);
+		return;
+	}
+	const FGTLiveFlight& L = S.Live;
+	const std::vector<FPrompt> Prompts = FlyPrompts(Aircraft, L.Prompts);
+	if (Prompts.empty()) { return; }
+	constexpr float CapPx = kMinTextPx, LabelPx = 24.0f, CapH = 32.0f, CapGap = 6.0f, CapPadX = 18.0f;
+	constexpr float RowH = 40.0f, Pad = 20.0f, HeadH = 44.0f, ColGap = 18.0f;
+	struct FControlRow { TArray<FString> Caps; FString Text; float CapsW = 0.0f; };
+	TArray<FControlRow> Rows;
+	float CapsColW = 0.0f, TextColW = 0.0f;
+	for (const FPrompt& Pr : Prompts)
+	{
+		FControlRow Row;
+		const std::string& Keys = (X.bKeyboardActive && !Pr.KeyGlyph.empty()) ? Pr.KeyGlyph : Pr.Glyph;
+		U(Keys).ParseIntoArrayWS(Row.Caps);   // "SHIFT CTRL" -> two caps, "LB RB" -> two caps
+		for (const FString& Cap : Row.Caps) { Row.CapsW += FMath::Max(CapH, P.MeasureText(Cap, EGTUIFont::Mono, CapPx).X + CapPadX) + CapGap; }
+		Row.CapsW = FMath::Max(0.0f, Row.CapsW - CapGap);
+		Row.Text = ((X.bKeyboardActive && !Pr.KeyLabel.empty()) ? U(Pr.KeyLabel) : U(Pr.Label)).ToUpper();
+		CapsColW = FMath::Max(CapsColW, Row.CapsW);
+		TextColW = FMath::Max(TextColW, P.MeasureText(Row.Text, EGTUIFont::Mono, LabelPx, 0.06f).X);
+		Rows.Add(MoveTemp(Row));
+	}
+	const float CardW = Pad + CapsColW + ColGap + TextColW + Pad;
+	const float CardH = HeadH + static_cast<float>(Rows.Num()) * RowH + 0.5f * Pad;
+	const FVector2f CardPos(kMargin, GTUIFlightBottom - CardH);
+	P.Glass(CardPos, FVector2f(CardW, CardH));
+	P.Label(TEXT("Controls"), FVector2f(CardPos.X + Pad, CardPos.Y + 12.0f));
+	P.Label(TEXT("Keyboard"), FVector2f(CardPos.X + CardW - Pad, CardPos.Y + 12.0f), Label, EGTUIAlign::Right);
+	const FRgba CapInk = Hex(0x10161C);
+	for (int32 I = 0; I < Rows.Num(); ++I)
+	{
+		const FControlRow& Row = Rows[I];
+		const float RowY = CardPos.Y + HeadH + static_cast<float>(I) * RowH;
+		float CapX = CardPos.X + Pad;
+		for (const FString& Cap : Row.Caps)
+		{
+			const FVector2f CapText = P.MeasureText(Cap, EGTUIFont::Mono, CapPx);
+			const float CapW = FMath::Max(CapH, CapText.X + CapPadX);
+			const FVector2f CapPos(CapX, RowY + 0.5f * (RowH - CapH));
+			P.RoundRect(CapPos, FVector2f(CapW, CapH), 7.0f, Amber, Amber, 0.0f);
+			P.Text(Cap, EGTUIFont::Mono, CapPx, FVector2f(CapPos.X + 0.5f * (CapW - CapText.X), CapPos.Y + 0.5f * (CapH - CapText.Y)), CapInk);
+			CapX += CapW + CapGap;
+		}
+		const FVector2f TextSize = P.MeasureText(Row.Text, EGTUIFont::Mono, LabelPx, 0.06f);
+		P.Text(Row.Text, EGTUIFont::Mono, LabelPx, FVector2f(CardPos.X + Pad + CapsColW + ColGap, RowY + 0.5f * (RowH - TextSize.Y)), White, EGTUIAlign::Left, 0.06f);
+	}
 }
 
 // ---- 05 Fly ----------------------------------------------------------------------------------------------------------------
@@ -511,55 +810,18 @@ void FGTUIScreenKit::Fly()
 	const bool bSeen = L.bFloorKnown && L.bSeen;
 
 	DrawRedEdge(A.SeenBlend);
-	DrawFlightFx();   // speed streaks, terrain-proximity warning, crash beat, speed readout (UI/GTUIFlightFx.cpp, gt-flight3 2026-11-10)
+	DrawFlightFx();   // speed streaks, terrain-proximity warning, crash beat, boost bar (UI/GTUIFlightFx.cpp, gt-flight3 2026-11-10)
 	MissionStartBanner();   // the first GTMissionStartBannerSeconds of the flight (UI/GTUIScreensLoading.cpp)
 
-	// Objective, top left.
-	Enter(0);
-	// Finale stand-by (2026-12-02, Jake: players were surprised by the 4-input scan after the last gate): on the last stretch the panel widens and reads "STANDBY TO ACQUIRE",
-	// with the acquisition bonus in gold where "Objective" was. Two items, no new panel; it never names an input.
-	const bool bStandby = FinaleStandby(L);
-	const FString BonusLine = U(AcquireBonusText(S.AcquisitionBonusPoints));
-	P.Glass(FVector2f(kMargin, kMargin), FVector2f(310.0f, 164.0f));   // the banked-score panel sits right of it (first flown 2026-12-02: a 440 px panel ran under it), so the panel never widens
-	if (bStandby && !BonusLine.IsEmpty()) { P.Label(BonusLine, FVector2f(kMargin + 24.0f, kMargin + 16.0f), Yellow); }
-	else { P.Label(TEXT("Objective"), FVector2f(kMargin + 24.0f, kMargin + 16.0f)); }
-	P.Text(bStandby ? TEXT("STANDBY TO ACQUIRE") : TEXT("RELAY SITE"), EGTUIFont::Mono, bStandby ? kMinTextPx : 30.0f, FVector2f(kMargin + 24.0f, kMargin + (bStandby ? 50.0f : 46.0f)), bStandby ? Green : White, EGTUIAlign::Left, 0.02f);   // 22 px: 18 characters fit the 262 px inside the panel
-	const FVector2f DistSize = P.Text(U(FormatDistance(L.DistanceToGoalM)).ToUpper(), EGTUIFont::Display, 64.0f, FVector2f(kMargin + 24.0f, kMargin + 84.0f), Amber);
-	P.FillTriangle(FVector2f(kMargin + 24.0f + DistSize.X + 14.0f, kMargin + 100.0f), FVector2f(kMargin + 24.0f + DistSize.X + 14.0f, kMargin + 132.0f),
-		FVector2f(kMargin + 24.0f + DistSize.X + 38.0f, kMargin + 116.0f), Amber);
-
-	// Clock, top centre.
+	// The top strip (2026-12-02, Jake): the clock, the score and the gate count side by side, top centre. The radar warning (radar rules only) sits top right. The Objective panel, the height panel and the speed card are gone: the relay distance, the altitude and the speed are in the
+	// minimap block, bottom right.
 	Enter(1);
-	const float Tw = 430.0f;
-	const float Tx = 0.5f * (kDesignWidth - Tw);
-	P.Glass(FVector2f(Tx, kMargin), FVector2f(Tw, 168.0f));
-	P.Text(U(FormatClockTenths(L.ClockSeconds)), EGTUIFont::Display, 104.0f, FVector2f(Tx + 0.5f * Tw, kMargin + 6.0f), White, EGTUIAlign::Center, 0.0f, true);
-	P.Label(U(GTAircraftName(Aircraft)) + TEXT(" ") + U(kMiddleDot) + TEXT(" par ") + U(FormatPar(L.ParSeconds > 0.0 ? L.ParSeconds : S.Mission.ParSeconds)), FVector2f(Tx + 0.5f * Tw, kMargin + 122.0f), Label, EGTUIAlign::Center);
-
+	DrawClockPanel();
+	DrawScorePanel();
+	DrawGatesPanel();
 	DrawRadarWarning();
 
-	// Height above ground, left column (collision-free stack: Alt AGL Y=240..388, Speed Y=398..460, Boost Y=470..532).
-	// [Gemini GEM-UI] Moved up to Y=240..388 with 84 px digit and low-AGL amber/red warnings.
-	Enter(2);
-	{
-		const float Aw = 240.0f;
-		const float Ay = 240.0f;
-		const float Ah = 148.0f;
-		const bool bMulti = (Aircraft == EGTAircraftId::Lantern || Aircraft == EGTAircraftId::Moth);
-		const double WarnAglM = bMulti ? 15.0 : 40.0;
-		const double DangerAglM = bMulti ? 7.0 : 18.0;
-		const bool bAglDanger = L.bAglKnown && L.bClockRunning && !L.bCrashed && L.AglM < DangerAglM;
-		const bool bAglWarn = !bAglDanger && L.bAglKnown && L.bClockRunning && !L.bCrashed && L.AglM < WarnAglM;
-		const FRgba AglEdge = bAglDanger ? Red : Amber;
-		const FRgba AglInk = bAglDanger ? Red : (bAglWarn ? Amber : White);
-		P.Glass(FVector2f(kMargin, Ay), FVector2f(Aw, Ah), bAglDanger, (bAglDanger || bAglWarn) ? &AglEdge : nullptr, bAglDanger ? 2.0f : 1.0f);
-		P.Label(TEXT("Alt AGL"), FVector2f(kMargin + 24.0f, Ay + 16.0f));
-		P.Label(TEXT("m"), FVector2f(kMargin + Aw - 24.0f, Ay + 16.0f), Label, EGTUIAlign::Right);
-		const FString Agl = L.bAglKnown ? FString::Printf(TEXT("%03d"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.AglM)))) : FString(TEXT("--"));
-		P.Text(Agl, EGTUIFont::Display, 84.0f, FVector2f(kMargin + 24.0f, Ay + 40.0f), AglInk, EGTUIAlign::Left, 0.0f, true);
-	}
-
-	// The radar margin: the one number that matters.
+	// The radar margin: the one number that matters when the radar is part of the run (radar rules only), above the minimap.
 	Enter(3);
 	if (GTRadarRules())
 	{
@@ -567,116 +829,22 @@ void FGTUIScreenKit::Fly()
 		DrawMarginPanel(FVector2f(MR.X, MR.Y), MR.W, Aircraft);
 	}
 
-	// Gates (optional, valley run): the counter, the pips (7 small marks), the streak and a short flash after each gate. Nothing without gates.
-	Enter(1);
-	DrawGatesPanel();
+	// The next gate's marker (corner brackets in view, an edge arrow off the frame).
+	DrawNextGateMarker();
 
-	// The live score (2026-12-02, Jake): banked points, the combo and what is paying or costing, on every mission (UI/GTUIScoreHud.cpp).
-	Enter(1);
-	DrawScorePanel();
-
-	// The next gate's edge marker (2026-11-19): the ring is often above or beside the frame (the chase camera looks down), so an amber arrow points to it.
-	if (L.bGates && L.NextGateIndex >= 0 && L.bNextGateMarker)
-	{
-		const float Cx = 0.5f * kDesignWidth;
-		const float Cy = 0.5f * kDesignHeight;
-		FVector2f Dir(static_cast<float>(L.NextGateNdcX) * Cx, static_cast<float>(-L.NextGateNdcY) * Cy);
-		const float Len = FMath::Max(1.0f, Dir.Size());
-		Dir /= Len;
-		const FVector2f Pos(FMath::Clamp(Cx + static_cast<float>(L.NextGateNdcX) * Cx, 430.0f, kDesignWidth - 430.0f),
-			FMath::Clamp(Cy - static_cast<float>(L.NextGateNdcY) * Cy, 250.0f, 780.0f));
-		const FVector2f Perp(-Dir.Y, Dir.X);
-		const FRgba MarkColour = WithAlpha(Amber, 0.95f);
-		P.FillTriangle(Pos + Dir * 30.0f, Pos - Dir * 16.0f + Perp * 24.0f, Pos - Dir * 16.0f - Perp * 24.0f, MarkColour);
-		const std::string NextText = NextGateText(L);
-		if (!NextText.empty())
-		{
-			// Beside the arrow, on a dark plate (below it the MISSION START banner covered the text).
-			const bool bRight = Pos.X < 1300.0f;
-			const float PlateW = 210.0f;
-			const float PlateX = bRight ? Pos.X + 44.0f : Pos.X - 44.0f - PlateW;
-			P.Glass(FVector2f(PlateX, Pos.Y - 24.0f), FVector2f(PlateW, 48.0f));
-			P.Text(U(NextText), EGTUIFont::Mono, 28.0f, FVector2f(PlateX + 14.0f, Pos.Y - 15.0f), Amber, EGTUIAlign::Left, 0.04f);
-		}
-	}
-
-	// Mini-map, bottom right.
+	// The circular minimap with the relay distance, altitude and speed, bottom right.
 	Enter(4);
-	DrawMiniMap(FVector2f(kDesignWidth - kMargin - GTUIMiniMapW, GTUIFlightBottom - GTUIMiniMapH), FVector2f(GTUIMiniMapW, GTUIMiniMapH), bSeen);   // P2 declutter 250 px; legibility pass 2026-11-12: 330
+	DrawNavPod(Aircraft, bSeen);
 
-	// The radio line (2026-12-02): for the first seconds of the finale stand-by, a caption at the bottom centre. Words only, in the fiction; the voice take is a later sound task.
-	{
-		const float RadioAlpha = StandbyRadioAlpha(A.StandbySeconds);
-		if (RadioAlpha > 0.01f)
-		{
-			constexpr float PlateW = 760.0f, PlateH = 64.0f;
-			const FVector2f PlatePos(0.5f * (kDesignWidth - PlateW), GTUIFlightBottom - PlateH - 20.0f);
-			P.SetGroup(RadioAlpha, 0.0f);
-			P.Glass(PlatePos, FVector2f(PlateW, PlateH));
-			P.Label(TEXT("Radio"), FVector2f(PlatePos.X + 22.0f, PlatePos.Y + 20.0f), Mute);
-			P.Text(U(StandbyRadioLine()), EGTUIFont::Sans, 30.0f, FVector2f(PlatePos.X + 120.0f, PlatePos.Y + 14.0f), White, EGTUIAlign::Left);
-			P.ClearGroup();
-		}
-	}
+	// 2026-12-02 (Jake): no "stand by to acquire" plate and no radio line before the last gate; they were clutter. The last two gates' green tint and the four pips on the last gate stay.
 
-	// Controls card, bottom left (Jake, 2026-11-30): one compact card at the start of each mission that lists the controls of the
-	// ACTIVE device only (gamepad buttons or keyboard keys, never both, no second line), each key as its own amber cap. It follows
-	// the aircraft and switches live when the visitor changes device. Not clickable (the cursor is hidden while flying).
-	// Fades out smoothly over 12..14 s of the clock (P2 declutter 2026-11-13); nothing about the controls stays on screen after that.
+	// Controls card, bottom left: the first seconds of each mission (fades out over 12..14 s of the clock), the active device only.
 	const float PromptFade = L.bClockRunning ? (1.0f - SmoothStep(Clamp01(static_cast<float>((L.ClockSeconds - 12.0) / 2.0)))) : 1.0f;
 	Enter(5);
-	const std::vector<FPrompt> Prompts = FlyPrompts(Aircraft, L.Prompts);
-	if (PromptFade > 0.005f && !Prompts.empty())
-	{
-		if (PromptFade < 0.999f)
-		{
-			P.SetGroup(P.GetGroupAlpha() * PromptFade, 0.0f);
-		}
-		constexpr float CapPx = kMinTextPx, LabelPx = 24.0f, CapH = 32.0f, CapGap = 6.0f, CapPadX = 18.0f;
-		constexpr float RowH = 40.0f, Pad = 20.0f, HeadH = 44.0f, ColGap = 18.0f;
-		struct FControlRow { TArray<FString> Caps; FString Text; float CapsW = 0.0f; };
-		TArray<FControlRow> Rows;
-		float CapsColW = 0.0f, TextColW = 0.0f;
-		for (const FPrompt& Pr : Prompts)
-		{
-			FControlRow Row;
-			const std::string& Keys = (X.bKeyboardActive && !Pr.KeyGlyph.empty()) ? Pr.KeyGlyph : Pr.Glyph;
-			U(Keys).ParseIntoArrayWS(Row.Caps);   // "SHIFT CTRL" -> two caps, "LB RB" -> two caps
-			for (const FString& Cap : Row.Caps) { Row.CapsW += FMath::Max(CapH, P.MeasureText(Cap, EGTUIFont::Mono, CapPx).X + CapPadX) + CapGap; }
-			Row.CapsW = FMath::Max(0.0f, Row.CapsW - CapGap);
-			Row.Text = ((X.bKeyboardActive && !Pr.KeyLabel.empty()) ? U(Pr.KeyLabel) : U(Pr.Label)).ToUpper();
-			CapsColW = FMath::Max(CapsColW, Row.CapsW);
-			TextColW = FMath::Max(TextColW, P.MeasureText(Row.Text, EGTUIFont::Mono, LabelPx, 0.06f).X);
-			Rows.Add(MoveTemp(Row));
-		}
-		const float CardW = Pad + CapsColW + ColGap + TextColW + Pad;
-		const float CardH = HeadH + static_cast<float>(Rows.Num()) * RowH + 0.5f * Pad;
-		const FVector2f CardPos(kMargin, GTUIFlightBottom - CardH);
-		P.Glass(CardPos, FVector2f(CardW, CardH));
-		P.Label(TEXT("Controls"), FVector2f(CardPos.X + Pad, CardPos.Y + 12.0f));
-		P.Label(X.bKeyboardActive ? TEXT("Keyboard") : TEXT("Gamepad"), FVector2f(CardPos.X + CardW - Pad, CardPos.Y + 12.0f), Label, EGTUIAlign::Right);
-		const FRgba CapInk = Hex(0x10161C);
-		for (int32 I = 0; I < Rows.Num(); ++I)
-		{
-			const FControlRow& Row = Rows[I];
-			const float RowY = CardPos.Y + HeadH + static_cast<float>(I) * RowH;
-			float CapX = CardPos.X + Pad;
-			for (const FString& Cap : Row.Caps)
-			{
-				const FVector2f CapText = P.MeasureText(Cap, EGTUIFont::Mono, CapPx);
-				const float CapW = FMath::Max(CapH, CapText.X + CapPadX);
-				const FVector2f CapPos(CapX, RowY + 0.5f * (RowH - CapH));
-				P.RoundRect(CapPos, FVector2f(CapW, CapH), 7.0f, Amber, Amber, 0.0f);
-				P.Text(Cap, EGTUIFont::Mono, CapPx, FVector2f(CapPos.X + 0.5f * (CapW - CapText.X), CapPos.Y + 0.5f * (CapH - CapText.Y)), CapInk);
-				CapX += CapW + CapGap;
-			}
-			const FVector2f TextSize = P.MeasureText(Row.Text, EGTUIFont::Mono, LabelPx, 0.06f);
-			P.Text(Row.Text, EGTUIFont::Mono, LabelPx, FVector2f(CardPos.X + Pad + CapsColW + ColGap, RowY + 0.5f * (RowH - TextSize.Y)), White, EGTUIAlign::Left, 0.06f);
-		}
-	}
+	DrawControlsCard(Aircraft, PromptFade);
 	EndEnter();
 
-	// The score pops last, over everything (+points on a gate, GATE MISSED, COMBO LOST; UI/GTUIScoreHud.cpp).
+	// The point deltas come last, over everything (+points on a gate, GATE MISSED, COMBO LOST; UI/GTUIScoreHud.cpp).
 	DrawScorePops();
 }
 
@@ -966,7 +1134,7 @@ void FGTUIScreenKit::Debrief()
 
 	Enter(0);
 	const EGTAircraftId Aircraft = ResolveAircraft(S);
-	P.Label(TEXT("After-action review ") + U(kMiddleDot) + TEXT(" ") + U(GTAircraftName(Aircraft)) + TEXT(" ") + U(kMiddleDot) + TEXT(" your track"), FVector2f(kMargin, kMargin), Amber);
+	P.Label(U(GTAircraftName(Aircraft)), FVector2f(kMargin, kMargin), Amber);
 
 	// The map of the run, fitted to the track, the route, the relay and the coverage band (map pass 2026-11-12: no radar site), filled edge to
 	// edge with the imagery. The track is cyan where you were hidden and red where you were seen.
@@ -1111,11 +1279,6 @@ void FGTUIScreenKit::Debrief()
 	const FRgba HeadColor = D.Outcome == EGTRunOutcome::Complete ? Cyan : ((D.Outcome == EGTRunOutcome::Locked || D.Outcome == EGTRunOutcome::Crashed) ? Red : Amber);
 	P.Text(U(OutcomeHeadline(D.Outcome)), EGTUIFont::Display, 80.0f, FVector2f(Rx0, 96.0f), HeadColor, EGTUIAlign::Left, 0.0f, true);
 	float Yl = 186.0f;
-	for (const FString& Line : P.Wrap(U(OutcomeLine(D.Outcome)), EGTUIFont::Sans, 26.0f, Rw))
-	{
-		P.Text(Line, EGTUIFont::Sans, 26.0f, FVector2f(Rx0, Yl), Text);
-		Yl += 34.0f;
-	}
 	if (!D.AcquisitionLine.empty())
 	{
 		// [Gemini GEM-UI] Wrap AcquisitionLine inside Rw so long lines never clip or collide with the stats grid.
@@ -1127,7 +1290,7 @@ void FGTUIScreenKit::Debrief()
 	}
 
 	Enter(3);
-	const float Gy = FMath::Max(290.0f, Yl + 8.0f);
+	const float Gy = FMath::Max(240.0f, Yl + 8.0f);
 	const float ColW = 0.5f * Rw;
 	// With the valley-run score lines (D.bScore) the two stat rows are a little smaller, so the score cells fit above the initials.
 	const std::vector<FScoreCell> Cells = DebriefScoreCells(D);
@@ -1239,14 +1402,6 @@ void FGTUIScreenKit::Debrief()
 				else { P.FillTriangle(FVector2f(Bx + 23.0f, Ay + 4.0f), FVector2f(Bx + 43.0f, Ay + 4.0f), FVector2f(Bx + 33.0f, Ay + 4.0f + ArrowH), ArrowColor); }
 			}
 		}
-		const FString HintCopy = X.bKeyboardActive ? FString(TEXT("ARROWS OR CLICK"))
-			: (X.bHideSecondaryHints ? FString(TEXT("STICK OR D-PAD")) : FString(TEXT("STICK, ARROWS OR CLICK")));
-		float HintY = BoxY + (bCompactInitials ? 32.0f : 52.0f);
-		for (const FString& HintLine : P.Wrap(HintCopy, EGTUIFont::Mono, kMinTextPx, Rw - 250.0f, 0.06f))
-		{
-			P.Text(HintLine, EGTUIFont::Mono, kMinTextPx, FVector2f(Rx0 + 250.0f, HintY), Mute, EGTUIAlign::Left, 0.06f);
-			HintY += 28.0f;
-		}
 	}
 
 	Enter(6);
@@ -1254,10 +1409,8 @@ void FGTUIScreenKit::Debrief()
 		FPrompt Next = ActionPrompt("confirm");
 		if (D.bCrashed)
 		{
-			// [Gemini GEM-UI] Crashed Debrief offers A "Fly again" plus secondary X "Flight video & QR" so crashed visitors can still reach Recap.
+			// ARCADE (ARCADE.md feature 11: no QR, no upload): the crashed Debrief offers Fly again only. (The booth's second pill, "Flight video & QR" on X, is gone.)
 			PromptPill(Next, TEXT("Fly again"), FVector2f(Rx0, 738.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
-			FPrompt QrAction = ActionPrompt("lens");
-			PromptPill(QrAction, TEXT("Flight video & QR"), FVector2f(Rx0, 826.0f), GTUIMakeTarget(EGTUITargetKind::PromptX), false, false);
 		}
 		else
 		{

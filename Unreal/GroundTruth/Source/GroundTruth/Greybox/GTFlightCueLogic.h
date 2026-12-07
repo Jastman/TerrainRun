@@ -237,17 +237,6 @@ namespace GTCue
 		return Lit;
 	}
 
-	/** True while the visitor is on the last stretch to the finale: with gates, the next open gate is the last one (or none is open); without gates, the relay is within
-	 *  400 m. Never when the clock is stopped or the aircraft crashed, and never while the relay is farther than 2.5 km (a long approach is not a stand-by yet).
-	 *  The HUD turns this into "STANDBY TO ACQUIRE" and the radio line. */
-	inline bool AcquireStandby(bool bGates, int GatesTotal, int NextGateIndex, double DistanceToGoalM, bool bClockRunning, bool bCrashed)
-	{
-		if (!bClockRunning || bCrashed) { return false; }
-		if (DistanceToGoalM > 2500.0) { return false; }
-		if (bGates && GatesTotal > 0) { return NextGateIndex < 0 || NextGateIndex >= GatesTotal - 1; }
-		return DistanceToGoalM > 0.0 && DistanceToGoalM <= 400.0;
-	}
-
 	/** Colour of a burst ring: cyan at tier 0, white-cyan, gold, then white-gold. */
 	inline FRgb BurstColour(int Tier)
 	{

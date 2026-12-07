@@ -232,7 +232,7 @@ namespace GTUI
 			F.Name = "01_wall";
 			F.Snapshot = S;
 			F.Extras.LeaderPages = {
-				{ "I/ITSEC Top 10, New York City, Easy", { { EGTAircraftId::Lantern, "KDM", 49.6, 0.0, 31250 }, { EGTAircraftId::Lantern, "LMH", 46.1, 0.9, 28900 } } },
+				{ "All Time Top 10, New York City, Easy", { { EGTAircraftId::Lantern, "KDM", 49.6, 0.0, 31250 }, { EGTAircraftId::Lantern, "LMH", 46.1, 0.9, 28900 } } },
 				{ "All Time Top 10, New York City, Easy", { { EGTAircraftId::Lantern, "KDM", 49.6, 0.0, 31250 } } } };
 			F.Extras.GalleryTag = F.Name;
 			Frames.push_back(std::move(F));

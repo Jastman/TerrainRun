@@ -22,10 +22,10 @@ struct FGTLeaderRow
 	std::string Mission;        // mission id ("real_lantern_manhattan"); empty on rows saved before 2026-12-02 (matched by aircraft instead)
 };
 
-/** A named show (for example I/ITSEC) with an inclusive range of day numbers. While today falls inside it the Wall shows the event's boards as well as all-time. */
+/** A named show (for example a trade show) with an inclusive range of day numbers. While today falls inside it the Wall shows the event's boards as well as all-time. */
 struct FGTBoardEvent
 {
-	std::string Name;           // "I/ITSEC"
+	std::string Name;           // e.g. "Expo"
 	int32_t StartDay = 0;
 	int32_t EndDay = -1;        // inclusive; the default (End before Start) is "no event"
 	bool IsValid() const { return !Name.empty() && EndDay >= StartDay; }

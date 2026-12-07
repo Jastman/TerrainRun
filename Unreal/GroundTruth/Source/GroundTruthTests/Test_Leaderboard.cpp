@@ -73,7 +73,7 @@ GT_TEST(leaderboard_day_numbers_match_unreal_and_parse_strictly)
 	GT_CHECK(GTParseDay("2026-12-03", D) && D == 739952);
 	GT_CHECK(!GTParseDay("12/03/2026", D) && !GTParseDay("2026-13-01", D) && !GTParseDay("", D) && !GTParseDay("2026-12", D));
 	FGTBoardEvent E;
-	E.Name = "I/ITSEC"; E.StartDay = 739950; E.EndDay = 739952;
+	E.Name = "Expo"; E.StartDay = 739950; E.EndDay = 739952;
 	GT_CHECK(E.Contains(739950) && E.Contains(739952) && !E.Contains(739949) && !E.Contains(739953));
 	GT_CHECK(!FGTBoardEvent().Contains(0));   // no event configured: never inside one
 }

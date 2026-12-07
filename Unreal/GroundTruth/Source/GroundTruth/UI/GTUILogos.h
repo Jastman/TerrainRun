@@ -62,6 +62,14 @@ public:
 	TMap<FString, FGTUILogo> XboxIcons;
 	// [Gemini GEM-R2] 4 illustrated pre-mission briefing cards (Content/GroundTruthData/UI/Brief/{brief_gates,brief_terrain,brief_clock,brief_scan}.jpg).
 	TMap<FString, FGTUILogo> BriefCards;
+	/** ARCADE mode cards (Content/GroundTruthData/UI/Modes/{mode_single,mode_versus,mode_freefly}.jpg): in-game renders (the HALCYON hero render; HALCYON and PETREL over their Cesium terrain stills for the
+	 *  split screen; LANTERN over Zion) composed with ffmpeg, no hand-drawn art. Optional: a card without its file draws a plain gradient and the aircraft icon. */
+	TMap<FString, FGTUILogo> ModeCards;
+	const FGTUILogo* FindModeCard(const FString& Key) const
+	{
+		const FGTUILogo* Found = ModeCards.Find(Key);
+		return (Found && Found->IsValid()) ? Found : nullptr;
+	}
 	const FGTUILogo* FindAircraftImage(const FString& UpperName) const
 	{
 		const FGTUILogo* Found = AircraftImages.Find(UpperName);
@@ -99,5 +107,6 @@ private:
 	int32 LoadAircraftImages();
 	int32 LoadXboxIcons();
 	int32 LoadBriefCards();
+	int32 LoadModeCards();
 	bool LoadOne(const TCHAR* FileName, const TCHAR* ResourceName, int32 MaxWidth, FGTUILogo& Out, const TCHAR* SubDir = TEXT("Brand")) const;
 };

@@ -37,6 +37,9 @@ struct FGTRawInput
 {
 	std::array<bool, static_cast<size_t>(EGTControl::Count)> Down{};
 	float LeftX = 0.0f, LeftY = 0.0f, RightX = 0.0f, RightY = 0.0f, LeftTrigger = 0.0f, RightTrigger = 0.0f;
+	/** ARCADE: some keyboard key or pad button that is not one of the controls above is down (the cabinet's buttons are keys such as LAlt, Z, C, 1 and 2 that no control names).
+	 *  Filled by the Unreal side (GTFillRawInput) with the same exclusions as GTIsStartButton: never a direction, Esc, Tab, or the staff Back button. */
+	bool bAnyStartKeyDown = false;
 
 	bool IsDown(EGTControl C) const { return Down[static_cast<size_t>(C)]; }
 	void Set(EGTControl C, bool bDown) { Down[static_cast<size_t>(C)] = bDown; }
@@ -51,6 +54,7 @@ inline void GTMergeFlowInput(FGTFlowInput& A, const FGTFlowInput& B)
 {
 	A.bConfirm = A.bConfirm || B.bConfirm;
 	A.bAnyButton = A.bAnyButton || B.bAnyButton;
+	A.bStartPress = A.bStartPress || B.bStartPress;
 	if (B.MoveX != 0) { A.MoveX = B.MoveX; }
 	if (B.MoveY != 0) { A.MoveY = B.MoveY; }
 	A.bToggleFloor = A.bToggleFloor || B.bToggleFloor;
@@ -63,6 +67,7 @@ inline void GTMergeFlowInput(FGTFlowInput& A, const FGTFlowInput& B)
 	A.AcqPressMask |= B.AcqPressMask;
 	if (B.SelectIndex >= 0) { A.SelectIndex = B.SelectIndex; }
 	if (B.ChoosePin >= 0) { A.ChoosePin = B.ChoosePin; }
+	if (B.ModeSelect >= 0) { A.ModeSelect = B.ModeSelect; }
 	if (B.InitialsCursor >= 0) { A.InitialsCursor = B.InitialsCursor; }
 	if (B.ReplaySetRate > 0) { A.ReplaySetRate = B.ReplaySetRate; }
 	if (B.ReplaySeek >= 0.0) { A.ReplaySeek = B.ReplaySeek; }
@@ -71,6 +76,32 @@ inline void GTMergeFlowInput(FGTFlowInput& A, const FGTFlowInput& B)
 // ---------------------------------------------------------------------------------------------------------------------
 // Devices -> the loop's button edges
 // ---------------------------------------------------------------------------------------------------------------------
+
+/** ARCADE (Press Start): is a START-ELIGIBLE button down? Any button or key that is not a direction (the cabinet's stick is the arrow keys, the pad's is the D-pad and sticks), not Esc or Tab
+ *  (quit and settings in development builds) and not the staff Back button; the pad's Start counts only without Back (with Back it is the staff chord). Sticks and triggers are analog and never
+ *  count. A key no control names (bAnyStartKeyDown) counts too. The final exclusion list follows the verified cabinet key map (ARCADE.md task 2). */
+inline bool GTIsStartButtonDown(const FGTRawInput& Raw)
+{
+	using C = EGTControl;
+	if (Raw.bAnyStartKeyDown) { return true; }
+	for (size_t I = 0; I < static_cast<size_t>(C::Count); ++I)
+	{
+		const C Control = static_cast<C>(I);
+		if (!Raw.IsDown(Control)) { continue; }
+		switch (Control)
+		{
+		case C::PadDUp: case C::PadDDown: case C::PadDLeft: case C::PadDRight: case C::PadBack:
+		case C::KeyUp: case C::KeyDown: case C::KeyLeft: case C::KeyRight: case C::KeyEsc: case C::KeyTab:
+			break;
+		case C::PadStart:
+			if (!Raw.IsDown(C::PadBack)) { return true; }
+			break;
+		default:
+			return true;
+		}
+	}
+	return false;
+}
 
 class FGTFlowInputMapper
 {
@@ -118,6 +149,7 @@ public:
 			bAny = Edge(Control);
 		}
 		In.bAnyButton = bAny;
+		In.bStartPress = GTIsStartButtonDown(Now) && !GTIsStartButtonDown(Prev);   // an edge: holding a button does not start the next run
 		// TARGET ACQUISITION presses (the flow reads them only in Acquire). Bit order is EGTAcqInput: A B X Y LB RB LT RT. Pad buttons and the keyboard keys
 		// I J K L U O N M both map, whichever the visitor holds. The triggers go through FGTAcqTriggerEdge (hysteresis, one press per pull; a trigger held
 		// from the flight must be released first). A stick is never an acquisition input. AcqDevice follows the last device touched, for the glyphs.

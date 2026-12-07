@@ -37,6 +37,7 @@ int32 FGTUILogos::Load()
 	LoadAircraftImages();
 	LoadXboxIcons();
 	LoadBriefCards();
+	LoadModeCards();
 	bLoaded = true;
 	return Count;
 }
@@ -51,6 +52,7 @@ void FGTUILogos::Release()
 	AircraftImages.Reset();
 	XboxIcons.Reset();
 	BriefCards.Reset();
+	ModeCards.Reset();
 	Basemaps.Reset();
 	bLoaded = false;
 }
@@ -186,6 +188,26 @@ int32 FGTUILogos::LoadBriefCards()
 	}
 	UE_LOG(LogGroundTruth, Display, TEXT("GTUI brief cards: %d loaded from %s"), BriefCards.Num(), *FPaths::ConvertRelativePathToFull(Dir));
 	return BriefCards.Num();
+}
+
+int32 FGTUILogos::LoadModeCards()
+{
+	// ARCADE mode screen pictures: mode_single, mode_versus, mode_freefly (UI/Modes). 1000 px wide is above the 492 design px they are drawn at on a 1440p screen.
+	const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData/UI/Modes"));
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.jpg")), true, false);
+	TArray<FString> Pngs;
+	IFileManager::Get().FindFiles(Pngs, *FPaths::Combine(Dir, TEXT("*.png")), true, false);
+	Files.Append(Pngs);
+	for (const FString& Name : Files)
+	{
+		const FString Key = FPaths::GetBaseFilename(Name).ToLower();
+		if (ModeCards.Contains(Key)) { continue; }
+		FGTUILogo Card;
+		if (LoadOne(*Name, *(TEXT("GTUI_Mode_") + Key), 1000, Card, TEXT("Modes"))) { ModeCards.Add(Key, MoveTemp(Card)); }
+	}
+	UE_LOG(LogGroundTruth, Display, TEXT("GTUI mode cards: %d loaded from %s"), ModeCards.Num(), *FPaths::ConvertRelativePathToFull(Dir));
+	return ModeCards.Num();
 }
 
 int32 FGTUILogos::LoadBasemaps()

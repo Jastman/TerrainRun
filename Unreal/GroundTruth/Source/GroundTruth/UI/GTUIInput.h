@@ -13,6 +13,7 @@
 // Targets and the gamepad action each one equals (what the sink should do):
 //   WallStart              anywhere on the Wall: any button wakes the Wall, as A does.
 //   ChoosePin(index)       a row of the Choose location strip (Index = FGTGlobeState::Pins index). Hover = highlight (the globe turns to it); click = highlight and confirm (locked: nothing)
+//   ChooseMode(index)      ARCADE mode screen card (Arcade/GTArcadeModes.h): hover = highlight, click = highlight and confirm
 //   ChooseCard(index)      a card on Choose; Index is the index into FGTFlowSnapshot::Aircraft. Click = select that aircraft and confirm
 //                          (move the stick to it, then A). Hover may move the selection.
 //   PromptA                the pill with the A button: Launch (Brief), Fly (Choose), What you just saw (Debrief), Next flight (Recap).
@@ -54,7 +55,8 @@ enum class EGTUITargetKind : uint8_t
 	OpenSettings,
 	SettingsRow,
 	SettingsClose,
-	SettingsQuit   // the "QUIT [ESC]" button at the top of the settings panel: closes the menu and asks the quit question (the director handles it)
+	SettingsQuit,  // the "QUIT [ESC]" button at the top of the settings panel: closes the menu and asks the quit question (the director handles it)
+	ChooseMode     // ARCADE: a card on the mode screen (Index = 0 Single Player, 1 Versus Battle, 2 Free Fly). Hover = highlight it; click = highlight and confirm (a locked card only shakes)
 };
 
 struct FGTUITarget

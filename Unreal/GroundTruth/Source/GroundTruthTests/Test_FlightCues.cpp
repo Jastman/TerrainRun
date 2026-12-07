@@ -366,20 +366,3 @@ GT_TEST(cue_final_gate_pips_light_one_by_one_as_the_gate_nears)
 	GT_CHECK_EQ(FinalGatePipsLit(10.0, 0.0), 0);     // no radius: nothing invented
 	GT_CHECK_EQ(FinalGatePipsLit(-1.0, R), 0);
 }
-
-GT_TEST(cue_acquire_standby_starts_when_only_the_last_gate_is_left)
-{
-	// With gates: the next open gate is the last one, or none is open.
-	GT_CHECK(!AcquireStandby(true, 6, 0, 900.0, true, false));
-	GT_CHECK(!AcquireStandby(true, 6, 4, 600.0, true, false));
-	GT_CHECK(AcquireStandby(true, 6, 5, 500.0, true, false));
-	GT_CHECK(AcquireStandby(true, 6, -1, 300.0, true, false));     // every gate passed or missed
-	// Never with the clock stopped or after a crash, and not while the relay is still far away.
-	GT_CHECK(!AcquireStandby(true, 6, 5, 500.0, false, false));
-	GT_CHECK(!AcquireStandby(true, 6, 5, 500.0, true, true));
-	GT_CHECK(!AcquireStandby(true, 6, 5, 4000.0, true, false));
-	// Without gates: only close to the relay (400 m), and never at distance 0 (unknown).
-	GT_CHECK(!AcquireStandby(false, 0, -1, 900.0, true, false));
-	GT_CHECK(AcquireStandby(false, 0, -1, 350.0, true, false));
-	GT_CHECK(!AcquireStandby(false, 0, -1, 0.0, true, false));
-}

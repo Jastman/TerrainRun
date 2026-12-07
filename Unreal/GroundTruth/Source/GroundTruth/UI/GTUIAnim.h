@@ -19,13 +19,13 @@ struct FGTUIAnimState
 	bool bInit = false;
 	uint32_t Serial = 0;
 	EGTFlowState State = EGTFlowState::Wall;
+	/** ARCADE: Choose's mode cards are up (a stage of Choose, not a new state): the entrance plays again when it flips. */
+	bool bModeStage = false;
 	float EnterSeconds = 0.0f;
 	float TimeSeconds = 0.0f;
 	float Margin = 0.0f;
 	float SeenBlend = 0.0f;
 	float SelectPos = 0.0f;
-	/** Real seconds the flight has been in the finale stand-by (GTCue::AcquireStandby), 0 otherwise: the "radio line" shows for its first few seconds. */
-	float StandbySeconds = 0.0f;
 	/** The banked score as the Fly HUD shows it (2026-12-02): it counts up to Live.ScorePoints (and down when points are lost) instead of jumping. */
 	float ScoreShown = 0.0f;
 
@@ -35,11 +35,11 @@ struct FGTUIAnimState
 		bInit = true;
 		Serial = S.StateSerial;
 		State = S.State;
+		bModeStage = S.Mode.bActive;
 		EnterSeconds = 0.0f;
 		Margin = static_cast<float>(S.Live.HiddenMarginM);
 		SeenBlend = (S.State == EGTFlowState::Fly && S.Live.bFloorKnown && S.Live.bSeen) ? 1.0f : 0.0f;
 		SelectPos = static_cast<float>(S.SelectedIndex);
-		StandbySeconds = 0.0f;
 		ScoreShown = static_cast<float>(S.Live.ScorePoints);
 	}
 
@@ -47,10 +47,11 @@ struct FGTUIAnimState
 	{
 		if (!bInit) { Snap(S); }
 		const float Dt = DeltaSeconds > 0.0f ? (DeltaSeconds < 0.25f ? DeltaSeconds : 0.25f) : 0.0f;   // a hitch must not skip an entrance
-		if (S.StateSerial != Serial || S.State != State)
+		if (S.StateSerial != Serial || S.State != State || S.Mode.bActive != bModeStage)
 		{
 			Serial = S.StateSerial;
 			State = S.State;
+			bModeStage = S.Mode.bActive;
 			EnterSeconds = 0.0f;
 			Margin = static_cast<float>(S.Live.HiddenMarginM);
 			SeenBlend = 0.0f;
@@ -71,9 +72,6 @@ struct FGTUIAnimState
 			ScoreShown = GTUI::Approach(ScoreShown, Target, 0.09f, Dt);
 			if (ScoreShown > Target - 0.5f && ScoreShown < Target + 0.5f) { ScoreShown = Target; }
 		}
-		const FGTLiveFlight& L = S.Live;
-		const bool bStandby = S.State == EGTFlowState::Fly && GTCue::AcquireStandby(L.bGates, L.GatesTotal, L.NextGateIndex, L.DistanceToGoalM, L.bClockRunning, L.bCrashed);
-		StandbySeconds = bStandby ? StandbySeconds + Dt : 0.0f;
 	}
 
 	/** Run Seconds of animation in 60 Hz steps (gallery frames settle without waiting). */

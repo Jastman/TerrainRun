@@ -1,5 +1,6 @@
 #include "Audio/GTAudioSubsystem.h"
 
+#include "Arcade/GTArcadeFlow.h"
 #include "Audio/GTFlightAudio.h"
 #include "Flow/GTFlowDirector.h"
 #include "Greybox/GTGreyboxPawn.h"
@@ -496,7 +497,9 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 
 	// Music: one bed at a time, crossfaded (tau = a third of the crossfade gets ~95% of the way there).
 	// The title screen plays the mission track (muffled) when music.title is "mission", but a loading screen always plays the menu bed.
-	const GTAudio::EBed Bed = GTAudio::BedFor(S.State, bTitleIsMission && !S.Loading.bActive);
+	// ARCADE (Jake, 2026-12-07): nothing plays on the Wall (it would bother the office all day) or during the idle attract demo; the music starts when the player presses Start.
+	const bool bSilent = GTArcade::ShouldBeSilent(S.State == EGTFlowState::Wall, S.bAttractDemo, S.StateSeconds);
+	const GTAudio::EBed Bed = bSilent ? GTAudio::EBed::None : GTAudio::BedFor(S.State, bTitleIsMission && !S.Loading.bActive);
 	const float MusicGain = GTAudioSettings::Music();
 	const float FlightLevel = BedLevel[static_cast<int32>(GTAudio::EBed::Flight)];
 	if (FlightLevel < 0.01f)   // pick the mission's action track while it cannot be heard
@@ -529,7 +532,7 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 	}
 
 	// Engine and wind: thrust from the pawn, speed from the snapshot. Fades in at takeoff, out at the finish, cuts on a crash.
-	const bool bRuns = GTAudio::EngineRuns(S.State, S.Live.bCrashed);
+	const bool bRuns = GTAudio::EngineRuns(S.State, S.Live.bCrashed) && !bSilent;
 	EngineLevel = GTAudio::Smooth(EngineLevel, bRuns ? 1.f : 0.f, Dt, bRuns ? 0.5f : (S.Live.bCrashed ? 0.04f : 0.8f));
 	Drive = GTAudio::Smooth(Drive, Pawn ? static_cast<float>(Pawn->GetThrustFraction()) : 0.f, Dt, SmoothSeconds);
 	SpeedLevel = GTAudio::Smooth(SpeedLevel, static_cast<float>(S.Live.SpeedFraction), Dt, SmoothSeconds);

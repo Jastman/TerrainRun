@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "Arcade/GTArcadeModes.h"
 #include "Flight/GTAircraft.h"
 #include "Flow/GTAcqFeedback.h"
 #include "Flow/GTAcquisition.h"
@@ -43,6 +44,19 @@ struct FGTFlowConfig
 	double WallLoopSeconds = 5.0;
 	double WallGuardSeconds = 0.4;
 	double WallAutoAdvanceSeconds = 0.0;      // 0 = wait for a button
+	/** ARCADE (Jake, 2026-12-07: the Wall shows PRESS START but any button starts the game): when true the Wall also leaves on FGTFlowInput::bStartPress, and the idle attract demo is interrupted by it. False = the
+	 *  booth rule (only the confirm button the Wall shows: A, Enter, Space or a click). */
+	bool bWallAnyButtonStarts = false;
+	/** ARCADE (Jake, 2026-12-07: "if any part of game is left running, it reverts back to the wall after 5 minutes"): 0 = off (the booth). Above 0: on the screens that wait for a person (Choose, both
+	 *  stages, and the Brief), this many seconds without any input ends the session and returns to the Wall. Any button, direction, click or pointer move starts the count again. */
+	double IdleReturnSeconds = 0.0;
+	/** ARCADE (Jake, 2026-12-07: "after the Wall, choose mode ... Single Player / Versus Battle / Free Fly, big buttons"): when true, Choose opens on the three mode cards (a stage of the Choose
+	 *  state, Arcade/GTArcadeModes.h) before the mission list; left and right move, confirm picks, Back goes one stage back (cards -> Wall, list -> cards, Brief -> list, or -> cards when only one
+	 *  aircraft is finished and there is no list). A mode that is not available yet only shakes. False = the booth loop, unchanged. */
+	bool bModeSelect = false;
+	/** The unattended runs (autopilot, master autoplay) have nobody to press the cards: after ModeAutoPassSeconds the cards pass on as Single Player. */
+	bool bModeAutoPass = false;
+	double ModeAutoPassSeconds = 0.5;
 	bool bChooseAutoAdvance = false;          // false: the Choose screen waits for the visitor (A / click). The director sets it from the master autoplay setting only.
 	double ChooseSeconds = 7.0;
 	double ChooseAutoPickSeconds = 6.0;
@@ -87,6 +101,7 @@ struct FGTFlowInput
 {
 	bool bConfirm = false;        // A, Space, Enter
 	bool bAnyButton = false;      // a button or key was pressed (activity only; advances nothing since 2026-11-10; never a stick)
+	bool bStartPress = false;     // ARCADE: a start-eligible button was pressed (GTIsStartButtonDown: any button or key but a direction, Esc, Tab or Back); starts the Wall only when FGTFlowConfig::bWallAnyButtonStarts
 	int MoveX = 0;                // -1 left, +1 right (edge)
 	int MoveY = 0;                // +1 up, -1 down (edge)
 	bool bToggleFloor = false;    // Y
@@ -99,6 +114,7 @@ struct FGTFlowInput
 	bool bOpenSettings = false;   // Tab, or the pad's Start alone: the director opens the settings menu (never the controller's business)
 	int SelectIndex = -1;         // pointer: choose aircraft card N (Choose)
 	int ChoosePin = -1;           // pointer: highlight location row N (Choose; the director consumes it, the controller never sees it)
+	int ModeSelect = -1;          // pointer: highlight mode card N (ARCADE Choose cards stage; the controller reads it there)
 	bool bBrowse = false;         // the visitor moved the Choose location list this frame (the director sets it): the timed start waits for them
 	bool bHoldChoose = false;     // the highlighted row is a LOCKED one (every frame): no timed start while it is
 	int InitialsCursor = -1;      // pointer: put the initials cursor on letter N (Debrief)
@@ -191,6 +207,12 @@ public:
 		bSkipBoardRecord = false;
 		bFlyAgainPending = false;
 		AttractMissionIndex = 0;
+		bModeStage = false;
+		ModeIndex = 0;
+		PlayMode = EGTPlayMode::SinglePlayer;
+		ModeShakeAge = -1.0;
+		ScreenIdleSeconds = 0.0;
+		StageStartSeconds = 0.0;
 	}
 
 	EGTFlowState GetState() const { return State; }
@@ -198,6 +220,10 @@ public:
 	uint32_t GetSerial() const { return Serial; }
 	const std::vector<EGTAircraftId>& GetFinished() const { return Finished; }
 	int GetSelectedIndex() const { return Selected; }
+	/** ARCADE: the mode cards are up (a stage of Choose), the highlighted card, and the mode the visitor confirmed (Single Player until they confirm another). */
+	bool IsModeStage() const { return bModeStage && State == EGTFlowState::Choose; }
+	int GetModeIndex() const { return ModeIndex; }
+	EGTPlayMode GetPlayMode() const { return PlayMode; }
 	bool HasChosen() const { return bTouched; }
 	EGTAircraftId GetSelectedAircraft() const { return Finished.empty() ? EGTAircraftId::Petrel : Finished[static_cast<size_t>(Selected)]; }
 	// [Gemini GEM-UI] Remaining seconds before Debrief auto-advances to Recap (0 outside Debrief).
@@ -284,10 +310,14 @@ public:
 		Out.bAttractDemo = bAttractDemo;
 		Out.AttractSeconds = Config.WallLoopSeconds > 0.0 ? std::fmod(TotalWallSeconds, Config.WallLoopSeconds) : 0.0;
 		Out.SelectedIndex = Selected;
-		Out.AutoPickSecondsRemaining = (State == EGTFlowState::Choose && Config.bChooseAutoAdvance && !bTouched) ? std::max(0.0, Config.ChooseAutoPickSeconds - StateSeconds) : -1.0;
+		Out.Mode.bActive = bModeStage && State == EGTFlowState::Choose;
+		Out.Mode.Index = ModeIndex;
+		for (int I = 0; I < GTArcade::kModeCount; ++I) { Out.Mode.Focus[I] = static_cast<float>(ModeFocus[static_cast<size_t>(I)]); }
+		Out.Mode.ShakeAgeSeconds = ModeShakeAge;
+		Out.AutoPickSecondsRemaining = (State == EGTFlowState::Choose && !bModeStage && Config.bChooseAutoAdvance && !bTouched) ? std::max(0.0, Config.ChooseAutoPickSeconds - StateSeconds) : -1.0;
 		Out.ChooseStartSecondsRemaining = -1.0;
 		Out.ChooseStartTotalSeconds = Config.ChooseAutoPickSeconds;
-		if (State == EGTFlowState::Choose && Config.bChooseAutoAdvance && !(bTouched && bHeldChoose))
+		if (State == EGTFlowState::Choose && !bModeStage && Config.bChooseAutoAdvance && !(bTouched && bHeldChoose))
 		{
 			// The visible countdown to the timed start, in every case: untouched (auto-pick), touched, or browsing (each browse step restarts the idle window).
 			const double End = !bTouched ? Config.ChooseAutoPickSeconds : std::max(Config.ChooseSeconds, bBrowsed ? LastBrowseSeconds + Config.ChooseBrowseIdleSeconds : 0.0);
@@ -354,10 +384,17 @@ public:
 		LiveAcqDevice = Input.AcqDevice;
 		StateSeconds += Dt;
 		if (State == EGTFlowState::Wall) { TotalWallSeconds += Dt; }
+		// ARCADE mode cards: each card's focus eases toward 1 (the selected one) or 0, and a locked card's shake ages out after half a second.
+		if (bModeStage)
+		{
+			const double Ease = 1.0 - std::exp(-14.0 * Dt);
+			for (int I = 0; I < GTArcade::kModeCount; ++I) { ModeFocus[static_cast<size_t>(I)] += ((I == ModeIndex ? 1.0 : 0.0) - ModeFocus[static_cast<size_t>(I)]) * Ease; }
+		}
+		if (ModeShakeAge >= 0.0) { ModeShakeAge += Dt; if (ModeShakeAge > 0.5) { ModeShakeAge = -1.0; } }
 		// [Gemini GEM-UI] During an idle booth attract demo, ANY button/stick/click immediately interrupts cleanly to Choose (and flags bSkipBoardRecord).
 		if (bAttractDemo)
 		{
-			const bool bVisitorInterrupt = Input.bAttractInterrupt || Input.bConfirm || Input.bAnyButton || Input.bBack
+			const bool bVisitorInterrupt = Input.bAttractInterrupt || Input.bConfirm || Input.bAnyButton || Input.bBack || (Config.bWallAnyButtonStarts && Input.bStartPress)
 				|| Input.bCycleLens || Input.bToggleFloor || Input.MoveX != 0 || Input.MoveY != 0
 				|| Input.ReplayScrub != 0 || Input.ReplaySeek >= 0.0 || Input.SelectIndex >= 0 || Input.InitialsCursor >= 0;
 			if (bVisitorInterrupt)
@@ -375,11 +412,28 @@ public:
 		// starts fresh each time the booth returns to the Wall (for example after the post-mission walk-away below). Nothing is shown on screen for it.
 		if (!bAttractDemo)
 		{
-			const bool bAnyActivity = Input.bAttractInterrupt || Input.bConfirm || Input.bAnyButton || Input.bBack
+			const bool bAnyActivity = Input.bAttractInterrupt || Input.bConfirm || Input.bAnyButton || Input.bBack || Input.bStartPress
 				|| Input.bCycleLens || Input.bToggleFloor || Input.MoveX != 0 || Input.MoveY != 0
 				|| Input.ReplayScrub != 0 || Input.ReplaySeek >= 0.0 || Input.SelectIndex >= 0 || Input.InitialsCursor >= 0;
 			if (bAnyActivity || State != EGTFlowState::Wall) { IdleInputSeconds = 0.0; }   // the autoplay clock runs on the Wall only
 			else { IdleInputSeconds += Dt; }
+			// ARCADE: a screen that waits for a person returns to the Wall when nobody touches it. (SelectIndex is not activity here: on the mission list the director sets it every frame.)
+			if (Config.IdleReturnSeconds > 0.0 && (State == EGTFlowState::Choose || State == EGTFlowState::Brief))
+			{
+				const bool bScreenActivity = Input.bAttractInterrupt || Input.bConfirm || Input.bAnyButton || Input.bBack || Input.bStartPress || Input.bBrowse
+					|| Input.MoveX != 0 || Input.MoveY != 0 || Input.ModeSelect >= 0 || Input.ChoosePin >= 0 || Input.bCycleLens || Input.bToggleFloor;
+				if (bScreenActivity) { ScreenIdleSeconds = 0.0; }
+				else { ScreenIdleSeconds += Dt; }
+				if (ScreenIdleSeconds >= Config.IdleReturnSeconds)
+				{
+					ScreenIdleSeconds = 0.0;
+					bFlyAgainPending = false;
+					Events.bEndSession = true;
+					Move(EGTFlowState::Wall, Events);
+					return Events;
+				}
+			}
+			else { ScreenIdleSeconds = 0.0; }
 			// Post-mission walk-away: the Debrief and the Recap share one untouched-clock; at the limit on the Recap the visitor has gone, so the booth ends the session
 			// exactly as A on the Recap does and goes back to the Wall. The idle autoplay clock restarts so the Wall waits a full idle period before any attract flight.
 			if (Config.PostMissionReturnSeconds > 0.0 && (State == EGTFlowState::Debrief || State == EGTFlowState::Recap))
@@ -404,7 +458,7 @@ public:
 		case EGTFlowState::Wall:
 			// The world is still loading (app start): the Wall waits, its guard clock restarts when the loading screen lifts, so no button press can skip past it.
 			if (!Host.bWorldReady) { StateSeconds = 0.0; IdleInputSeconds = 0.0; break; }
-			if ((bShownConfirm && StateSeconds >= Config.WallGuardSeconds) || (Config.WallAutoAdvanceSeconds > 0.0 && StateSeconds >= Config.WallAutoAdvanceSeconds))
+			if (((bShownConfirm || (Config.bWallAnyButtonStarts && Input.bStartPress)) && StateSeconds >= Config.WallGuardSeconds) || (Config.WallAutoAdvanceSeconds > 0.0 && StateSeconds >= Config.WallAutoAdvanceSeconds))
 			{
 				bAttractDemo = false;
 				bSkipBoardRecord = false;
@@ -464,14 +518,14 @@ public:
 			if (!bAttractDemo && Input.bBack)
 			{
 				bFlyAgainPending = false;
-				if (Finished.size() <= 1)
+				if (Finished.size() <= 1 && !Config.bModeSelect)
 				{
 					Events.bEndSession = true;
 					Move(EGTFlowState::Wall, Events);
 				}
 				else
 				{
-					Move(EGTFlowState::Choose, Events);
+					Move(EGTFlowState::Choose, Events);   // ARCADE: with the mode cards, one finished aircraft goes back to the cards (no list to show)
 				}
 				break;
 			}
@@ -611,11 +665,13 @@ private:
 		Events.To = To;
 		State = To;
 		StateSeconds = 0.0;
+		if (To != EGTFlowState::Choose) { bModeStage = false; }
+		StageStartSeconds = 0.0;
 		DebriefIdleSeconds = 0.0;
 		RecapIdleElapsed = 0.0;
 		if (To != EGTFlowState::Recap) { PostMissionIdleElapsed = 0.0; }   // the Debrief starts the post-mission clock; the Recap carries it on
 		++Serial;
-		if (To == EGTFlowState::Wall) { TotalWallSeconds = 0.0; bAttractDemo = false; bFlyAgainPending = false; }
+		if (To == EGTFlowState::Wall) { TotalWallSeconds = 0.0; bAttractDemo = false; bFlyAgainPending = false; ModeIndex = 0; PlayMode = EGTPlayMode::SinglePlayer; }
 		if (To == EGTFlowState::Fly) { Acq.Reset(); AcqFeedback.Reset(); bAcqAttempted = false; }
 		if (To == EGTFlowState::Debrief)
 		{
@@ -633,6 +689,8 @@ private:
 			LastBrowseSeconds = 0.0;
 			// [Gemini GEM-R2] Preserve the visitor's mission highlight when backing out from Brief -> Choose.
 			if (Events.From != EGTFlowState::Brief) { Selected = DefaultIndex(); }
+			// ARCADE: Choose opens on the mode cards, except when backing out of the Brief into a mission list (one finished aircraft has no list: back goes to the cards).
+			if (Config.bModeSelect && (Events.From != EGTFlowState::Brief || Finished.size() <= 1)) { EnterModeStage(); }
 		}
 		if (To == EGTFlowState::Brief)
 		{
@@ -647,11 +705,11 @@ private:
 		bFlyAgainPending = false;
 		Initials[0] = Initials[1] = Initials[2] = 'A';
 		Cursor = 0;
-		if (Finished.size() <= 1)
+		if (Finished.empty()) { Selected = DefaultIndex(); Events.bError = true; Events.bEndSession = true; StateSeconds = 0.0; return; }   // none finished: the host reports the error
+		if (Finished.size() <= 1 && !Config.bModeSelect)
 		{
-			// One finished aircraft (or none, which the host reports as an error): the Choose screen is skipped -> straight to Brief before loading.
+			// One finished aircraft: the Choose screen is skipped -> straight to Brief before loading. (ARCADE: the mode cards still show first, then the Brief.)
 			Selected = DefaultIndex();
-			if (Finished.empty()) { Events.bError = true; Events.bEndSession = true; StateSeconds = 0.0; return; }
 			Move(EGTFlowState::Brief, Events);
 		}
 		else
@@ -660,9 +718,56 @@ private:
 		}
 	}
 
+	/** ARCADE: the Choose state's first stage, the three mode cards. Everything about the stage lives here and in TickModeStage. */
+	void EnterModeStage()
+	{
+		bModeStage = true;
+		ModeShakeAge = -1.0;
+		for (int I = 0; I < GTArcade::kModeCount; ++I) { ModeFocus[static_cast<size_t>(I)] = I == ModeIndex ? 1.0 : 0.0; }
+		StageStartSeconds = StateSeconds;   // the guard clocks below count from here; the state clock and the serial run on (one visit to Choose, as scripts and the autopilot see it)
+	}
+
+	/** The cards were confirmed: on to the mission list (the Choose screen as the booth knows it), or straight to the Brief when only one aircraft is finished. */
+	void LeaveModeStage(FGTFlowEvents& Events)
+	{
+		bModeStage = false;
+		PlayMode = GTArcade::ModeInfo(ModeIndex).Mode;
+		if (Finished.size() <= 1)
+		{
+			Selected = DefaultIndex();
+			Move(EGTFlowState::Brief, Events);
+			return;
+		}
+		bTouched = false;
+		bBrowsed = false;
+		bHeldChoose = false;
+		LastBrowseSeconds = 0.0;
+		StageStartSeconds = StateSeconds;
+	}
+
+	void TickModeStage(const FGTFlowInput& Input, FGTFlowEvents& Events)
+	{
+		if (Input.bBack)
+		{
+			Events.bEndSession = true;
+			Move(EGTFlowState::Wall, Events);
+			return;
+		}
+		if (Input.ModeSelect >= 0 && Input.ModeSelect < GTArcade::kModeCount) { ModeIndex = Input.ModeSelect; }
+		if (Input.MoveX != 0) { ModeIndex = GTArcade::StepMode(ModeIndex, Input.MoveX); }
+		const double StageSeconds = StateSeconds - StageStartSeconds;
+		bool bGo = Input.bConfirm && StageSeconds >= 0.3;
+		if (Config.bModeAutoPass && StageSeconds >= Config.ModeAutoPassSeconds) { ModeIndex = 0; bGo = true; }
+		if (!bGo) { return; }
+		if (!GTArcade::ModeAvailable(ModeIndex)) { ModeShakeAge = 0.0; return; }   // COMING SOON: the card only shakes
+		LeaveModeStage(Events);
+	}
+
 	void TickChoose(const FGTFlowInput& Input, FGTFlowEvents& Events)
 	{
-		// [Gemini GEM-UI] Back (PadB/Esc) steps cleanly from Choose back to Wall.
+		if (bModeStage) { TickModeStage(Input, Events); return; }
+		// [Gemini GEM-UI] Back (PadB/Esc) steps cleanly from Choose back to Wall (ARCADE: back to the mode cards first).
+		if (Input.bBack && Config.bModeSelect) { EnterModeStage(); return; }
 		if (Input.bBack)
 		{
 			Events.bEndSession = true;
@@ -683,7 +788,7 @@ private:
 		if (Input.bBrowse) { bTouched = true; bBrowsed = true; LastBrowseSeconds = StateSeconds; }
 		bHeldChoose = Input.bHoldChoose;
 		bool bGo = false;
-		if (Input.bConfirm && StateSeconds >= 0.3) { bGo = true; bTouched = true; }
+		if (Input.bConfirm && StateSeconds - StageStartSeconds >= 0.3) { bGo = true; bTouched = true; }
 		else if (!Config.bChooseAutoAdvance) { /* the visitor decides: no timer */ }
 		else if (!bTouched && StateSeconds >= Config.ChooseAutoPickSeconds) { Selected = DefaultIndex(); bGo = true; }
 		else if (StateSeconds >= Config.ChooseSeconds && !Input.bHoldChoose && (!bBrowsed || StateSeconds - LastBrowseSeconds >= Config.ChooseBrowseIdleSeconds)) { bGo = true; }
@@ -765,6 +870,13 @@ private:
 	bool bTouched = false;
 	bool bBrowsed = false;
 	bool bHeldChoose = false;     // the highlighted row is LOCKED (last Choose tick): no timed start, so no countdown
+	bool bModeStage = false;      // ARCADE: Choose is showing the mode cards (EnterModeStage / LeaveModeStage)
+	double StageStartSeconds = 0.0;   // ARCADE: StateSeconds when the current stage of Choose began (0 for the booth), for the 0.3 s confirm guards
+	double ScreenIdleSeconds = 0.0;   // ARCADE: seconds on Choose or the Brief with no input (FGTFlowConfig::IdleReturnSeconds)
+	int ModeIndex = 0;            // the highlighted card
+	EGTPlayMode PlayMode = EGTPlayMode::SinglePlayer;
+	std::array<double, GTArcade::kModeCount> ModeFocus = {1.0, 0.0, 0.0};
+	double ModeShakeAge = -1.0;   // seconds since a press on a locked card; -1 = not shaking
 	double LastBrowseSeconds = 0.0;
 	bool bFloorVisible = true;
 	EGTLens Lens = EGTLens::Exposure;

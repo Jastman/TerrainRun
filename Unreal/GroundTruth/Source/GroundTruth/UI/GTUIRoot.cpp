@@ -5,6 +5,18 @@
 #include "Layout/Geometry.h"
 #include "UI/GTUIPainter.h"
 #include "UI/GTUIScreens.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace
+{
+	/** -GTHideUI paints no booth UI at all, for art captures of the bare 3D view (the mode card pictures, 2026-12-07). Development only; the keys still work. */
+	bool GTUIPaintHidden()
+	{
+		static const bool bHidden = FParse::Param(FCommandLine::Get(), TEXT("GTHideUI"));
+		return bHidden;
+	}
+}
 
 void SGTUIRoot::Construct(const FArguments& InArgs)
 {
@@ -20,7 +32,7 @@ FVector2D SGTUIRoot::ComputeDesiredSize(float LayoutScaleMultiplier) const
 int32 SGTUIRoot::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements,
 	int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
-	if (!View || !View->bVisible || !View->Snapshot || !View->Extras || !View->Anim || !View->Logos)
+	if (!View || !View->bVisible || !View->Snapshot || !View->Extras || !View->Anim || !View->Logos || GTUIPaintHidden())
 	{
 		return LayerId;
 	}

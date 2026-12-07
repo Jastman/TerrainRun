@@ -2,6 +2,9 @@
 
 #include "UI/GTUIScreenKit.h"
 #include "Scoring/GTScoring.h"
+#include "Arcade/GTArcadeModes.h"
+#include "Arcade/GTArcadeTitle.h"
+#include "Arcade/GTArcadePressStart.h"
 
 #include <vector>
 
@@ -487,22 +490,19 @@ void FGTUIScreenKit::Wall()
 
 	Enter(0);
 	DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left);
-	P.Label(TEXT("Cesium ") + U(kMiddleDot) + TEXT(" Bentley ") + U(kMiddleDot) + TEXT(" I/ITSEC 2026"), FVector2f(58.0f, 140.0f));
 
 	Enter(1);
 	P.Text(TEXT("TERRAIN"), EGTUIFont::Display, 190.0f, FVector2f(58.0f, 210.0f), White, EGTUIAlign::Left, 0.0f, true);
 	P.Text(TEXT("RUN"), EGTUIFont::Display, 190.0f, FVector2f(58.0f, 210.0f + 168.0f), Amber, EGTUIAlign::Left, 0.0f, true);
+	GTArcade::DrawWordmarkBesideText(P, FString(TEXT("RUN")), EGTUIFont::Display, 190.0f, FVector2f(58.0f, 210.0f + 168.0f));   // ARCADE in pixel italics
 
 	Enter(2);
 	P.Text(TEXT("Thread the gates. Hug the ridges. Own the target."), EGTUIFont::Sans, 44.0f, FVector2f(58.0f, 604.0f), Text, EGTUIAlign::Left, 0.0f, true);
-	P.Text(TEXT("Real terrain, streamed live."), EGTUIFont::Sans, 30.0f, FVector2f(58.0f, 668.0f), Text, EGTUIAlign::Left, 0.0f, true);
 
 	Enter(3);
 	{
-		FPrompt Start = ActionPrompt("confirm");
-		Start.KeyHint = "Enter, Space or click";
-		// [Gemini GEM-UI] Match active input device in the Wall start prompt.
-		PromptPill(Start, X.bKeyboardActive ? TEXT("Press Enter to fly") : TEXT("Press A to fly"), FVector2f(58.0f, kContentBottom - 80.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), true);
+		// ARCADE (Jake, 2026-12-07): the traditional blinking PRESS START button; any button or a click starts (FGTFlowConfig::bWallAnyButtonStarts). The whole Wall is the click target (WallStart above).
+		GTArcade::DrawPressStart(P, FString(UTF8_TO_TCHAR(GTArcade::kWallPrompt)), EGTUIFont::Mono, S.StateSeconds, FVector2f(58.0f, kContentBottom - 112.0f), false);
 	}
 
 	// Leaderboard (Jake, 2026-12-02): one board per mission, because a hard mission's score should not rank beside an easy one's. The panel shows one
@@ -570,9 +570,147 @@ void FGTUIScreenKit::Wall()
 
 // ---- 02 Choose your aircraft -----------------------------------------------------------------------------------------------
 
+// ---- ARCADE mode screen (Jake, 2026-12-07) --------------------------------------------------------------------------------------
+
+void FGTUIScreenKit::ModeSelect()
+{
+	using namespace GTUI;
+	// After the Wall: three clear modes on big tall cards, in the manner of a "select stage" screen. Every card has the SAME fixed size and layout, and the text in it never changes size or
+	// position when the highlight moves (Jake, 2026-12-07); the highlight is only the amber border, its glow, the corner brackets and the other cards dimming. Each card is an in-game render
+	// (UI/Modes, FGTUILogos::FindModeCard) over the mode's name in its colour, a short description and a tag. A mode that is not built yet (GTArcade::ModeInfo(i).bAvailable) says
+	// COMING SOON and only shakes when it is chosen. The globe stays behind everything, dimmed.
+	P.FullBleedGradient(WithAlpha(Night, 0.55f), WithAlpha(Night, 0.84f));
+
+	Enter(0);
+	{
+		const FVector2f TitlePos(0.5f * kDesignWidth, 44.0f);
+		const float Glow = 3.0f;
+		for (const FVector2f& Off : {FVector2f(-Glow, 0.0f), FVector2f(Glow, 0.0f), FVector2f(0.0f, -Glow), FVector2f(0.0f, Glow)})
+		{
+			P.Text(TEXT("SELECT MODE"), EGTUIFont::Display, 96.0f, TitlePos + Off, WithAlpha(Cyan, 0.28f), EGTUIAlign::Center, 0.02f);
+		}
+		P.Text(TEXT("SELECT MODE"), EGTUIFont::Display, 96.0f, TitlePos, White, EGTUIAlign::Center, 0.02f, true);
+	}
+
+	Enter(1);
+	constexpr float kCardW = GTArcade::kCardWidth, kCardH = GTArcade::kCardHeight, kArtH = GTArcade::kArtHeight, kCentreY = 500.0f;
+	constexpr float kInnerW = kCardW - 56.0f;
+	// One name size for all three cards (the longest name sets it), so no name is bigger than another and none changes with the highlight.
+	float NamePx = 56.0f;
+	for (bool bFits = false; !bFits && NamePx > 30.0f;)
+	{
+		bFits = true;
+		for (int32 I = 0; I < GTArcade::kModeCount; ++I) { if (P.MeasureText(U(GTArcade::ModeInfo(I).Name), EGTUIFont::Display, NamePx, 0.02f).X > kInnerW) { bFits = false; } }
+		if (!bFits) { NamePx -= 2.0f; }
+	}
+	const float RowW = GTArcade::kModeCount * kCardW + (GTArcade::kModeCount - 1) * GTArcade::kCardGap;
+	float CardX = 0.5f * (kDesignWidth - RowW);
+	const FRgba Accents[GTArcade::kModeCount] = {Cyan, Hex(0xFF7A59), Green};
+	const EAircraftGlyph Glyphs[GTArcade::kModeCount] = {EAircraftGlyph::FixedWingJet, EAircraftGlyph::FixedWingProp, EAircraftGlyph::Hexacopter};
+	const TCHAR* ArtKeys[GTArcade::kModeCount] = {TEXT("mode_single"), TEXT("mode_versus"), TEXT("mode_freefly")};
+	for (int32 I = 0; I < GTArcade::kModeCount; ++I)
+	{
+		const GTArcade::FModeInfo& Info = GTArcade::ModeInfo(I);
+		const float Fo = Clamp01(S.Mode.Focus[I]);   // 0..1 highlight, eased by the controller: it fades the border, glow and dimming, never the layout
+		const bool bSel = I == S.Mode.Index;
+		const bool bLocked = !Info.bAvailable;
+		const FGTUITarget Target = GTUIMakeTarget(EGTUITargetKind::ChooseMode, I);
+		float Shake = 0.0f;
+		if (bSel && bLocked && S.Mode.ShakeAgeSeconds >= 0.0)
+		{
+			const float Age = static_cast<float>(S.Mode.ShakeAgeSeconds);
+			Shake = FMath::Sin(Age * 70.0f) * 9.0f * (1.0f - Age / 0.5f);
+		}
+		const FVector2f Pos(CardX + Shake, kCentreY - 0.5f * kCardH);
+		const FVector2f Size(kCardW, kCardH);
+		const FRgba Accent = Accents[I];
+		const float Dim = 0.55f + 0.45f * Fo;   // the cards that are not highlighted recede
+		const float Cx = Pos.X + 0.5f * Size.X;
+
+		// The card: glass fill, a faint white edge, and over it the amber edge and glow that fade in with the highlight.
+		for (int32 G = 3; G >= 1; --G)
+		{
+			const float Gf = static_cast<float>(G);
+			P.RoundRect(Pos - FVector2f(4.0f * Gf, 4.0f * Gf), Size + FVector2f(8.0f * Gf, 8.0f * Gf), 16.0f + 4.0f * Gf, WithAlpha(Night, 0.0f), WithAlpha(Amber, 0.16f * Fo / Gf), 3.0f);
+		}
+		P.RoundRect(Pos, Size, 16.0f, WithAlpha(Night, 0.78f), WithAlpha(White, 0.2f), 2.0f);
+		P.RoundRect(Pos, Size, 16.0f, WithAlpha(Night, 0.0f), WithAlpha(Amber, Fo), 4.0f);
+
+		// The picture, an in-game render, clipped to the card's top; a dim veil lies over it on the cards that are not highlighted.
+		const FVector2f ArtPos = Pos + FVector2f(14.0f, 14.0f);
+		const FVector2f ArtSize(Size.X - 28.0f, kArtH);
+		P.ClipBegin(ArtPos, ArtSize);
+		if (const FGTUILogo* Art = C.Logos.FindModeCard(FString(ArtKeys[I])))
+		{
+			const float DrawH = ArtSize.X / FMath::Max(Art->Aspect, 0.1f);
+			P.Image(Art->Brush.Get(), FVector2f(ArtPos.X, ArtPos.Y + 0.5f * (ArtSize.Y - DrawH)), FVector2f(ArtSize.X, DrawH), White);
+		}
+		else   // no picture file: a plain gradient and the aircraft's icon
+		{
+			P.Gradient(ArtPos, ArtSize, WithAlpha(Night, 0.92f), WithAlpha(Accent, 0.34f), true);
+			GTUIDrawAircraftGlyph(P, Glyphs[I], ArtPos + 0.5f * ArtSize, 0.6f * ArtSize.Y, WithAlpha(White, 0.9f));
+		}
+		P.Rect(ArtPos, ArtSize, WithAlpha(Night, 0.36f * (1.0f - Fo)));
+		P.ClipEnd();
+		P.RoundRect(ArtPos, ArtSize, 6.0f, WithAlpha(Night, 0.0f), WithAlpha(White, 0.18f * Dim), 1.0f);
+		// How many pilots: a small tag in the picture's top left.
+		{
+			const FString Tag = U(Info.Pilots);
+			const float TagW = P.MeasureText(Tag, EGTUIFont::Mono, kMinTextPx, 0.06f).X + 28.0f;
+			P.RoundRect(ArtPos + FVector2f(12.0f, 12.0f), FVector2f(TagW, 36.0f), 18.0f, WithAlpha(Night, 0.86f), WithAlpha(Accent, 0.9f * Dim), 2.0f);
+			P.Text(Tag, EGTUIFont::Mono, kMinTextPx, ArtPos + FVector2f(26.0f, 17.0f), WithAlpha(White, Dim), EGTUIAlign::Left, 0.06f);
+		}
+
+		// The name, big and in the mode's colour, then the description: one size, one place on every card.
+		float Y = ArtPos.Y + kArtH + 26.0f;
+		P.Text(U(Info.Name), EGTUIFont::Display, NamePx, FVector2f(Cx, Y), WithAlpha(Accent, Dim), EGTUIAlign::Center, 0.02f, true);
+		Y += NamePx + 14.0f;
+		const TArray<FString> Lines = P.Wrap(U(Info.Description), EGTUIFont::Sans, 24.0f, kInnerW);
+		for (const FString& Line : Lines)
+		{
+			P.Text(Line, EGTUIFont::Sans, 24.0f, FVector2f(Cx, Y), WithAlpha(Text, 0.9f * Dim), EGTUIAlign::Center);
+			Y += 30.0f;
+		}
+		if (bLocked)   // not built yet: the same place on the card every time
+		{
+			const FString Soon = TEXT("COMING SOON");
+			const float SoonW = P.MeasureText(Soon, EGTUIFont::Mono, kMinTextPx, 0.08f).X + 40.0f;
+			const FVector2f SoonPos(Cx - 0.5f * SoonW, Pos.Y + Size.Y - 66.0f);
+			P.RoundRect(SoonPos, FVector2f(SoonW, 44.0f), 22.0f, WithAlpha(Amber, 0.14f), WithAlpha(Amber, 0.6f + 0.4f * Fo), 2.0f);
+			P.Text(Soon, EGTUIFont::Mono, kMinTextPx, SoonPos + FVector2f(0.5f * SoonW, 10.0f), WithAlpha(Amber, 0.7f + 0.3f * Fo), EGTUIAlign::Center, 0.08f);
+		}
+		P.Brackets(Pos + FVector2f(-12.0f, -12.0f), Size + FVector2f(24.0f, 24.0f), WithAlpha(Amber, Fo), 36.0f, 3.0f);
+		P.RegisterTarget(Target, Pos, Size);
+		CardX += kCardW + GTArcade::kCardGap;
+	}
+
+	// Under the cards: move and select, centred (the glyph and the keyboard word follow the device in use).
+	Enter(2);
+	{
+		FPrompt MovePr = ActionPrompt("choose");
+		MovePr.KeyHint = "Left / right or click";
+		const FPrompt ConfirmPr = ActionPrompt("confirm");
+		auto PillWidth = [&](const FPrompt& Pr, const FString& Lab)
+		{
+			std::string G, Sc;
+			PromptFaces(Pr, X.bKeyboardActive, G, Sc);
+			Sc = KioskSecondLine(Sc, X.bKeyboardActive, X.bHideSecondaryHints);
+			return P.MeasurePrompt(U(G), Lab, U(Sc)).X;
+		};
+		const FString MoveLab = TEXT("Choose"), GoLab = TEXT("Select");
+		const float W1 = PillWidth(MovePr, MoveLab), W2 = PillWidth(ConfirmPr, GoLab), Gap = 28.0f;
+		const float X0 = 0.5f * (kDesignWidth - (W1 + Gap + W2));
+		const float PillY = kContentBottom - 74.0f;
+		PromptPill(MovePr, MoveLab, FVector2f(X0, PillY), FGTUITarget(), false, false);
+		PromptPill(ConfirmPr, GoLab, FVector2f(X0 + W1 + Gap, PillY), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+	}
+	EndEnter();
+}
+
 void FGTUIScreenKit::Choose()
 {
 	using namespace GTUI;
+	if (S.Mode.bActive) { ModeSelect(); return; }   // ARCADE: the mode cards come first
 	// Globe picker (Docs/GroundTruth/GLOBE_PICKER.md): the real Cesium globe is the picture; this draws the pins over it. Unlocked pins are the
 	// ChooseCard targets (index = the aircraft's index in S.Aircraft, so keys, pointer and autopilot work as before); locked pins show a name and a lock.
 	// 2026-11-29 (Jake): the mission list on the left has three columns (location, aircraft with a drawn icon, difficulty); the pins carry only the place name;
@@ -591,7 +729,6 @@ void FGTUIScreenKit::Choose()
 	const FGTAircraftChoice& Sel = S.Aircraft[static_cast<size_t>(SelIndex)];
 
 	Enter(0);
-	P.Label(TEXT("Missions ") + U(kMiddleDot) + TEXT(" each aircraft flies its own"), FVector2f(kMargin + 4.0f, 54.0f));
 	P.Text(TEXT("CHOOSE A MISSION"), EGTUIFont::Display, 62.0f, FVector2f(kMargin + 4.0f, 82.0f), White);
 
 	// No altitude readout on the picker (Jake 2026-11-18): the orbit radius is constant here; the Drop screen shows the altitude during the dive.
@@ -619,8 +756,8 @@ void FGTUIScreenKit::Choose()
 	const float ImgX = CardX, ImgW = CardW, ImgY = 128.0f, ImgH = CardY - 14.0f - ImgY;
 
 	// Mission list (left), three columns: location, aircraft (icon and name), difficulty. Thumbstick or arrows move the highlight; the globe turns to the row.
-	constexpr float kStripX = kMargin, kStripY = 214.0f, kRowH = 58.0f, kStripW = 668.0f;
-	constexpr float kColAircraftIcon = 372.0f, kColAircraftName = 402.0f;
+	constexpr float kStripX = kMargin, kStripY = 214.0f, kRowH = 58.0f, kStripW = 790.0f;
+	constexpr float kColAircraftIcon = 494.0f, kColAircraftName = 524.0f;
 	constexpr int32 kMaxRows = kChooseStripRows;
 	const int32 Rows = FMath::Min<int32>(PinCount, kMaxRows);
 	// The director keeps the scroll window between frames (it only moves when the cursor would leave it); the gallery has none and works it out here.
@@ -1078,60 +1215,21 @@ void FGTUIScreenKit::Brief()
 		}
 	}
 
-	// High-level "HOW POINTS ARE CALCULATED" compact 3-column bar (Y = 666..796, X = 54..942).
-	Enter(2);
-	{
-		constexpr float ScoreY = 666.0f;
-		constexpr float ScoreH = 130.0f;
-		P.Glass(FVector2f(LeftX, ScoreY), FVector2f(PanelW, ScoreH));
-		P.Label(TEXT("HOW POINTS ARE CALCULATED"), FVector2f(LeftX + 24.0f, ScoreY + 14.0f), Amber);
-
-		struct FScoreCol
-		{
-			const TCHAR* Head;
-			const TCHAR* Body;
-		};
-		const FScoreCol ScoreCols[3] = {
-			{ TEXT("GATES & STREAK"), TEXT("Hit rings & bullseyes for up to 3x streak") },
-			{ TEXT("SPEED VS PAR"),   TEXT("Beat par time for a faster speed bonus") },
-			{ TEXT("TARGET SCAN"),    TEXT("Nail the 4-button combo for +5,000 pts") }
-		};
-		constexpr float PadX = 24.0f;
-		constexpr float ColGap = 24.0f;
-		const float ColW = (PanelW - 2.0f * PadX - 2.0f * ColGap) / 3.0f;
-		for (int32 ColIdx = 0; ColIdx < 3; ++ColIdx)
-		{
-			const float ColX = LeftX + PadX + static_cast<float>(ColIdx) * (ColW + ColGap);
-			if (ColIdx > 0)
-			{
-				P.Rect(FVector2f(ColX - 0.5f * ColGap, ScoreY + 46.0f), FVector2f(1.5f, ScoreH - 60.0f), WithAlpha(White, 0.14f));
-			}
-			P.Text(ScoreCols[ColIdx].Head, EGTUIFont::Mono, kMinTextPx, FVector2f(ColX, ScoreY + 44.0f), White, EGTUIAlign::Left, 0.04f);
-			const TArray<FString> Lines = P.Wrap(FString(ScoreCols[ColIdx].Body), EGTUIFont::Sans, kMinTextPx, ColW);
-			float LineY = ScoreY + 72.0f;
-			for (int32 LineIdx = 0; LineIdx < FMath::Min(Lines.Num(), 2); ++LineIdx)
-			{
-				P.Text(Lines[LineIdx], EGTUIFont::Sans, kMinTextPx, FVector2f(ColX, LineY), Label, EGTUIAlign::Left);
-				LineY += 24.0f;
-			}
-		}
-	}
-
 	// Action Pills (Y = 814..894): Primary "Start flight" + Secondary "Back to missions" + subtle auto-start timer.
 	Enter(3);
 	{
-		constexpr float PillY = 814.0f;
+		constexpr float PillY = 690.0f;
 		const FVector2f StartSz = PromptPill(ActionPrompt("confirm"), TEXT("Start flight"), FVector2f(LeftX, PillY), GTUIMakeTarget(EGTUITargetKind::PromptA), true, true);
 
 		FPrompt BackPr = ActionPrompt("back");
 		BackPr.KeyGlyph = "BKSP";
 		BackPr.KeyHint = "Backspace or Esc";
-		PromptPill(BackPr, TEXT("Back to missions"), FVector2f(LeftX + StartSz.X + 18.0f, PillY), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
+		const FVector2f BackSz = PromptPill(BackPr, TEXT("Back to missions"), FVector2f(LeftX + StartSz.X + 18.0f, PillY), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
 
 		if (M.AutoLaunchSecondsRemaining > 0.0)
 		{
 			const int32 SecLeft = FMath::Max(1, FMath::CeilToInt(static_cast<float>(M.AutoLaunchSecondsRemaining)));
-			P.Text(FString::Printf(TEXT("AUTO-START IN %d S"), SecLeft), EGTUIFont::Mono, kMinTextPx, FVector2f(LeftX + PanelW, PillY + 22.0f), Label, EGTUIAlign::Right, 0.05f);
+			P.Text(FString::Printf(TEXT("AUTO-START IN %d S"), SecLeft), EGTUIFont::Mono, kMinTextPx, FVector2f(LeftX + StartSz.X + 18.0f + BackSz.X + 28.0f, PillY + 22.0f), Label, EGTUIAlign::Left, 0.05f);
 		}
 	}
 	EndEnter();
@@ -1181,15 +1279,8 @@ void GTUIPaintScreen(FGTUIPainter& Painter, const FGTUIPaintContext& Context)
 			Painter.ClearGroup();
 			Painter.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::WallStart), FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, kDesignHeight));
 			// A clear, solid button (no countdown or timer anywhere): the whole screen is the click target and any pad, key or stick input also ends the demo.
-			const FString DemoCopy = TEXT("PRESS ANY BUTTON TO PLAY");
-			const float CopyW = Painter.MeasureText(DemoCopy, EGTUIFont::Mono, 40.0f, 0.08f).X;
-			const float PillW = CopyW + 130.0f;
-			const float PillH = 96.0f;
-			const float PillX = 0.5f * (kDesignWidth - PillW);
-			const float PillY = kContentBottom - PillH - 10.0f;
-			const float PulseAlpha = 0.80f + 0.20f * FMath::Sin(Context.Anim.TimeSeconds * 3.2f);
-			Painter.RoundRect(FVector2f(PillX, PillY), FVector2f(PillW, PillH), 18.0f, WithAlpha(Amber, 0.97f), WithAlpha(White, PulseAlpha), 3.0f);
-			Painter.Text(DemoCopy, EGTUIFont::Mono, 40.0f, FVector2f(PillX + 0.5f * PillW, PillY + 0.5f * PillH - 24.0f), Night, EGTUIAlign::Center, 0.08f);
+			// ARCADE: the same blinking PRESS START button as the Wall, centred at the bottom (any button starts).
+			GTArcade::DrawPressStart(Painter, FString(UTF8_TO_TCHAR(GTArcade::kWallPrompt)), EGTUIFont::Mono, Context.Anim.TimeSeconds, FVector2f(0.5f * kDesignWidth, kContentBottom - 106.0f), true, 40.0f);
 		}
 	}
 	Kit.Loading();

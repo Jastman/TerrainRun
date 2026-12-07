@@ -1,5 +1,7 @@
 #include "Flow/GTFlowDirector.h"
 
+#include "Arcade/GTArcadeFlow.h"
+
 #include "Brief/GTBriefHoloActor.h"
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
@@ -209,6 +211,10 @@ void AGTFlowDirector::BeginPlay()
 	}
 	Config.bFlyAgainOnCrash = !Settings.bFlowAutopilot;   // the unattended autopilot never confirms "Fly again" (a soak test must not loop)
 	Config.IdleAttractSeconds = GTResolveIdleAttractSeconds(Settings);
+	Config.bWallAnyButtonStarts = GTArcade::kWallAnyButtonStarts;   // ARCADE: the Wall shows PRESS START and any button starts (Arcade/GTArcadeFlow.h)
+	Config.IdleReturnSeconds = GTArcade::kIdleReturnSeconds;        // ARCADE: a screen left alone for 5 minutes returns to the Wall
+	Config.bModeSelect = GTArcade::kModeSelect;                     // ARCADE: after the Wall, three big mode cards (Arcade/GTArcadeModes.h); the booth loop never sets this
+	Config.bModeAutoPass = Settings.bFlowAutopilot || Settings.FlowWallAutoSeconds > 0.0f;   // unattended runs pass the cards as Single Player
 	Config.PostMissionReturnSeconds = GTResolvePostMissionReturnSeconds(Settings);
 	Flow.Configure(Config);
 	Flow.SetFinishedAircraft(Finished);
@@ -349,6 +355,7 @@ int AGTFlowDirector::FindPinForAircraft(int AircraftIndex) const
 void AGTFlowDirector::ApplyChooseListInput(FGTFlowInput& Input)
 {
 	if (Flow.GetState() != EGTFlowState::Choose) { ChoosePinCursor = -1; return; }
+	if (Flow.IsModeStage()) { ChoosePinCursor = -1; return; }   // ARCADE: the mode cards use the stick, the pointer and confirm themselves (the controller reads them); no list yet
 	const int Count = static_cast<int>(GlobePins.size());
 	if (Count == 0) { return; }
 	if (ChoosePinCursor < 0 || ChoosePinCursor >= Count)
@@ -595,7 +602,7 @@ void AGTFlowDirector::LoadBoard()
 		const size_t N = Board.Parse(std::string(TCHAR_TO_UTF8(*Text)));
 		UE_LOG(LogGroundTruth, Log, TEXT("Flow: leaderboard loaded, %d rows (%s)."), static_cast<int32>(N), *File);
 	}
-	// The show (for example I/ITSEC) whose dates switch the Wall to the show's boards as well as all time: DefaultGame.ini [/Script/GroundTruth.GTBooth]
+	// The show (for example a trade show) whose dates switch the Wall to the show's boards as well as all time: DefaultGame.ini [/Script/GroundTruth.GTBooth]
 	// BoardEventName, BoardEventStart, BoardEventEnd (YYYY-MM-DD, inclusive, local days). Missing or unreadable: no event, the Wall shows all time only.
 	BoardEvent = FGTBoardEvent();
 	FString EventName, EventStart, EventEnd;

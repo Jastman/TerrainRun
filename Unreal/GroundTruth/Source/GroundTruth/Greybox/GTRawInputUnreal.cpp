@@ -68,6 +68,25 @@ void GTFillRawInput(const APlayerController* Controller, FGTRawInput& Raw)
 	Set(C::KeyN, {EKeys::N});
 	Set(C::KeyM, {EKeys::M});
 	Set(C::KeyTab, {EKeys::Tab});
+	// ARCADE (Press Start): a key or pad button that no control above names (the cabinet's buttons: LAlt, Z, C, 1, 2 ...). Same exclusions as GTIsStartButtonDown (Flow/GTInputLayer.h):
+	// no mouse (a click is the pointer path), no analog axis, no direction (arrows, D-pad, stick and trigger keys), no Esc, Tab or the staff Back button.
+	{
+		static TArray<FKey> StartCandidates;
+		if (StartCandidates.Num() == 0)
+		{
+			TArray<FKey> All;
+			EKeys::GetAllKeys(All);
+			for (const FKey& Key : All)
+			{
+				if (!Key.IsValid() || Key.IsMouseButton() || Key.IsTouch() || Key.IsAxis1D() || Key.IsAxis2D() || Key.IsAxis3D() || Key.IsGesture() || Key == EKeys::AnyKey) { continue; }
+				if (Key == EKeys::Up || Key == EKeys::Down || Key == EKeys::Left || Key == EKeys::Right || Key == EKeys::Escape || Key == EKeys::Tab || Key == EKeys::Gamepad_Special_Left) { continue; }
+				const FString Name = Key.GetFName().ToString();
+				if (Name.Contains(TEXT("DPad")) || Name.Contains(TEXT("Stick_")) || Name.Contains(TEXT("Trigger"))) { continue; }
+				StartCandidates.Add(Key);
+			}
+		}
+		for (const FKey& Key : StartCandidates) { if (Controller->IsInputKeyDown(Key)) { Raw.bAnyStartKeyDown = true; break; } }
+	}
 	Raw.LeftX = Controller->GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
 	Raw.LeftY = Controller->GetInputAnalogKeyState(EKeys::Gamepad_LeftY);
 	Raw.RightX = Controller->GetInputAnalogKeyState(EKeys::Gamepad_RightX);

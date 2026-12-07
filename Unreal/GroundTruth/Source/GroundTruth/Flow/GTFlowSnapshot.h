@@ -520,6 +520,17 @@ struct FGTLaunchState
 	double Readiness = 0.0;         // 0..1 progress of the pre-flight checks
 };
 
+/** ARCADE mode cards (Jake, 2026-12-07; Arcade/GTArcadeModes.h): Choose opens on three big cards, Single Player / Versus Battle / Free Fly, before the mission list. A stage of
+ *  the Choose state: bActive is true only while the cards are up. Focus is each card's eased 0..1 highlight (it only drives the border, glow and dimming; the layout never moves); a
+ *  locked card shakes for ShakeAgeSeconds. */
+struct FGTModeSelectState
+{
+	bool bActive = false;
+	int Index = 0;
+	float Focus[3] = {1.0f, 0.0f, 0.0f};
+	double ShakeAgeSeconds = -1.0;
+};
+
 struct FGTFlowSnapshot
 {
 	EGTFlowState State = EGTFlowState::Wall;
@@ -555,6 +566,7 @@ struct FGTFlowSnapshot
 	FGTLoadingState Loading;
 	FGTLaunchState Launch;
 	FGTGlobeState Globe;
+	FGTModeSelectState Mode;
 	FGTScanState Scan;
 	/** TARGET ACQUISITION SEQUENCE: live while in Acquire, then the finished state and result (valid for Scan, Debrief and Recap). bAcquisitionAttempted is false until a run reaches the relay. */
 	bool bAcquisitionAttempted = false;

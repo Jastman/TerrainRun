@@ -274,7 +274,7 @@
  "sites": {
   "milford_lidfix": {
    "site": "milford_lidfix",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruth/Look/milford_cwt_8km_10m_lidfix_PROPOSAL.fobhgt",
+   "raster": "Content/GroundTruth/Look/milford_cwt_8km_10m_lidfix_PROPOSAL.fobhgt",
    "note": "INFERRED: gt-look lid-fix proposal (lid set to 3.71 m)",
    "sea_level_m": 4.0,
    "cell_m": 10.0,
@@ -1215,7 +1215,7 @@
   },
   "bigsur": {
    "site": "bigsur",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/bigsur_cwt_8km_10m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/bigsur_cwt_8km_10m.fobhgt",
    "note": "",
    "sea_level_m": -35.0,
    "cell_m": 10.0,
@@ -1930,7 +1930,7 @@
   },
   "napali": {
    "site": "napali",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/napali_cwt_8km_10m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/napali_cwt_8km_10m.fobhgt",
    "note": "",
    "sea_level_m": 14.0,
    "cell_m": 10.0,
@@ -2696,7 +2696,7 @@
   },
   "zion_main": {
    "site": "zion_main",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/zion_main_cwt_4000m_5m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/zion_main_cwt_4000m_5m.fobhgt",
    "note": "",
    "sea_level_m": null,
    "cell_m": 5.0,
@@ -3588,7 +3588,7 @@
   },
   "zion_narrows": {
    "site": "zion_narrows",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/zion_narrows_cwt_4000m_5m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/zion_narrows_cwt_4000m_5m.fobhgt",
    "note": "",
    "sea_level_m": null,
    "cell_m": 5.0,
@@ -4491,7 +4491,7 @@
   },
   "blackcanyon": {
    "site": "blackcanyon",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/blackcanyon_cwt_8000m_10m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/blackcanyon_cwt_8000m_10m.fobhgt",
    "note": "level 14 only: coarser than the 10 m cells suggest",
    "sea_level_m": null,
    "cell_m": 10.0,
@@ -5464,7 +5464,7 @@
   },
   "horseshoe": {
    "site": "horseshoe",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/horseshoe_cwt_8000m_10m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/horseshoe_cwt_8000m_10m.fobhgt",
    "note": "",
    "sea_level_m": null,
    "cell_m": 10.0,
@@ -6284,7 +6284,7 @@
   },
   "yosemite": {
    "site": "yosemite",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/yosemite_cwt_8000m_10m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/yosemite_cwt_8000m_10m.fobhgt",
    "note": "",
    "sea_level_m": 1181.0,
    "cell_m": 10.0,
@@ -7067,7 +7067,7 @@
   },
   "havasu": {
    "site": "havasu",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/havasu_cwt_8000m_10m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/havasu_cwt_8000m_10m.fobhgt",
    "note": "",
    "sea_level_m": null,
    "cell_m": 10.0,
@@ -7933,7 +7933,7 @@
   },
   "brightangel": {
    "site": "brightangel",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/brightangel_cwt_8000m_10m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/brightangel_cwt_8000m_10m.fobhgt",
    "note": "",
    "sea_level_m": null,
    "cell_m": 10.0,
@@ -8866,7 +8866,7 @@
   },
   "zion_narrows2": {
    "site": "zion_narrows2",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/zion_narrows2_cwt_2000m_2.5m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/zion_narrows2_cwt_2000m_2.5m.fobhgt",
    "note": "level 16, 2.5 m",
    "sea_level_m": null,
    "cell_m": 2.5,
@@ -9792,7 +9792,7 @@
   },
   "brightangel_gorge": {
    "site": "brightangel_gorge",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/brightangel_gorge_cwt_3000m_10m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/brightangel_gorge_cwt_3000m_10m.fobhgt",
    "note": "level 14, 10 m; level 15 not available",
    "sea_level_m": null,
    "cell_m": 10.0,
@@ -10727,7 +10727,7 @@
   },
   "corinth": {
    "site": "corinth",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/corinth_cwt_3000m_20m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/corinth_cwt_3000m_20m.fobhgt",
    "note": "level 13, 20 m; canal NOT in the data (see RADAR_FLOOR.md)",
    "sea_level_m": 73.0,
    "cell_m": 20.0,
@@ -11273,7 +11273,7 @@
   },
   "verdon": {
    "site": "verdon",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/verdon_cwt_6000m_20m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/verdon_cwt_6000m_20m.fobhgt",
    "note": "level 13, 20 m",
    "sea_level_m": null,
    "cell_m": 20.0,
@@ -12055,7 +12055,7 @@
   },
   "petra_siq": {
    "site": "petra_siq",
-   "raster": "/Users/jake.steinerman/Developer/projects/IITSEC-DroneProtectFOB-Unreal/Unreal/GroundTruth/Content/GroundTruthData/RadarFloor/real/petra_siq_cwt_6000m_20m.fobhgt",
+   "raster": "Content/GroundTruthData/RadarFloor/real/petra_siq_cwt_6000m_20m.fobhgt",
    "note": "level 13, 20 m; the Siq (3 to 12 m wide) is below the resolution",
    "sea_level_m": null,
    "cell_m": 20.0,
