@@ -155,10 +155,10 @@ void FGTUIScreenKit::Footer()
 	// Jake, 2026-11-29: no data-credit line during the mission or after it (takeoff beat to Recap). The menu screens keep it, as does the engine's band there.
 	// ARCADE Free Fly shows Google Photorealistic 3D Tiles: their data attribution is a condition of the terms, so a free flight keeps the credit line in Launch and Fly (2026-12-08).
 	// 2026-12-08 (Jake): the credit is quiet in the flight screens (Arcade/GTArcadeCreditFade.h): very small, faint, bottom-right, no box; a free flight shows it for the first seconds, then
-	// 3 s every minute (a mission only that periodic show); it is always up on the Debrief and the Choose screens.
-	const bool bQuietCredit = S.State == EGTFlowState::Fly || S.State == EGTFlowState::Debrief || (S.State == EGTFlowState::Launch && S.Session.bFreeFly);
+	// 3 s every minute (a mission only that periodic show); it is always up on the Choose screens; none on the Debrief (Jake, 2026-12-08: hidden again).
+	const bool bQuietCredit = S.State == EGTFlowState::Fly || (S.State == EGTFlowState::Launch && S.Session.bFreeFly);
 	const bool bNoCreditLine = (S.State == EGTFlowState::Launch && !S.Session.bFreeFly) || S.State == EGTFlowState::Acquire || S.State == EGTFlowState::Scan
-		|| S.State == EGTFlowState::Recap || bQuietCredit
+		|| S.State == EGTFlowState::Recap || S.State == EGTFlowState::Debrief || bQuietCredit
 		|| S.FreeFly.bAircraftActive;   // ARCADE aircraft select: the hangar picture covers the globe, so no Cesium data is on screen
 	const FString Credit = (S.Mission.bValid && !bNoCreditLine) ? U(S.Mission.Attribution) : FString();
 	if (bQuietCredit && S.Mission.bValid && !S.Mission.Attribution.empty() && !S.FreeFly.bAircraftActive)
