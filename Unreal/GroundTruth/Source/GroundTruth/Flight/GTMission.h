@@ -80,6 +80,9 @@ struct FGTMissionSpec
 	/** TERRAIN RUN ARCADE, Free Fly (Arcade/GTArcadeFreeFlyMission.h): a flight with no goal, no par and no clock at a preset place. The flag rides with the mission into the run
 	 *  (FGTFlightRun::GetMission()), so the flight, the HUD and the scoring can tell a free flight from a mission. Today it only turns crashes off (the ground bounces). */
 	bool bFreeFly = false;
+	/** TERRAIN RUN ARCADE, terrain skim (Arcade/GTArcadeSkim.h): flying low builds a gate-points multiplier, a small speed gain and a faster boost refill. Off by default (the booth, the tests,
+	 *  the ghosts); the pawn turns it on for an arcade player's mission, never in Free Fly. */
+	bool bSkim = false;
 	/** TERRAIN RUN ARCADE, longer missions (ARCADE.md feature 8): mid-run checkpoints in route order (see FGTCheckpoint). Empty: none, and the goal is live from the start. */
 	std::vector<FGTCheckpoint> Checkpoints;
 	/** The countdown clock at the start, seconds; each checkpoint passed adds its BonusSeconds, and the run times out when the clock runs down. 0 (the booth): no countdown,

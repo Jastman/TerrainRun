@@ -3,6 +3,7 @@
 #include "Arcade/GTArcadeFlow.h"
 #include "Arcade/GTArcadeGuest.h"
 #include "Arcade/GTArcadeNightjar.h"
+#include "Arcade/GTArcadeStickTuning.h"
 #include "Arcade/GTArcadeScores.h"
 
 #include "Brief/GTBriefHoloActor.h"
@@ -256,7 +257,8 @@ void AGTFlowDirector::BeginPlay()
 	Config.IdleAttractSeconds = GTResolveIdleAttractSeconds(Settings);
 	Config.bWallAnyButtonStarts = GTArcade::kWallAnyButtonStarts;   // ARCADE: the Wall shows PRESS START and any button starts (Arcade/GTArcadeFlow.h)
 	Config.IdleReturnSeconds = GTArcade::kIdleReturnSeconds;        // ARCADE: a screen left alone for 5 minutes returns to the Wall
-	Config.bModeSelect = GTArcade::kModeSelect;                     // ARCADE: after the Wall, three big mode cards (Arcade/GTArcadeModes.h); the booth loop never sets this
+	Config.bInstantRetry = GTArcade::kModeSelect && !FParse::Param(FCommandLine::Get(), TEXT("GTNoInstantRetry"));   // ARCADE: Fly again after a crash restarts at once, in the loaded world (no Brief, no countdown)
+	Config.bModeSelect = GTArcade::kModeSelect;                   // ARCADE: after the Wall, three big mode cards (Arcade/GTArcadeModes.h); the booth loop never sets this
 	Config.bModeAutoPass = Settings.bFlowAutopilot || Settings.FlowWallAutoSeconds > 0.0f;   // unattended runs pass the cards as Single Player
 	Config.PostMissionReturnSeconds = GTResolvePostMissionReturnSeconds(Settings);
 	Config.bSkipRecap = GTArcade::kSkipRecap;                       // ARCADE: no Recap, no QR, no upload: the Debrief ends the session and returns to the Wall (Arcade/GTArcadeScores.h)
@@ -284,7 +286,7 @@ void AGTFlowDirector::BeginPlay()
 		{
 			FGTUIExtras Extras;
 			Extras.bShowQuitHint = !Settings.bKiosk;
-			Extras.bShowSettingsHint = !Settings.bKiosk && !Settings.bFlowAutopilot;
+			Extras.bShowSettingsHint = !Settings.bKiosk && !Settings.bFlowAutopilot && !GTArcadeCabinetProfileOn();   // ARCADE: no SETTINGS chip on the cabinet
 			Extras.bHideSecondaryHints = Settings.bKiosk;
 			FillBoardExtras(Extras);
 			Ui->ShowFlow(this, Extras, this);
@@ -464,9 +466,20 @@ void AGTFlowDirector::OnUIPointerClick(const FGTUITarget& Target) { HandleUiTarg
 void AGTFlowDirector::HandleUiTarget(const FGTUITarget& Target, bool bClick)
 {
 	// Settings menu targets: handled here, never by the loop.
-	if (Target.Kind == EGTUITargetKind::OpenSettings) { if (bClick && SettingsMenuAllowed()) { OpenSettings(); } return; }
+	if (Target.Kind == EGTUITargetKind::OpenSettings) { if (bClick && SettingsMenuAllowed() && !GTArcadeCabinetProfileOn()) { OpenSettings(); } return; }
 	if (Target.Kind == EGTUITargetKind::SettingsClose) { if (bClick) { CloseSettings(); } return; }
 	if (Target.Kind == EGTUITargetKind::SettingsQuit) { if (bClick && bSettingsOpen) { AskToQuitFromSettings(); } return; }
+	if (Target.Kind == EGTUITargetKind::SettingsRow && ArcSettings.bOpen && !ArcSettings.bMore)
+	{
+		// ARCADE Updates page: the three buttons (CHECK FOR UPDATES, INSTALL UPDATE, MORE SETTINGS); a hover highlights, a click presses.
+		if (Target.Index == 90) { if (bClick && !Settings.bKiosk) { ArcSettings.IdleSeconds = 0.0; FPlatformProcess::LaunchURL(TEXT("https://github.com/jastman"), nullptr, nullptr); } return; }   // the credit URL: default browser, never in kiosk (plain text there)
+		if (Target.Index >= 0 && Target.Index < GTArcade::FSettingsController::RowCount)
+		{
+			ArcSettings.Cursor = Target.Index;
+			if (bClick) { ArcSettings.IdleSeconds = 0.0; HandleArcadeSettingsResult(ArcSettings.Input(0, 0, true, false)); }
+		}
+		return;
+	}
 	if (Target.Kind == EGTUITargetKind::SettingsRow)
 	{
 		if (bSettingsOpen && Target.Index >= 0)   // Index -1 is the panel itself: a click on it does nothing
@@ -527,6 +540,7 @@ void AGTFlowDirector::CloseSettings()
 {
 	if (!bSettingsOpen) { return; }
 	bSettingsOpen = false;
+	ArcSettings.Close();
 	if (bSettingsDirty) { SavePlayerSettings(); }
 	bSettingsDirty = false;
 }
@@ -600,6 +614,13 @@ void AGTFlowDirector::ChangeSetting(int32 Row, int32 Direction)
 
 void AGTFlowDirector::RunSettingsInput(const FGTFlowInput& In)
 {
+	if (ArcSettings.bOpen)
+	{
+		// ARCADE: the staff Settings screen. Page one is the Updates section; page two is the booth's rows below, and Back from it returns to page one.
+		if (!ArcSettings.bMore) { RunArcadeSettingsInput(In); return; }
+		if (In.bBack) { ArcSettings.bMore = false; ArcSettings.IdleSeconds = 0.0; return; }
+		if (In.MoveX != 0 || In.MoveY != 0 || In.bConfirm) { ArcSettings.IdleSeconds = 0.0; }
+	}
 	if (In.bBack || In.bOpenSettings) { CloseSettings(); return; }
 	if (In.MoveY != 0) { SettingsCursor = (SettingsCursor + (In.MoveY > 0 ? -1 : 1) + GTSettingsRowCount) % GTSettingsRowCount; }   // MoveY +1 is up
 	if (In.MoveX != 0) { ChangeSetting(SettingsCursor, In.MoveX); }
@@ -629,7 +650,7 @@ void AGTFlowDirector::PushUiExtras(bool bKeyboardActive)
 			GTUI::SetCabinetPrompts(GTArcadeCabinetProfileOn());   // ARCADE: the prompts name the cabinet's buttons while its input profile is on (-GTInputProfile=booth: the booth's keys)
 			Extras.bKeyboardActive = bKeyboardActive;
 			Extras.bShowQuitHint = !Settings.bKiosk;
-			Extras.bShowSettingsHint = !Settings.bKiosk && !Settings.bFlowAutopilot;
+			Extras.bShowSettingsHint = !Settings.bKiosk && !Settings.bFlowAutopilot && !GTArcadeCabinetProfileOn();   // ARCADE: no SETTINGS chip on the cabinet
 			Extras.bHideSecondaryHints = Settings.bKiosk;
 			FillBoardExtras(Extras);
 			Ui->UpdateExtras(Extras);
@@ -1375,6 +1396,7 @@ bool AGTFlowDirector::ComputeStatePose(FGTChaseCameraPose& OutPose) const
 		// The takeoff beat: the camera eases from the Brief view to the active flight view (chase or 1st-person; the pawn keeps both warm), then holds there for the
 		// countdown, so the hand-over to Fly is the same picture. The aircraft stays on its rails until the countdown ends.
 		OutPose = Pawn->GetActiveFlightPose();
+		ApplyGhostIntroPose(OutPose);   // ARCADE: while the ghost intro runs the camera is on the ghost aircraft (Flow/GTFlowDirectorArcadeCamera.cpp)
 		return true;
 	case EGTFlowState::Acquire:
 		// Over the shoulder, locked on the compound (Jake, 2026-11-13): the aircraft is frozen on its rails here, so the pose is a pure function of
@@ -2118,6 +2140,8 @@ void AGTFlowDirector::FillLive()
 		L.ScorePoints = std::max(0, L.ScoreLinePoints + L.ScoreClosePoints - L.ScoreExposurePenalty);
 		L.bCloseHiddenNow = bRadar && bRunning && Ch.bCloseNow;
 		L.CloseHiddenMultiplier = Ch.GetMultiplier();
+		L.bSkimActive = bRunning && R.GetSkim().IsActive();   // ARCADE terrain skim chip (Arcade/GTArcadeSkim.h)
+		L.SkimMultiplier = R.GetSkim().Multiplier();
 	}
 	{
 		const FGTGateTracker& G = R.GetGateTracker();
@@ -2351,10 +2375,13 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	UpdateQuit(Controller, DeltaSeconds);
 	const bool bSettingsOpenedByEsc = bSettingsOpen && !bSettingsWasOpen;
 	const bool bQuitToggledThisFrame = (bQuitConfirmOpen != bQuitWasOpen);
+	TickArcadeSettings(Controller, DeltaSeconds);   // ARCADE: the staff combo, the Updates page
 
 	FGTFlowHostStatus Host;
 	Host.bMissionReady = bMissionLoadedForSession && bHavePawn && Pawn->HasMission();
 	Host.bMissionFailed = bMissionLoadFailed;
+	Host.bLaunchIntro = GhostIntro.IsActive();   // ARCADE ghost intro: the Launch clock holds while it runs
+	PollBallLook(Controller, DeltaSeconds);       // ARCADE solo flight: the trackball's free-look gimbal
 	Host.bWorldReady = !LoadGate.IsActive() || LoadGate.IsReady();   // the Wall and the Drop hold until every tileset is fully loaded (UpdateLoadGate)
 	if (bHavePawn && Pawn->HasMission())
 	{
@@ -2395,7 +2422,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		RunSettingsInput(FrameInput);
 		FrameInput = FGTFlowInput();
 	}
-	else if (FrameInput.bOpenSettings && SettingsMenuAllowed())
+	else if (FrameInput.bOpenSettings && SettingsMenuAllowed() && !GTArcadeCabinetProfileOn())   // ARCADE: with the cabinet profile on, Tab and the pad's Start open nothing (the staff combo does)
 	{
 		OpenSettings();
 		FrameInput = FGTFlowInput();
@@ -2424,8 +2451,17 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		Pawn->ToggleFirstPerson();
 		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW camera view toggled: %s"), Pawn->IsFirstPerson() ? TEXT("1st person") : TEXT("3rd person"));
 	}
+	// ARCADE: on the Brief (the last screen before Launch) the cabinet's button 3 (the loop's X, unused there) flips INVERT PITCH for the session (Arcade/GTArcadeStickTuning.h).
+	if (GTArcadeCabinetProfileOn() && !bQuitConfirmOpen && Flow.GetState() == EGTFlowState::Brief && FrameInput.bCycleLens)
+	{
+		bool& bInvert = GTArcade::InvertPitchSession(0);
+		bInvert = !bInvert;
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW arcade INVERT PITCH %s (Brief, button 3)"), bInvert ? TEXT("ON") : TEXT("OFF"));
+	}
 	const FGTFlowEvents Events = Flow.Tick(Dt, FrameInput, Host);
+	UpdateGhostIntro(DeltaSeconds, Events, FrameInput);   // ARCADE: the ghost intro before the countdown (Flow/GTFlowDirectorArcadeCamera.cpp)
 
+	if (Events.bNewSession || Events.bEndSession) { GTArcade::ResetSessionStickSettings(); }   // ARCADE: INVERT PITCH is remembered for one session only
 	if (Events.bNewSession) { BeginSession(); }
 	if (Events.bLoadMission) { if (Flow.IsFreeFly()) { LoadFreeFlyMission(); } else { LoadMissionForSelection(); } }   // ARCADE Free Fly: a flight built from the chosen place and aircraft
 	UpdateFreeFly(Events);
@@ -2442,7 +2478,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		Preload.Clear(GetWorld());
 	}
 	UpdateLoadGate(DeltaSeconds, Events);
-	if (Events.bStartRun && bHavePawn)
+	if (Events.bStartRun && bHavePawn && !Events.bInstantRetry)   // an instant retry starts its run below, after the reset
 	{
 		bResultCaptured = false;
 		bRunAborted = false;
@@ -2467,8 +2503,11 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	if (Events.bFlyAgain && bHavePawn)
 	{
 		// [Gemini GEM-UI] Give crash retries a fresh SessionId/ShortCode via BeginSession() while keeping the loaded mission intact.
+		const double RetryStartSeconds = FPlatformTime::Seconds();
 		const bool bHadMission = bMissionLoadedForSession;
 		const bool bKeepFpv = Pawn->IsFirstPerson();
+		// ARCADE instant retry: the crashed run is recorded once, exactly as when the Debrief is left (RecordBoardRow keeps its own once-only flag), before the session is renewed.
+		if (Events.bInstantRetry && !bAttractSession && !Flow.IsAttractDemo() && !Flow.ShouldSkipBoardRecord()) { RecordBoardRow(); }
 		BeginSession();
 		Pawn->SetFirstPerson(bKeepFpv);
 		bMissionLoadedForSession = bHadMission;
@@ -2481,6 +2520,15 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		Pawn->ResetRun();
 		bResultCaptured = false;
 		bRunAborted = false;
+		if (Events.bInstantRetry)
+		{
+			// No Brief, no Launch, no countdown, no reload: the loaded mission and the resident tiles stay, the run, the ghost (re-armed by its subsystem at the run's start) and the clock restart.
+			Pawn->LaunchRun();
+			if (bSessionActive) { Log.MarkFlightStart(); }
+			UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW INSTANT RETRY: fresh session %s (code %s), run restarted at the start in %.1f ms of the press's own frame (no level or tile reload)."),
+				UTF8_TO_TCHAR(Log.GetSessionId().c_str()), UTF8_TO_TCHAR(Log.GetShortCode().c_str()), (FPlatformTime::Seconds() - RetryStartSeconds) * 1000.0);
+		}
+		else
 		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW fly again after a crash: fresh session %s (code %s), run reset, back to the Brief."),
 			UTF8_TO_TCHAR(Log.GetSessionId().c_str()), UTF8_TO_TCHAR(Log.GetShortCode().c_str()));
 	}
@@ -2554,12 +2602,16 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 
 	// Snapshot: the state machine's parts first, then ours.
 	Flow.FillSnapshot(Snapshot);
+	Snapshot.Launch.bIntro = GhostIntro.IsActive();   // ARCADE ghost intro (Flow/GTFlowDirectorArcadeCamera.cpp): the Launch screen draws the SCORE TO BEAT card
+	Snapshot.Launch.IntroAlpha = GhostIntro.CardAlpha();
+	Snapshot.Launch.IntroScore = GhostIntroScore;
 	Snapshot.bKioskMode = Settings.bKiosk;
 	Snapshot.bShowQuitHint = !Settings.bKiosk;   // a subtle "Esc to quit" hint in development mode only
 	Snapshot.bQuitConfirmOpen = bQuitConfirmOpen;
 	Snapshot.bSettingsOpen = bSettingsOpen;
 	Snapshot.SettingsCursor = SettingsCursor;
 	Snapshot.PlayerSettings = GTPlayerSettings();
+	Snapshot.ArcadeSettings = ArcSettings.MakeView();
 	for (size_t I = 0; I < Snapshot.Aircraft.size(); ++I) { Snapshot.Aircraft[I].bSelected = static_cast<int>(I) == Flow.GetSelectedIndex(); }
 	FillGlobePins();
 	FillFreeFlyPins();

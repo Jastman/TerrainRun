@@ -73,6 +73,8 @@ public:
 
 	// --- Booth loop control (AGTFlowDirector). When external, the pawn runs no flow of its own: it flies only while told to. ---
 	void SetExternalFlow(bool bExternal) { bExternalFlow = bExternal; }
+	/** ARCADE: the trackball's free-look gimbal (Arcade/GTArcadeCamera.h FBallLook), -1..1 each, added to the stick's look in the chase and cockpit cameras. 0, 0 = off. */
+	void SetBallLook(double X, double Y) { BallLookX = X; BallLookY = Y; }
 	bool IsExternalFlow() const { return bExternalFlow; }
 	/** Restarts the core at the mission start and begins advancing it (the Fly state). */
 	void LaunchRun();
@@ -183,6 +185,7 @@ private:
 	uint32 RunCounter = 0;
 	IGTInputSource* ScriptedInput = nullptr;
 	bool bExternalFlow = false;
+	double BallLookX = 0.0, BallLookY = 0.0;
 	bool bFlightActive = false;
 	bool bCrashFxSpawned = false;
 	bool bHasCinematicPose = false;

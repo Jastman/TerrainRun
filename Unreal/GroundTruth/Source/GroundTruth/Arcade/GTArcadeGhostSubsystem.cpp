@@ -220,6 +220,9 @@ void UGTArcadeGhostSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
+	// ARCADE ghost intro: the ghost stands on the start line while the camera is on it (the director's FGhostIntro); the run itself has not started.
+	if (D && D->IsGhostIntroShowingGhost()) { ShowIntro(*P); return; }
+	if (bIntroShown) { bIntroShown = false; SetGhostHidden(true); Status.bVisible = false; }
 	const FGTFlightRun& Run = P->GetRun();
 	const bool bFlyState = !D || D->GetSnapshot().State == EGTFlowState::Fly;
 	const bool bFlying = Run.IsRunning() && bFlyState && (P->IsExternalFlow() ? P->IsFlightActive() : P->GetPhase() == EGTGreyboxPhase::Flying);
@@ -564,4 +567,40 @@ void UGTArcadeGhostSubsystem::SetGhostHidden(bool bHidden)
 	if (!GhostActor || bGhostHidden == bHidden) { return; }
 	bGhostHidden = bHidden;
 	GhostActor->SetActorHiddenInGame(bHidden);
+}
+
+bool UGTArcadeGhostSubsystem::PrepareIntro(AGTGreyboxPawn& P, bool bAttract)
+{
+	const AGTFlowDirector* D = Director.Get();
+	const bool bModeAllowed = GTArcade::GhostAllowed(D ? D->GetPlayMode() : EGTPlayMode::SinglePlayer);
+	if (!bModeAllowed || bSwitchedOff || bAttract || GTArcade::GhostOptions().Choice == EGTGhostChoice::Off || !P.HasMission()) { return false; }
+	const FGTMissionSpec& Mission = P.GetMission()->Spec;
+	const FGTAircraftSpec& Spec = GTGetAircraftSpec(Mission.Aircraft);
+	Key = GTArcade::GhostKey(Mission.MissionId, GTAircraftName(Mission.Aircraft));
+	Fingerprint = GTGhostMissionFingerprint(Mission);
+	const FGTGhostSelection Selection = GTGhostStore().Select(Key, Fingerprint, GTArcade::GhostOptions().Choice);
+	if (!Selection.Track) { return false; }
+	FGTGhostPlaybackConfig Config;
+	if (!Spec.IsFixedWing())
+	{
+		Config.MaxBankRadians = FMath::DegreesToRadians(25.0);
+		Config.MaxPitchRadians = FMath::DegreesToRadians(20.0);
+	}
+	Playback.SetTrack(Selection.Track, Config);
+	return EnsureGhostActor(Mission.Aircraft) && bGhostDrawable && GhostActor != nullptr;
+}
+
+void UGTArcadeGhostSubsystem::ShowIntro(AGTGreyboxPawn& P)
+{
+	if (!GhostActor || !bGhostDrawable || !Playback.HasTrack()) { return; }
+	const FGTGhostPose Pose = Playback.PoseAt(0.0);
+	if (!Pose.bValid) { return; }
+	FVector Location;
+	FQuat Rotation;
+	P.GetMapper().CoreFrameToWorld(Pose.PositionM, Pose.Forward(), Pose.Up(), Location, Rotation);
+	GhostActor->SetActorLocationAndRotation(Location, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+	if (GhostVisual) { GhostVisual->SetSpeedFraction(0.0f); }
+	if (GhostMarker) { GhostMarker->SetHiddenInGame(true); }
+	SetGhostHidden(false);
+	bIntroShown = true;
 }

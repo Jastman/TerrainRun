@@ -221,6 +221,21 @@ void FGTUIScreenKit::Launch()
 	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 280.0f), WithAlpha(Night, 0.60f), WithAlpha(Night, 0.0f), true);
 	P.FullBleedGradient(FVector2f(0.0f, 720.0f), FVector2f(1920.0f, 360.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.72f), true);
 
+	// ARCADE ghost intro (Arcade/GTArcadeCamera.h): the camera is on the ghost aircraft; one fixed card, SCORE TO BEAT and the best stored score. Nothing else is drawn.
+	if (Q.bIntro)
+	{
+		P.ClearGroup();
+		const float Fade = Clamp01(static_cast<float>(Q.IntroAlpha));
+		P.SetGroup(Fade, 0.0f);
+		const float Cx = 0.5f * kDesignWidth;
+		P.Text(TEXT("SCORE TO BEAT"), EGTUIFont::Mono, 44.0f, FVector2f(Cx, 612.0f), Amber, EGTUIAlign::Center, 0.10f, true);
+		const FString Score = Q.IntroScore >= 0 ? U(FormatCount(Q.IntroScore)) : FString(TEXT("-----"));
+		P.Text(Score, EGTUIFont::Display, 200.0f, FVector2f(Cx, 664.0f), White, EGTUIAlign::Center, 0.0f, true);
+		P.ClearGroup();
+		P.Text(TEXT("PRESS ANY BUTTON TO SKIP"), EGTUIFont::Mono, 24.0f, FVector2f(Cx, 1010.0f), WithAlpha(Label, 0.6f), EGTUIAlign::Center, 0.08f, true);
+		return;
+	}
+
 	Enter(0);
 	const FString Aircraft = S.Mission.bValid ? U(S.Mission.AircraftName) : FString();
 	P.Label(bCounting ? (S.Session.bFreeFly ? TEXT("Flight starts in") : TEXT("Mission starts in")) : TEXT("Pre-flight"), FVector2f(58.0f, 54.0f));   // ARCADE Free Fly has no mission

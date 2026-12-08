@@ -20,8 +20,7 @@ struct FGTPilotInput
 	/** Fixed wing only (2026-11-10, the player's gamepad and keyboard path): Forward is an ABSOLUTE throttle, -1 full slow, 0 cruise, +1 full boost
 	 *  (FGTAircraftSpec::ThrottleTargetSpeedMps), so a released trigger returns to cruise. False (the default, the scripted pilots and the older
 	 *  tests): Forward nudges the airspeed setpoint up or down and it stays where it was left. */
-	bool bAbsoluteThrottle = false;
-};
+	bool bAbsoluteThrottle = false;};
 
 /** Local frame and measurements at the aircraft (ENU, Z up, absolute heights). */
 struct FGTFlightFrame
@@ -67,6 +66,8 @@ public:
 	double HeadingRadians = 0.0;
 	double AltitudeTargetM = 0.0;
 	double SpeedSetpointMps = 0.0;
+	/** ARCADE terrain skim (Arcade/GTArcadeSkim.h): the top-speed gain, 1 .. 1.08. Scales the fixed wing's speed target above cruise and its setpoint limit, and the multirotor's top speed. */
+	double SpeedScale = 1.0;
 	/** Fixed wing: the smoothed vertical rate the climb stick commands (m/s), and its time constant. */
 	double VerticalCommandMps = 0.0;
 	// [Gemini GEM-FLIGHT] Faster fixed-wing pitch response time constant (0.45 -> 0.25 s) for Ace Combat responsiveness.

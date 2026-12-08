@@ -23,6 +23,7 @@
 #include "Flow/GTAcqFeedback.h"
 #include "Flow/GTAcquisition.h"
 #include "Flow/GTPlayerSettings.h"
+#include "Arcade/GTArcadeSettings.h"
 #include "Radar/GTCoverageRaster.h"
 #include "Scoring/GTRunSummary.h"
 #include "Scoring/GTScoreFeed.h"
@@ -277,6 +278,9 @@ struct FGTLiveFlight
 	double LastGateMultiplier = 1.0;
 	bool bCloseHiddenNow = false;
 	double CloseHiddenMultiplier = 1.0;
+	/** ARCADE terrain skim (Arcade/GTArcadeSkim.h): the gate-points multiplier from low flying, and whether the "SKIM x2.4" chip shows (only while skimming). */
+	double SkimMultiplier = 1.0;
+	bool bSkimActive = false;
 	std::vector<FGTScorePop> ScorePops;
 	/** Next-gate edge marker (2026-11-19): where the next open gate's centre falls on the screen, as -1..1 from the screen centre (+Y up; a gate behind
 	 *  the camera gets X = +-2). bNextGateMarker is true when the centre is near or past the frame edge, so the ring itself is cropped or not in view. */
@@ -529,6 +533,9 @@ struct FGTLaunchState
 	int Count = 3;                  // 3, 2, 1 while counting (0 in the beat)
 	double CountPhase = 0.0;        // 0..1 within the current count digit (for the pulse)
 	double Readiness = 0.0;         // 0..1 progress of the pre-flight checks
+	bool bIntro = false;            // ARCADE ghost intro (Arcade/GTArcadeCamera.h): the camera is on the ghost aircraft; the pre-flight and the countdown wait
+	double IntroAlpha = 0.0;        // 0..1 how much of the SCORE TO BEAT card is up
+	int IntroScore = -1;            // the best stored score for the mission and aircraft; -1 = none stored (the card then reads "GHOST TO BEAT")
 };
 
 /** ARCADE mode cards (Jake, 2026-12-07; Arcade/GTArcadeModes.h): Choose opens on three big cards, Single Player / Versus Battle / Free Fly, before the mission list. A stage of
@@ -596,6 +603,14 @@ struct FGTUnlockState
 	std::string AircraftName;      // "ANTIPODE"; empty when the build offers no locked aircraft
 };
 
+/** ARCADE usage statistics (Arcade/GTArcadeStats.h): the FUN FACTS card the Wall shows now (fixed layout: Big over Label). */
+struct FGTFunFactState
+{
+	bool bShow = false;
+	std::string Big;
+	std::string Label;
+};
+
 struct FGTFlowSnapshot
 {
 	EGTFlowState State = EGTFlowState::Wall;
@@ -635,6 +650,7 @@ struct FGTFlowSnapshot
 	FGTArcadeSession Session;
 	FGTFreeFlyState FreeFly;
 	FGTUnlockState Unlock;
+	FGTFunFactState FunFact;
 	FGTScanState Scan;
 	/** TARGET ACQUISITION SEQUENCE: live while in Acquire, then the finished state and result (valid for Scan, Debrief and Recap). bAcquisitionAttempted is false until a run reaches the relay. */
 	bool bAcquisitionAttempted = false;
@@ -680,6 +696,8 @@ struct FGTFlowSnapshot
 	bool bSettingsOpen = false;
 	int SettingsCursor = 0;
 	FGTPlayerSettings PlayerSettings;
+	/** ARCADE: the cabinet's staff Settings screen (Updates page); bActive false = closed or on its second page (Arcade/GTArcadeSettings.h). */
+	GTArcade::FSettingsView ArcadeSettings;
 };
 
 /** Implemented by the flow director; the UI holds a pointer and calls GetSnapshot() once per frame. */

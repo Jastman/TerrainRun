@@ -5,6 +5,7 @@
 #include <limits>
 #include <string>
 
+#include "Arcade/GTArcadeSkim.h"
 #include "Flight/GTBoost.h"
 #include "Flight/GTCorridor.h"
 #include "Flight/GTMission.h"
@@ -149,6 +150,8 @@ public:
 		B.Intensity = Boost.Intensity;
 		return B;
 	}
+	/** ARCADE terrain skim (Arcade/GTArcadeSkim.h): level 0..1 and what it pays now (the HUD chip shows Multiplier while IsActive). Level stays 0 unless FGTMissionSpec::bSkim. */
+	const GTArcade::Skim::FState& GetSkim() const { return Skim; }
 	/** 0..1 of the aircraft's peak thrust (engine load), for the engine sound. */
 	double GetThrustFraction() const
 	{
@@ -198,6 +201,7 @@ private:
 	FGTFlightModel Model;
 	FGTPilot Pilot;
 	FGTBoostMeter Boost;
+	GTArcade::Skim::FState Skim;
 	FGTTerrainAssist Assist;
 	FGTAssistOutput AssistOut;
 	EGTAssistMode AssistMode = EGTAssistMode::Off;

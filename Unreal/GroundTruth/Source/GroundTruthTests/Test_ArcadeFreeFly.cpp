@@ -119,10 +119,23 @@ GT_TEST(arcade_freefly_places_are_real_names_with_sane_coordinates_and_heights)
 		GT_CHECK(L.HeadingDeg >= 0.0 && L.HeadingDeg < 360.0);
 		// Ellipsoidal metres: the Dead Sea shore is near -410, Everest 8849.
 		GT_CHECK_RANGE(L.FloorM, -450.0, 6000.0);
-		GT_CHECK_MSG(L.LowStartM >= L.FloorM + 60.0, "%s: a multirotor would start on the floor", L.Name);
-		GT_CHECK_MSG(L.LowStartM <= L.FloorM + 1000.0, "%s: a multirotor would start too high to see the ground move", L.Name);
-		GT_CHECK_MSG(L.MidStartM > L.LowStartM && L.HighStartM > L.MidStartM, "%s: the three start heights must climb", L.Name);
-		GT_CHECK_MSG(L.HighStartM <= 9000.0, "%s: the jet starts above the sky the game draws", L.Name);
+		GT_CHECK_MSG(L.GroundM >= L.FloorM - 1.0 && L.TopM > L.GroundM, "%s: the ground under the start is not below the floor, the top is above the ground", L.Name);
+		GT_CHECK_MSG(L.Kind != GTArcade::EPlaceKind::City || L.bOsmBuildings, "%s: a city has buildings", L.Name);
+		const double Multi = GTArcade::StartHeightM(L, GTArcade::EStartClass::Multirotor), Prop = GTArcade::StartHeightM(L, GTArcade::EStartClass::PropWing);
+		const double Jet = GTArcade::StartHeightM(L, GTArcade::EStartClass::Jet), High = GTArcade::StartHeightM(L, GTArcade::EStartClass::HighJet);
+		GT_CHECK_MSG(Multi >= L.GroundM + 25.0 && Multi <= L.GroundM + 60.0, "%s: a multirotor must start 25 to 60 m above the ground", L.Name);
+		GT_CHECK_MSG(Prop >= L.GroundM + 150.0 && Prop <= L.GroundM + 300.0, "%s: PETREL must start 150 to 300 m above the ground", L.Name);
+		GT_CHECK_MSG(Multi > L.FloorM && Prop > Multi && Jet > Prop && High > Jet, "%s: the four start heights must climb and sit above the floor", L.Name);
+		GT_CHECK_MSG(High <= 9000.0, "%s: the jet starts above the sky the game draws", L.Name);
+		if (L.Kind == GTArcade::EPlaceKind::City)
+		{
+			GT_CHECK_MSG(Jet >= L.TopM + 50.0 && High >= L.TopM + 1000.0, "%s: the jets must clear the tallest building", L.Name);
+			GT_CHECK_MSG(High - L.GroundM >= 1500.0 && High - L.GroundM <= 2500.0, "%s: ANTIPODE over a city is 1.5 to 2.5 km up", L.Name);
+		}
+		else if (L.Kind != GTArcade::EPlaceKind::Coast)
+		{
+			GT_CHECK_MSG(High - L.GroundM >= 3000.0, "%s: ANTIPODE over mountains and canyons is a few km up", L.Name);
+		}
 		if (L.bOsmBuildings) { ++Cities; }
 	}
 	GT_CHECK(Cities >= 3);
@@ -186,20 +199,57 @@ GT_TEST(arcade_freefly_list_steps_wrap_and_the_nearest_place_is_the_place_itself
 	GT_CHECK_NEAR(GTArcade::GlobeAngleDeg(90.0, 0.0, -90.0, 0.0), 180.0, 1.0e-9);
 }
 
+GT_TEST(arcade_freefly_slow_aircraft_start_over_land_among_the_structures_and_every_override_is_near_its_place)
+{
+	for (int I = 0; I < GTArcade::kSlowStartCount; ++I)
+	{
+		const GTArcade::FSlowStart& O = GTArcade::SlowStart(I);
+		const GTArcade::FLocation* Place = nullptr;
+		for (int K = 0; K < GTArcade::kLocationCount; ++K) { if (std::string(GTArcade::Location(K).Id) == O.Id) { Place = &GTArcade::Location(K); } }
+		GT_CHECK_MSG(Place != nullptr, "%s: the override names no place", O.Id);
+		if (!Place) { continue; }
+		GT_CHECK_MSG(O.bOverLand, "%s: a slow start must be over land, not water", O.Id);
+		GT_CHECK_MSG(GTArcade::GlobeAngleDeg(O.LatDeg, O.LonDeg, Place->LatDeg, Place->LonDeg) * 111.195 <= GTArcade::kSlowStartRadiusKm, "%s: the slow start is too far from the place", O.Id);
+		GT_CHECK_MSG(O.GroundM >= Place->FloorM && O.GroundM < Place->TopM, "%s: the street level is not above the floor", O.Id);
+		GT_CHECK(O.HeadingDeg >= 0.0 && O.HeadingDeg < 360.0);
+		const GTArcade::FLocation Quad = GTArcade::PlaceFor(*Place, GTArcade::EStartClass::Multirotor), Wing = GTArcade::PlaceFor(*Place, GTArcade::EStartClass::PropWing), Jet = GTArcade::PlaceFor(*Place, GTArcade::EStartClass::HighJet);
+		GT_CHECK(Quad.LatDeg == O.LatDeg && Wing.LonDeg == O.LonDeg && Jet.LatDeg == Place->LatDeg && Jet.LonDeg == Place->LonDeg);   // the jets keep the place's own point
+		GT_CHECK_NEAR(GTArcade::StartHeightM(Quad, GTArcade::EStartClass::Multirotor), O.GroundM + O.MultiAglM, 1e-9);
+	}
+	// New York: the drone starts in Midtown, about 50 stories (150 to 170 m) above the street, on the Manhattan grid's heading; the jet stays high over the harbour.
+	const GTArcade::FLocation& Ny = GTArcade::Location(GTFFPlace("new_york"));
+	const GTArcade::FLocation Q = GTArcade::PlaceFor(Ny, GTArcade::EStartClass::Multirotor);
+	GT_CHECK_RANGE(Q.LatDeg, 40.75, 40.77);
+	GT_CHECK_RANGE(Q.LonDeg, -73.99, -73.98);
+	const double Agl = GTArcade::StartHeightM(Q, GTArcade::EStartClass::Multirotor) - Q.GroundM;
+	GT_CHECK_RANGE(Agl, 150.0, 170.0);
+	GT_CHECK_MSG(std::fabs(std::fmod(Q.HeadingDeg - 29.0 + 360.0, 180.0)) < 1.0, "the heading runs along the avenues");
+	GT_CHECK(GTArcade::StartHeightM(GTArcade::PlaceFor(Ny, GTArcade::EStartClass::HighJet), GTArcade::EStartClass::HighJet) - Ny.GroundM >= 1500.0);
+	// A place without an override is unchanged for everybody.
+	const GTArcade::FLocation& Gc = GTArcade::Location(0);
+	GT_CHECK(GTArcade::PlaceFor(Gc, GTArcade::EStartClass::Multirotor).LatDeg == Gc.LatDeg);
+}
+
 GT_TEST(arcade_freefly_start_height_is_low_for_a_multirotor_higher_for_a_wing_and_highest_for_a_jet)
 {
 	const GTArcade::FLocation& L = GTArcade::Location(0);
-	GT_CHECK(GTArcade::StartHeightM(L, false, 16.0) == L.LowStartM);
-	GT_CHECK(GTArcade::StartHeightM(L, false, 400.0) == L.LowStartM);     // a multirotor is low whatever its speed
-	GT_CHECK(GTArcade::StartHeightM(L, true, 38.0) == L.MidStartM);
-	GT_CHECK(GTArcade::StartHeightM(L, true, 255.0) == L.HighStartM);
+	const double Lo = GTArcade::StartHeightM(L, false, 16.0);
+	GT_CHECK(GTArcade::StartHeightM(L, false, 400.0) == Lo);              // a multirotor is low whatever its speed
+	GT_CHECK(GTArcade::StartHeightM(L, true, 28.0) == GTArcade::StartHeightM(L, GTArcade::EStartClass::PropWing));
+	GT_CHECK(GTArcade::StartHeightM(L, true, 165.0) == GTArcade::StartHeightM(L, GTArcade::EStartClass::Jet));
+	GT_CHECK(GTArcade::StartHeightM(L, true, 400.0) == GTArcade::StartHeightM(L, GTArcade::EStartClass::HighJet));
+	GT_CHECK(GTArcade::StartHeightM(L, GTArcade::EStartClass::HighJet) - L.GroundM >= 3000.0);
 	// The real aircraft land in the class meant for them.
 	const FGTAircraftSpec& Lantern = GTGetAircraftSpec(EGTAircraftId::Lantern);
 	const FGTAircraftSpec& Petrel = GTGetAircraftSpec(EGTAircraftId::Petrel);
 	const FGTAircraftSpec& Halcyon = GTGetAircraftSpec(EGTAircraftId::Halcyon);
-	GT_CHECK(GTArcade::StartHeightM(L, Lantern.IsFixedWing(), Lantern.MaxSpeedMps) == L.LowStartM);
-	GT_CHECK(GTArcade::StartHeightM(L, Petrel.IsFixedWing(), Petrel.MaxSpeedMps) == L.MidStartM);
-	GT_CHECK(GTArcade::StartHeightM(L, Halcyon.IsFixedWing(), Halcyon.MaxSpeedMps) == L.HighStartM);
+	const FGTAircraftSpec& Wren = GTGetAircraftSpec(EGTAircraftId::Wren);
+	const FGTAircraftSpec& Antipode = GTGetAircraftSpec(EGTAircraftId::Nightjar);
+	GT_CHECK(GTArcade::StartClassOf(Lantern.IsFixedWing(), Lantern.CruiseSpeedMps) == GTArcade::EStartClass::Multirotor);
+	GT_CHECK(GTArcade::StartClassOf(Wren.IsFixedWing(), Wren.CruiseSpeedMps) == GTArcade::EStartClass::Multirotor);
+	GT_CHECK(GTArcade::StartClassOf(Petrel.IsFixedWing(), Petrel.CruiseSpeedMps) == GTArcade::EStartClass::PropWing);
+	GT_CHECK(GTArcade::StartClassOf(Halcyon.IsFixedWing(), Halcyon.CruiseSpeedMps) == GTArcade::EStartClass::Jet);
+	GT_CHECK(GTArcade::StartClassOf(Antipode.IsFixedWing(), Antipode.CruiseSpeedMps) == GTArcade::EStartClass::HighJet);
 }
 
 // ---- the roster --------------------------------------------------------------------------------------------------------------------------
@@ -907,18 +957,20 @@ GT_TEST(arcade_freefly_mission_is_built_for_every_place_and_every_roster_aircraf
 			GT_CHECK_NEAR(G, L.FloorM, 0.01);
 			GT_CHECK(M.Ground.Sample(250000.0, -250000.0, G));              // a jet's quarter of an hour away: still the floor
 			GT_CHECK_NEAR(G, L.FloorM, 0.01);
-			GT_CHECK_NEAR(G + M.Spec.StartAglM, GTArcade::StartHeightM(L, Plane.IsFixedWing(), Plane.MaxSpeedMps), 1.0e-6);   // the absolute start height is the table's
-			GT_CHECK_NEAR(M.Spec.StartHeadingRadians, L.HeadingDeg * 3.14159265358979323846 / 180.0, 1.0e-9);
-			GT_CHECK_NEAR(M.WorldFrame.GetLatDeg(), L.LatDeg, 1.0e-12);
-			GT_CHECK_NEAR(M.WorldFrame.GetLonDeg(), L.LonDeg, 1.0e-12);
+			const GTArcade::FLocation S = GTArcade::PlaceFor(L, GTArcade::StartClassOf(Plane.IsFixedWing(), Plane.CruiseSpeedMps));   // where THIS aircraft starts (a slow one at the land point where the place has one)
+			GT_CHECK_NEAR(G + M.Spec.StartAglM, GTArcade::StartHeightM(S, Plane.IsFixedWing(), Plane.CruiseSpeedMps), 1.0e-6);
+			GT_CHECK_NEAR(M.Spec.StartSpeedMps, Plane.IsFixedWing() ? Plane.CruiseSpeedMps : 0.0, 1.0e-9);   // a wing starts at cruise   // the absolute start height is the table's
+			GT_CHECK_NEAR(M.Spec.StartHeadingRadians, S.HeadingDeg * 3.14159265358979323846 / 180.0, 1.0e-9);
+			GT_CHECK_NEAR(M.WorldFrame.GetLatDeg(), S.LatDeg, 1.0e-12);
+			GT_CHECK_NEAR(M.WorldFrame.GetLonDeg(), S.LonDeg, 1.0e-12);
 			GT_CHECK_NEAR(M.WorldFrame.GetHeightM(), L.FloorM, 1.0e-9);
-			GT_CHECK_NEAR(M.DataFrame.GetLatDeg(), L.LatDeg, 1.0e-12);
-			GT_CHECK(M.bHasMapOrigin && M.MapOriginLatDeg == L.LatDeg && M.MapOriginLonDeg == L.LonDeg);
+			GT_CHECK_NEAR(M.DataFrame.GetLatDeg(), S.LatDeg, 1.0e-12);
+			GT_CHECK(M.bHasMapOrigin && M.MapOriginLatDeg == S.LatDeg && M.MapOriginLonDeg == S.LonDeg);
 			GT_CHECK(M.Spec.Route.size() == 2);
 			GT_CHECK(M.Lighting.bPresent && M.Lighting.SolarTime >= 8.0 && M.Lighting.SolarTime <= 17.0);
 			GT_CHECK_RANGE(M.Lighting.TimeZone, -12.0, 14.0);
 			GT_CHECK(M.Lighting.Month == (L.LatDeg >= 0.0 ? 7 : 1));        // high summer on its own side of the equator: the sun is up in Iceland and the fjords
-			GT_CHECK((M.Attribution.find("OpenStreetMap") != std::string::npos) == L.bOsmBuildings);
+			GT_CHECK(M.Attribution.find("Google") != std::string::npos);   // Free Fly shows Google Photorealistic 3D Tiles everywhere: the data credit
 			GT_CHECK(M.Attribution.find("Cesium World Terrain") != std::string::npos);
 		}
 	}
@@ -930,7 +982,7 @@ GT_TEST(arcade_freefly_flight_core_flies_the_built_mission_without_a_goal_a_cloc
 {
 	// A multirotor pushed down for a minute at the lowest start in the table reaches the flat safety floor, rests on it and is still flying.
 	{
-		const GTArcade::FLocation& L = GTArcade::Location(GTFFPlace("new_york"));
+		const GTArcade::FLocation& L = GTArcade::Location(GTFFPlace("dubai"));
 		FGTGreyboxMission M;
 		GTArcade::BuildFreeFlyMission(L, EGTAircraftId::Lantern, M);
 		const FGTGridGroundQuery Ground(&M.Ground);
@@ -938,14 +990,14 @@ GT_TEST(arcade_freefly_flight_core_flies_the_built_mission_without_a_goal_a_cloc
 		FGTFlightRun Run;
 		Run.Start(M.Spec, &Ground, &Floor, 1);
 		GT_CHECK(Run.IsRunning());
-		GT_CHECK_NEAR(Run.GetAltitudeM(), L.LowStartM, 0.01);
+		GT_CHECK_NEAR(Run.GetAltitudeM(), GTArcade::StartHeightM(L, GTArcade::EStartClass::Multirotor), 0.01);
 		GT_CHECK(Run.GetMission().bFreeFly);                                // the flag reached the run
 		FGTPilotInput Down;
 		Down.Climb = -1.0;
 		const int Ticks = static_cast<int>(60.0 / FGTFlightRun::StepSeconds);
 		double Lowest = Run.GetAltitudeM();
 		for (int I = 0; I < Ticks; ++I) { Run.StepTick(Down); Lowest = std::min(Lowest, Run.GetAltitudeM()); }
-		GT_INFO("LANTERN at New York: started at %.0f m, floor %.0f m, lowest %.1f m, after 60 s at %.1f m, outcome %d", L.LowStartM, L.FloorM, Lowest, Run.GetAltitudeM(), static_cast<int>(Run.GetOutcome()));
+		GT_INFO("LANTERN at Dubai: started at %.0f m, floor %.0f m, lowest %.1f m, after 60 s at %.1f m, outcome %d", GTArcade::StartHeightM(L, GTArcade::EStartClass::Multirotor), L.FloorM, Lowest, Run.GetAltitudeM(), static_cast<int>(Run.GetOutcome()));
 		GT_CHECK(Run.IsRunning() && Run.GetOutcome() == EGTRunOutcome::None);
 		GT_CHECK(Lowest >= L.FloorM - 0.5);                                 // never through the floor
 		GT_CHECK(Run.GetAltitudeM() <= L.FloorM + 15.0);                    // and it did get down to it
@@ -960,16 +1012,17 @@ GT_TEST(arcade_freefly_flight_core_flies_the_built_mission_without_a_goal_a_cloc
 		const FGTGridFloorQuery Floor(&M.Floor);
 		FGTFlightRun Run;
 		Run.Start(M.Spec, &Ground, &Floor, 2);
-		GT_CHECK_NEAR(Run.GetAltitudeM(), L.HighStartM, 0.01);
+		const double JetStart = GTArcade::StartHeightM(L, GTArcade::EStartClass::Jet);
+		GT_CHECK_NEAR(Run.GetAltitudeM(), JetStart, 0.01);
 		const int Ticks = static_cast<int>(600.0 / FGTFlightRun::StepSeconds);
 		const FGTPilotInput Level;
 		for (int I = 0; I < Ticks && Run.IsRunning(); ++I) { Run.StepTick(Level); }
 		const FGTVec3 P = Run.GetPositionM();
 		const double Out = std::sqrt(P.X * P.X + P.Y * P.Y);
-		GT_INFO("HALCYON at the Matterhorn: 600 s level, %.0f km out, height %.0f m (started %.0f), outcome %d", Out / 1000.0, P.Z, L.HighStartM, static_cast<int>(Run.GetOutcome()));
+		GT_INFO("HALCYON at the Matterhorn: 600 s level, %.0f km out, height %.0f m (started %.0f), outcome %d", Out / 1000.0, P.Z, JetStart, static_cast<int>(Run.GetOutcome()));
 		GT_CHECK(Run.IsRunning() && Run.GetOutcome() == EGTRunOutcome::None);
 		GT_CHECK(Out > 60000.0);
-		GT_CHECK_NEAR(P.Z, L.HighStartM, 150.0);
+		GT_CHECK_NEAR(P.Z, JetStart, 150.0);
 		double G = 0.0;
 		GT_CHECK(Ground.GetGroundHeightM(P.X, P.Y, G));                     // the safety floor is still under it
 		GT_CHECK_NEAR(G, L.FloorM, 0.01);

@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/App.h"
 #include "GroundTruth.h"
 #include "UI/GTUIFonts.h"
 
@@ -64,7 +65,8 @@ void FGTUIHost::Detach()
 	bCursorInteractiveLast = false;
 	LastCursorMouseX = -1.0f;
 	LastCursorMouseY = -1.0f;
-	CursorIdleSeconds = 0.0;
+	CursorIdleSeconds = 10.0;
+	bHadFocus = false;
 	LastStateSerial = 0;
 	LastBasemapMissionId.clear();
 	BasemapRetryTimer = 0.0f;
@@ -166,6 +168,16 @@ void FGTUIHost::UpdateCursor(float DeltaSeconds)
 	UWorld* World = WorldPtr.Get();
 	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 	if (!PC) { return; }   // try again next frame
+	// Focus gain (and the first frame): hide the pointer at once in kiosk, and force the policy to re-apply, so the OS arrow never shows after a click-in or alt-tab.
+	const bool bHasFocus = FApp::HasFocus();
+	if (bHasFocus && !bHadFocus)
+	{
+		CursorIdleSeconds = 10.0;
+		LastCursorMouseX = -1.0f;
+		CursorState = -1;
+		if (Snap.bKioskMode) { PC->SetShowMouseCursor(false); }
+	}
+	bHadFocus = bHasFocus;
 	bool bWantCursor = bInteractiveScreen;
 	if (bInteractiveScreen && Snap.bKioskMode)
 	{

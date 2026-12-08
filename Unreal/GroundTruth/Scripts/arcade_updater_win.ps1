@@ -348,6 +348,7 @@ function Get-LatestRelease {
   }
   if ($st) {
     $st.last_check_unix = $now
+    $st.last_check_error = $failed   # "" after a good check; the Settings screen shows a problem from it
     if ($failed) { Write-ArcadeUpdateLog $InstallRoot ("release check failed (will ask again in $MinMinutes min): " + $failed) }
     elseif ($null -ne $list) { $st.latest = $best; $st.latest_source = $sourceId; $st.etag = $etag }
     Set-ArcadeUpdateState $InstallRoot $st
@@ -434,6 +435,7 @@ function Download-ReleaseParts {
   if ($SliceSeconds -gt 0) { $stopAt = [DateTime]::UtcNow.AddSeconds($SliceSeconds) }
   $assets = @{}
   foreach ($a in @($Release.Assets)) { $assets[[string]$a.Name] = $a }
+  Save-ArcadeReleaseNotes -InstallRoot $InstallRoot -Release $Release   # a few KB; never fails the download
 
   $vpath = Join-Path $dir "version.json"
   if (-not (Test-Path -LiteralPath $vpath -PathType Leaf)) {
@@ -650,9 +652,11 @@ function Apply-Update {
   Invoke-ArcadeSwap -InstallRoot $InstallRoot -SourceDir (Join-Path $dir "s") -BackupDir $previous -OldRoots $oldRoots -Kind "update" -Tag $Tag
   $st = Get-ArcadeUpdateState $InstallRoot
   $now = Get-ArcadeRealUnix
+  $st.last_updated_unix = $now; $st.last_updated_tag = $Tag   # the Settings screen's LAST UPDATED
   if ($oldTag) { $st.phase = "applied"; $st.tag = $Tag; $st.previous_tag = $oldTag; $st.applied_unix = $now; $st.health_deadline_unix = $now + $HealthSeconds; $st.launch_failures = 0; $st.healthy_first_unix = 0 }
   else { $st.phase = "idle"; $st.tag = "" }
   Set-ArcadeUpdateState $InstallRoot $st
+  try { $notesFile = Join-Path $InstallRoot ("Updates\notes\" + $Tag + ".md"); if (Test-Path -LiteralPath $notesFile) { Copy-Item -LiteralPath $notesFile -Destination (Join-Path $InstallRoot "release_notes.md") -Force } } catch { }   # the notes of the installed version, beside it
   if ($oldTag) { Write-ArcadeUpdateLog $InstallRoot ("applied {0} (was {1}); the previous version is kept in Previous" -f $Tag, $oldTag) } else { Write-ArcadeUpdateLog $InstallRoot ("installed {0}" -f $Tag) }
   if (-not $oldTag) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
   return $true
@@ -730,7 +734,8 @@ function New-ArcadeUpdater {
   $u = @{ InstallRoot = (Get-ArcadeLongPath $InstallRoot); Feed = $Feed; Repo = $Repo; ApiBase = $ApiBase; NowUtc = $NowUtc; MinIdleSeconds = $MinIdleSeconds; CheckMinutes = $CheckMinutes
           SliceSeconds = $SliceSeconds; HealthSeconds = $HealthSeconds; StableSeconds = $StableSeconds; MarginMinutes = $MarginMinutes; DeclineBackoffMinutes = $DeclineBackoffMinutes
           UnansweredSeconds = $UnansweredSeconds; ArmedWaitSeconds = $ArmedWaitSeconds; Optional = $Optional; BufferBytes = $BufferBytes
-          ApplyAtStart = $true; LastResult = ""; Seen = @{}; QuitRequests = 0; FlagGoneSeen = $false; BackoffUntilUnix = 0L }
+          ApplyAtStart = $true; LastResult = ""; Seen = @{}; QuitRequests = 0; FlagGoneSeen = $false; BackoffUntilUnix = 0L
+          HandledRequestUnix = 0L; LastStateKey = ""; LastStateUnix = 0L; LastError = ""; StickyError = "" }
   $over = @()
   if ($env:ARCADE_UPDATER_FEED) { $u.Feed = $env:ARCADE_UPDATER_FEED; $over += "feed=" + $u.Feed }
   if ($env:ARCADE_UPDATER_MIN_IDLE) { $u.MinIdleSeconds = [int]$env:ARCADE_UPDATER_MIN_IDLE; $over += "min idle=" + $u.MinIdleSeconds + " s" }
@@ -764,6 +769,123 @@ function Write-ArcadeQuitFlag {
   [IO.File]::Move($tmp, $flag)
 }
 
+# ---------------------------------------------------------------- the Settings screen: check now, install now, the state file
+# The game cannot run PowerShell, so its Settings screen talks to this file through two files in <install>\GroundTruth\Saved (Docs/GroundTruth/ARCADE_RELEASE.md, "Settings and update now"):
+#   arcade_update_request.json  game -> here   {"action":"check"|"install","utc_unix":N}     read and deleted by the next tick (every UpdateTickSeconds, 2 s by default)
+#   arcade_update_state.json    here -> game   {currentTag,lastUpdatedUtc,lastCheckedUtc,latestTag,updateAvailable,notesPath,error,phase,installReady,handledRequestUtc,utc_unix}
+# "check" asks the release list now (any hour). "install" is the staff's explicit "update now": it ignores the night window and the idle time, but only works while the game is on a
+# menu screen (the Settings screen cannot be opened anywhere else), downloads and verifies in the background, and when everything is staged the GAME leaves by itself and
+# Invoke-ArcadeUpdateAfterExit swaps the files in and starts it again. Nothing here ever stops a game.
+
+function Get-ArcadeSavedFile { param([string]$InstallRoot, [string]$Name) return (Join-Path $InstallRoot ("GroundTruth\Saved\" + $Name)) }
+function ConvertTo-ArcadeIsoUtc { param([long]$Unix) if ($Unix -le 0) { return "" }; return $script:ArcadeEpoch.AddSeconds($Unix).ToString("yyyy-MM-ddTHH:mm:ssZ") }
+
+function Save-ArcadeReleaseNotes {
+  # The release's release_notes.md asset (a few KB) kept as Updates\notes\<tag>.md, so the Settings screen can show what is new before the update and Apply-Update can put it beside the install.
+  param([string]$InstallRoot, $Release)
+  try {
+    $a = @($Release.Assets | Where-Object { $_.Name -eq "release_notes.md" }) | Select-Object -First 1
+    if ($null -eq $a) { return }
+    $dir = Join-Path $InstallRoot "Updates\notes"
+    [void][IO.Directory]::CreateDirectory($dir)
+    $size = -1L; if ([long]$a.Size -gt 0) { $size = [long]$a.Size }
+    [void](Copy-ArcadeSource -Source $a.Url -Destination (Join-Path $dir ($Release.Tag + ".md")) -ExpectedSize $size)
+  } catch { Write-ArcadeUpdateLog $InstallRoot ("release notes of {0} not saved: {1}" -f $Release.Tag, $_.Exception.Message) }
+}
+
+function Test-ArcadeInstallNow {
+  # True while a staff "install" request is fresh (30 min): the night window, the idle time and the backoff do not apply to it.
+  param($State)
+  $u = 0L; try { $u = [long]$State.install_now_unix } catch { }
+  $age = (Get-ArcadeRealUnix) - $u
+  return ($u -gt 0 -and $age -ge 0 -and $age -lt 1800)
+}
+function Clear-ArcadeInstallNow { param([string]$InstallRoot) $s = Get-ArcadeUpdateState $InstallRoot; if ($s.install_now_unix) { $s.install_now_unix = 0; Set-ArcadeUpdateState $InstallRoot $s } }
+
+function Read-ArcadeUpdateRequest {
+  # @{ Action; Unix } for a fresh, well-formed request (the file is removed), $null otherwise. A file another process holds open is left for the next tick.
+  param([string]$InstallRoot)
+  $path = Get-ArcadeSavedFile $InstallRoot "arcade_update_request.json"
+  $text = Read-ArcadeText $path
+  if ($null -eq $text) { return $null }
+  try { [IO.File]::Delete($path) } catch { }
+  try {
+    $req = ConvertTo-ArcadeHashtable ($text | ConvertFrom-Json)
+    $action = [string]$req.action; $unix = [long]$req.utc_unix
+    if (($action -ne "check" -and $action -ne "install") -or $unix -le 0) { return $null }
+    if ([Math]::Abs((Get-ArcadeRealUnix) - $unix) -gt 900) { Write-ArcadeUpdateLog $InstallRoot "an update request older than 15 minutes was ignored"; return $null }
+    return @{ Action = $action; Unix = $unix }
+  } catch { return $null }
+}
+
+function Write-ArcadeUpdateStateFile {
+  <# Writes Saved\arcade_update_state.json for the game's Settings screen. Whole-file replace; skipped when nothing but the clock changed (it is still refreshed every 30 s). Never throws.
+     -Phase: idle, checking, downloading or ready (the update is staged and the game may leave). #>
+  param($Updater, [string]$Phase = "idle", [string]$ErrorText = "", [switch]$InstallReady)
+  try {
+    $root = $Updater.InstallRoot
+    $st = Get-ArcadeUpdateState $root
+    $inst = Get-InstalledVersion $root
+    $cur = ""; if ($inst) { $cur = [string]$inst.tag }
+    $updated = ""
+    if ($inst) {
+      if ($st.last_updated_unix -and [string]$st.last_updated_tag -eq $cur) { $updated = ConvertTo-ArcadeIsoUtc ([long]$st.last_updated_unix) }
+      if (-not $updated) { $vf = Join-Path $root "version.json"; if (Test-Path -LiteralPath $vf) { $updated = (Get-Item -LiteralPath $vf).LastWriteTimeUtc.ToString("yyyy-MM-ddTHH:mm:ssZ") } }
+    }
+    $checked = ""; if ($st.last_check_unix) { $checked = ConvertTo-ArcadeIsoUtc ([long]$st.last_check_unix) }
+    $latest = ""; if ($st.latest -and $st.latest.Tag) { $latest = [string]$st.latest.Tag }
+    $available = [bool]($latest -and (-not $cur -or (Compare-ArcadeTag $latest $cur) -gt 0) -and (@($st.blocked) -notcontains $latest))
+    $notes = ""
+    $newNotes = Join-Path $root ("Updates\notes\" + $latest + ".md")
+    if ($available -and (Test-Path -LiteralPath $newNotes)) { $notes = $newNotes }
+    elseif (Test-Path -LiteralPath (Join-Path $root "release_notes.md")) { $notes = Join-Path $root "release_notes.md" }
+    if (-not $ErrorText -and $st.last_check_error) { $ErrorText = "COULD NOT REACH THE UPDATE SERVER" }
+    $now = Get-ArcadeRealUnix
+    $obj = [ordered]@{ schema = 1; currentTag = $cur; lastUpdatedUtc = $updated; lastCheckedUtc = $checked; latestTag = $latest; updateAvailable = $available; notesPath = $notes
+                       error = $ErrorText; phase = $Phase; installReady = [bool]$InstallReady; handledRequestUtc = [long]$Updater.HandledRequestUnix }
+    $key = ConvertTo-ArcadeJsonText $obj
+    if ($key -eq $Updater.LastStateKey -and ($now - [long]$Updater.LastStateUnix) -lt 30) { return }
+    $obj["utc_unix"] = $now
+    $path = Get-ArcadeSavedFile $root "arcade_update_state.json"
+    [void][IO.Directory]::CreateDirectory((Split-Path -Parent $path))
+    Write-ArcadeJson $path $obj
+    $Updater.LastStateKey = $key; $Updater.LastStateUnix = $now
+  } catch { }
+}
+
+function Invoke-ArcadeSettingsRequest {
+  # The game's request, if there is one: "check" runs the release check now; "install" arms the update-now flag (the next ticks download, verify and stage). Returns "check", "install" or "".
+  param($Updater)
+  $root = $Updater.InstallRoot
+  $req = Read-ArcadeUpdateRequest $root
+  if ($null -eq $req) { return "" }
+  $err = ""
+  if ($req.Action -eq "check") {
+    Write-ArcadeUpdateStateFile $Updater "checking"
+    try {
+      $rel = Get-LatestRelease -InstallRoot $root -Feed $Updater.Feed -Repo $Updater.Repo -ApiBase $Updater.ApiBase -NowUtc (Get-ArcadeUpdaterNow $Updater) -MinMinutes $Updater.CheckMinutes -Force
+      if ($rel) { $inst = Get-InstalledVersion $root; if (-not $inst -or (Compare-ArcadeTag $rel.Tag ([string]$inst.tag)) -gt 0) { Save-ArcadeReleaseNotes $root $rel } }
+    } catch { $err = $_.Exception.Message }
+    $known = (Get-ArcadeUpdateState $root).latest
+    Write-ArcadeUpdateLog $root ("check now (asked from the game's Settings screen): latest known {0}{1}" -f $(if ($known) { $known.Tag } else { "none" }), $(if ($err) { ", failed: " + $err } else { "" }))
+    $Updater.HandledRequestUnix = $req.Unix
+    Write-ArcadeUpdateStateFile $Updater "idle" $err
+    return "check"
+  }
+  # install now
+  $Updater.HandledRequestUnix = $req.Unix
+  $rel = Get-ArcadeWantedRelease $Updater -Force
+  if ($null -eq $rel) { Write-ArcadeUpdateLog $root "update now asked for, but there is no newer release"; Write-ArcadeUpdateStateFile $Updater "idle" "NO NEWER VERSION IS KNOWN"; return "install" }
+  $st = Get-ArcadeUpdateState $root
+  $st.install_now_unix = Get-ArcadeRealUnix
+  Set-ArcadeUpdateState $root $st
+  $Updater.BackoffUntilUnix = 0L
+  Save-ArcadeReleaseNotes $root $rel
+  Write-ArcadeUpdateLog $root ("update now asked for from the game's Settings screen: {0}" -f $rel.Tag)
+  Write-ArcadeUpdateStateFile $Updater "downloading"
+  return "install"
+}
+
 function Invoke-ArcadeUpdateTickCore {
   param($Updater, $GameProcess)
   $root = $Updater.InstallRoot
@@ -771,6 +893,7 @@ function Invoke-ArcadeUpdateTickCore {
   $st = Get-ArcadeUpdateState $root
   $real = Get-ArcadeRealUnix
   $running = $GameProcess -and -not $GameProcess.HasExited
+  $installNow = Test-ArcadeInstallNow $st   # the staff pressed INSTALL UPDATE in the game's Settings screen
 
   if ($st.phase -eq "applied") { return ("health-" + (Test-Rollback -InstallRoot $root -StableSeconds $Updater.StableSeconds)) }
 
@@ -795,15 +918,16 @@ function Invoke-ArcadeUpdateTickCore {
     return "quit-declined"
   }
 
-  if (-not (Test-UpdateWindow -NowUtc (Get-ArcadeUpdaterNow $Updater))) { return "outside-window" }
-  if ($real -lt $Updater.BackoffUntilUnix) { return "backoff" }
+  if (-not $installNow -and -not (Test-UpdateWindow -NowUtc (Get-ArcadeUpdaterNow $Updater))) { return "outside-window" }
+  if (-not $installNow -and $real -lt $Updater.BackoffUntilUnix) { return "backoff" }
   $rel = Get-ArcadeWantedRelease $Updater
-  if ($null -eq $rel) { return "up-to-date" }
+  if ($null -eq $rel) { if ($installNow) { Clear-ArcadeInstallNow $root }; return "up-to-date" }
 
   # Nothing below runs while a visitor is on the cabinet: no download beside their tiles, no unpacking beside their frame rate.
   $s = Read-ArcadeStatus $root
   $unattended = $s -and $s.age_seconds -le 45 -and $s.pid_alive -and -not $s.session -and ($s.on_wall -or $s.attract)
-  if ($running -and -not $unattended) { return "in-play" }
+  $menu = $s -and $s.age_seconds -le 45 -and $s.pid_alive -and -not $s.loading -and (@("Wall", "Choose", "Brief", "Debrief", "Recap") -contains [string]$s.state)   # where the Settings screen can be open
+  if ($running -and -not $unattended -and -not ($installNow -and $menu)) { return "in-play" }
 
   $d = Download-ReleaseParts -Release $rel -InstallRoot $root -Optional $Updater.Optional -SliceSeconds $Updater.SliceSeconds -BufferBytes $Updater.BufferBytes
   if (-not $d.Complete) { return "downloading" }
@@ -827,6 +951,7 @@ function Invoke-ArcadeUpdateTickCore {
     Write-ArcadeUpdateLog $root ("{0} is downloaded, unpacked and verified; waiting for the cabinet to be idle" -f $rel.Tag)
   }
   if (-not $running) { return "staged" }
+  if ($installNow) { return "install-ready" }   # staged and verified: the game (its Settings screen is open) leaves by itself, Invoke-ArcadeUpdateAfterExit swaps and restarts
   if (-not (Test-UpdateWindow -NowUtc (Get-ArcadeUpdaterNow $Updater) -MinutesLeft $Updater.MarginMinutes)) { return "window-closing" }
   if ([double]$s.idle_seconds -lt $Updater.MinIdleSeconds) { return "waiting-idle" }
   Write-ArcadeQuitFlag $root $Updater.MinIdleSeconds
@@ -841,11 +966,19 @@ function Invoke-ArcadeUpdateTick {
      what happened. It never throws and never stops a running game except a just-updated one that fails its health check. #>
   param([Parameter(Mandatory = $true)]$Updater, $GameProcess = $null)
   $r = "error"
-  try { $r = Invoke-ArcadeUpdateTickCore $Updater $GameProcess }
+  $Updater.LastError = ""
+  try { if ((Invoke-ArcadeSettingsRequest $Updater) -ne "") { $Updater.StickyError = "" }; $r = Invoke-ArcadeUpdateTickCore $Updater $GameProcess }
   catch {
+    $Updater.LastError = $_.Exception.Message
+    try { if (Test-ArcadeInstallNow (Get-ArcadeUpdateState $Updater.InstallRoot)) { $Updater.StickyError = "UPDATE FAILED: " + $_.Exception.Message; Clear-ArcadeInstallNow $Updater.InstallRoot } } catch { }
     $Updater.BackoffUntilUnix = (Get-ArcadeRealUnix) + 60 * $Updater.DeclineBackoffMinutes
     if ($Updater.LastResult -ne "error") { Write-ArcadeUpdateLog $Updater.InstallRoot ("update step failed, trying again in {0} min: {1}" -f $Updater.DeclineBackoffMinutes, $_.Exception.Message) }
   }
+  try {
+    $phase = "idle"; $ready = $false
+    if (Test-ArcadeInstallNow (Get-ArcadeUpdateState $Updater.InstallRoot)) { if ($r -eq "install-ready") { $phase = "ready"; $ready = $true } else { $phase = "downloading" } }
+    Write-ArcadeUpdateStateFile $Updater $phase $Updater.StickyError -InstallReady:$ready   # the Settings screen reads this about once a second
+  } catch { }
   $Updater.Seen[$r] = 1 + [int]$Updater.Seen[$r]   # what happened how often, for whoever wants to look
   if ($r -ne $Updater.LastResult) {
     # Every CHANGE of the answer goes into the log (a few lines a night), so "why did it not update last night" can be read off the cabinet afterwards.
@@ -874,12 +1007,14 @@ function Invoke-ArcadeUpdateBeforeLaunch {
     if ($st.relaunch_owed) { $st.relaunch_owed = 0; Set-ArcadeUpdateState $root $st }
     $last = Read-ArcadeStatus $root
     $quiet = (-not $last) -or ($last.age_seconds -ge $Updater.MinIdleSeconds) -or (-not $last.session -and [double]$last.idle_seconds -ge $Updater.MinIdleSeconds)
-    if ($Updater.ApplyAtStart -and $quiet -and $st.phase -eq "staged" -and $st.tag -and -not (Test-Path -LiteralPath (Join-Path $root "Updates\disabled.txt")) -and (Test-UpdateWindow -NowUtc (Get-ArcadeUpdaterNow $Updater))) {
+    $nowFlag = Test-ArcadeInstallNow $st; if ($nowFlag) { $quiet = $true }   # a staff "update now" is staged and the game is not running: nobody can be playing
+    if ($Updater.ApplyAtStart -and $quiet -and $st.phase -eq "staged" -and $st.tag -and -not (Test-Path -LiteralPath (Join-Path $root "Updates\disabled.txt")) -and ($nowFlag -or (Test-UpdateWindow -NowUtc (Get-ArcadeUpdaterNow $Updater)))) {
       $inst = Get-InstalledVersion $root
       $wanted = (-not $inst -or (Compare-ArcadeTag ([string]$st.tag) ([string]$inst.tag)) -gt 0) -and (@($st.blocked) -notcontains [string]$st.tag)
       if ($wanted -and (Test-Path -LiteralPath (Join-Path $root ("Updates\" + $st.tag + "\staged.ok"))) -and (Get-ArcadeGameProcesses $root).Count -eq 0) {
         [void](Apply-Update -InstallRoot $root -Tag ([string]$st.tag) -GameIsIdle -HealthSeconds $Updater.HealthSeconds)
         $out.Applied = $true; $out.Tag = [string]$st.tag
+        if ($nowFlag) { Clear-ArcadeInstallNow $root }
       } elseif (-not $wanted) { $st.phase = "idle"; $st.tag = ""; Set-ArcadeUpdateState $root $st }
     }
   } catch { Write-ArcadeUpdateLog $root ("before launch: " + $_.Exception.Message) }
@@ -905,6 +1040,8 @@ function Invoke-ArcadeUpdateAfterExit {
     if ($st.relaunch_owed) { $st.relaunch_owed = 0; Set-ArcadeUpdateState $root $st; $out.Relaunch = $true; $out.RolledBack = $true; return $out }
     $s = Read-ArcadeStatus $root
     $honoured = $s -and $s.state -eq "Exiting" -and $s.last_quit -eq "honoured" -and $s.age_seconds -le 180
+    $installNow = Test-ArcadeInstallNow $st
+    if (-not $honoured -and $installNow -and $st.phase -eq "staged") { $honoured = $true; Write-ArcadeUpdateLog $root "the game left for the update the staff asked for in its Settings screen" }
     if (-not $honoured -and $st.phase -eq "quit-requested" -and $s -and $s.quit_armed -and $s.state -ne "Exiting" -and $s.age_seconds -le 180) {
       # The game had accepted the request (nobody there, nobody had touched it) and is gone without a last status: that last file did not get written,
       # or the game went down during the attract flight. Either way nobody was playing and it is owed a restart, so this counts as leaving on request.
@@ -919,7 +1056,8 @@ function Invoke-ArcadeUpdateAfterExit {
     $tag = [string]$st.tag
     $inst = Get-InstalledVersion $root
     $ok = $tag -and (Test-Path -LiteralPath (Join-Path $root ("Updates\" + $tag + "\staged.ok"))) -and (-not $inst -or (Compare-ArcadeTag $tag ([string]$inst.tag)) -gt 0) -and (@($st.blocked) -notcontains $tag)
-    if ($ok -and -not (Test-UpdateWindow -NowUtc (Get-ArcadeUpdaterNow $Updater))) { $ok = $false; Write-ArcadeUpdateLog $root "the game left on request but the window has closed: no update tonight" }
+    if ($ok -and -not $installNow -and -not (Test-UpdateWindow -NowUtc (Get-ArcadeUpdaterNow $Updater))) { $ok = $false; Write-ArcadeUpdateLog $root "the game left on request but the window has closed: no update tonight" }
+    if ($installNow) { Clear-ArcadeInstallNow $root; $st = Get-ArcadeUpdateState $root }
     if ($ok) {
       try {
         [void](Apply-Update -InstallRoot $root -Tag $tag -GameIsIdle -HealthSeconds $Updater.HealthSeconds)

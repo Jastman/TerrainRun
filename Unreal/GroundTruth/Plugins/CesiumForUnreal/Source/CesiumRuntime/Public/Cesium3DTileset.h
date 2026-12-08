@@ -1055,6 +1055,10 @@ public:
   UFUNCTION(BlueprintGetter, Category = "Cesium")
   float GetLoadProgress() const { return LoadProgress; }
 
+  /** TERRAIN RUN ARCADE patch: every tile that newly entered the rendered set of any tileset since the game started (a tile that leaves and returns counts again).
+   *  Game thread only. The arcade's usage statistics read it (Arcade/GTArcadeStatsRuntime.cpp). */
+  static uint64 GetTilesNewlyRenderedTotal() { return GTTilesNewlyRenderedTotal; }
+
   UFUNCTION(BlueprintGetter, Category = "Cesium")
   bool GetUseLodTransitions() const { return UseLodTransitions; }
 
@@ -1449,6 +1453,10 @@ private:
    * tilesets.
    */
   UCesiumVoxelRendererComponent* _pVoxelRendererComponent = nullptr;
+
+  // TERRAIN RUN ARCADE patch: the previous frame's rendered tiles (pointers only, never dereferenced) and the running total.
+  TSet<const void*> _gtPrevRenderedTiles;
+  static inline uint64 GTTilesNewlyRenderedTotal = 0;
 
   // For debug output
   uint32_t _lastTilesRendered;

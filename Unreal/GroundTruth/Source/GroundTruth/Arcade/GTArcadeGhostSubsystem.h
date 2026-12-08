@@ -45,6 +45,9 @@ public:
 	const FGTGhostRaceStatus& GetStatus() const { return GTArcade::GhostStatus(); }
 	/** Absolute folder of the cabinet's ghost files. */
 	static FString GetGhostDirectory();
+	/** ARCADE ghost intro (Arcade/GTArcadeCamera.h): loads the ghost this mission and aircraft would race and returns whether there is one to show (single player, the option on, not
+	 *  the attract demo, a track stored, the model drawable). The director calls it as the Launch begins; ShowIntro then draws that ghost on the start line while the intro runs. */
+	bool PrepareIntro(AGTGreyboxPawn& P, bool bAttract);
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -57,6 +60,8 @@ private:
 	bool EnsureGhostActor(EGTAircraftId Aircraft);
 	void ApplyGhostLook();
 	void SetGhostHidden(bool bHidden);
+	void ShowIntro(AGTGreyboxPawn& P);
+	bool bIntroShown = false;
 
 	TWeakObjectPtr<AGTGreyboxPawn> Pawn;
 	TWeakObjectPtr<AGTFlowDirector> Director;

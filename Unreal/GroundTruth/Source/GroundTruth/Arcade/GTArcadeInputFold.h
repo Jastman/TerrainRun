@@ -65,6 +65,10 @@ namespace GTArcade
 		return (Raw.IsDown(EGTControl::ArcAdminA) && Raw.IsDown(EGTControl::ArcAdminB)) || (Raw.IsDown(EGTControl::PadBack) && Raw.IsDown(EGTControl::PadStart));
 	}
 
+	/** ADMIN A down and ADMIN B up: the first half of the staff's Settings combo (Arcade/GTArcadeSettings.h). While it is held every player control is ignored, so the two coin buttons
+	 *  of the combo do not start the Wall. Both admin buttons together are the staff exit instead, which this never is. */
+	inline bool StaffModifierDown(const FGTRawInput& Raw) { return Raw.bArcadeProfile && Raw.IsDown(EGTControl::ArcAdminA) && !Raw.IsDown(EGTControl::ArcAdminB); }
+
 	/** The profile's fixed stick rates in the form the flight mapper's ramped key path takes. */
 	inline FGTDigitalStick DigitalStick()
 	{
@@ -98,6 +102,7 @@ namespace GTArcade
 		using C = EGTControl;
 		const FGTArcadeProfile& P = Profile();
 		FoldDetail::Begin(Device, bDevDevices, Scratch);
+		if (StaffModifierDown(Device)) { return Scratch; }   // ADMIN A held on its own: the staff are at the cabinet (Settings combo), every player control is ignored
 		for (int Side = 0; Side < kPlayers; ++Side)
 		{
 			if (!FoldDetail::Reads(Player, Side)) { continue; }
@@ -139,6 +144,7 @@ namespace GTArcade
 		using C = EGTControl;
 		const FGTArcadeProfile& P = Profile();
 		FoldDetail::Begin(Device, bDevDevices, Scratch);
+		if (StaffModifierDown(Device)) { return Scratch; }   // ADMIN A held on its own: the staff are at the cabinet (Settings combo), every player control is ignored
 		for (int Side = 0; Side < kPlayers; ++Side)
 		{
 			if (!FoldDetail::Reads(Player, Side)) { continue; }

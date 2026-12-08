@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include "Arcade/GTArcadeStickTuning.h"
 #include "Flight/GTMath.h"
 #include "Flight/GTPilot.h"
 #include "Flow/GTFlowController.h"
@@ -95,6 +96,7 @@ inline void GTMergeFlowInput(FGTFlowInput& A, const FGTFlowInput& B)
 	A.bReplayRate = A.bReplayRate || B.bReplayRate;
 	if (B.ReplayScrub != 0) { A.ReplayScrub = B.ReplayScrub; }
 	A.bBack = A.bBack || B.bBack;
+	A.bBackHeld = A.bBackHeld || B.bBackHeld;
 	A.AcqPressMask |= B.AcqPressMask;
 	if (B.SelectIndex >= 0) { A.SelectIndex = B.SelectIndex; }
 	if (B.ChoosePin >= 0) { A.ChoosePin = B.ChoosePin; }
@@ -178,6 +180,7 @@ public:
 		In.ReplayScrub = (bScrubForward ? 1 : 0) - (bScrubBack ? 1 : 0);
 		// [Gemini GEM-R2] Backspace backs out cleanly on keyboard without triggering dev-mode Esc quit.
 		In.bBack = Edge(C::PadB) || Edge(C::KeyEsc) || Edge(C::KeyBackspace);
+		In.bBackHeld = Now.IsDown(C::PadB) || Now.IsDown(C::KeyBackspace);   // ARCADE: button 2 on the cabinet folds to PadB (Esc is the quit, never a hold)
 		// bAnyButton: a BUTTON or KEY was pressed this frame (activity only: the kiosk cursor and the logs may use it). Since 2026-11-10 it advances
 		// nothing: the Wall and the Recap move on only with the confirm button they show (A, Enter or Space, or a click). Stick movement is never
 		// part of it, nor the staff-only buttons (Start, Back), Esc (quit in development) or the modifier keys (the staff chord, the flight keys).
@@ -240,6 +243,9 @@ public:
 	/** Player settings (Flow/GTPlayerSettings.h); the engine-free defaults below keep every older test unchanged. The pawn copies the live settings in each frame. */
 	bool bInvertKeyPitch = false;   // fixed wing: W / Up dive and S / Down climb
 	bool bInvertLookY = false;      // right stick Y (the look / glance camera)
+	/** ARCADE (Arcade/GTArcadeStickTuning.h): the digital stick's ease-in on pitch and roll, the faster auto-level and the roll-to-rudder coupling. Applies only while FGTRawInput::bArcadeProfile is
+	 *  set; false (the default) leaves the booth and every older test untouched. The pawn sets it from GTArcadeCabinetProfileOn(). */
+	bool bArcadeTuning = false;
 	/** 2026-12-02 (Jake: "go left/right and pull back on the thumbstick for deeper turns"): a pad's stick is gated in a circle, so a full diagonal reads about 0.71 on each axis and
 	 *  full bank plus full pull was impossible. The fixed wing's flying stick is mapped from that circle to the square: a full diagonal gives 1.0 on both axes, a pure left, right,
 	 *  up or down is unchanged, and partial deflections keep their direction (each axis grows by the same factor, at most to 1). Fixed wing only; multirotors and the look stick
@@ -273,7 +279,9 @@ public:
 		// ARCADE: the cabinet's digital 8-way stick arrives as the arrow keys and flies through the ramped key path below with the profile's fixed rates, inside the unit circle.
 		FGTRawInput Folded;
 		const FGTRawInput& Raw = GTArcade::FoldForFlight(Device, ArcadePlayer, bFixedWing, bArcadeDevDevices, Folded);   // the booth: Raw is Device itself
-		const FGTDigitalStick Stick = Device.bArcadeProfile ? GTArcade::DigitalStick() : FGTDigitalStick();           // the booth: 7 and 8 on both axes, no unit circle
+		FGTDigitalStick Stick = Device.bArcadeProfile ? GTArcade::DigitalStick() : FGTDigitalStick();                 // the booth: 7 and 8 on both axes, no unit circle
+		const bool bTune = bArcadeTuning && Device.bArcadeProfile;   // ARCADE: ease-in, auto-level, coordinated yaw (Arcade/GTArcadeStickTuning.h)
+		if (bTune) { Stick.BankRelease = std::max(Stick.BankRelease, GTArcade::StickTuning::kRollReleasePerSecond); }
 		auto Key = [&](C Positive, C PositiveAlt, C Negative, C NegativeAlt) { return (Raw.IsDown(Positive) || Raw.IsDown(PositiveAlt) ? 1.0 : 0.0) - (Raw.IsDown(Negative) || Raw.IsDown(NegativeAlt) ? 1.0 : 0.0); };
 		double LX = 0.0, LY = 0.0, RX = 0.0, RY = 0.0;
 		ShapeStick(Raw.LeftX, Raw.LeftY, LX, LY, DeadZone, Expo);
@@ -290,8 +298,10 @@ public:
 			const double Rudder = (Raw.IsDown(C::PadRB) ? 1.0 : 0.0) - (Raw.IsDown(C::PadLB) ? 1.0 : 0.0);
 			const double LookKeyX = Key(C::KeyL, C::KeyL, C::KeyJ, C::KeyJ);
 			const double Diagonal = DiagonalScale(Stick, Right, Climb);
-			KeyRight = Ramp(KeyRight, Right * Diagonal, DeltaSeconds, Stick.BankAttack, Stick.BankRelease);
-			KeyClimb = Ramp(KeyClimb, Climb * Diagonal, DeltaSeconds, Stick.PitchAttack, Stick.PitchRelease);
+			const double AuthRight = bTune ? EaseRight.Update(GTArcade::StickTuning::SignOf(Right), DeltaSeconds) : 1.0;
+			const double AuthClimb = bTune ? EaseClimb.Update(GTArcade::StickTuning::SignOf(Climb), DeltaSeconds) : 1.0;
+			KeyRight = Ramp(KeyRight, Right * Diagonal * AuthRight, DeltaSeconds, Stick.BankAttack, Stick.BankRelease);
+			KeyClimb = Ramp(KeyClimb, Climb * Diagonal * AuthClimb, DeltaSeconds, Stick.PitchAttack, Stick.PitchRelease);
 			if (Stick.bUnitCircle) { LimitToUnitCircle(KeyRight, KeyClimb); }
 			KeyForward = Ramp(KeyForward, Speed, DeltaSeconds);
 			KeyYaw = Ramp(KeyYaw, Rudder, DeltaSeconds);
@@ -300,6 +310,7 @@ public:
 			In.Right = Clamp(LX + KeyRight);
 			In.Climb = Clamp((bInvertPitch ? -LY : LY) + (bInvertKeyPitch ? -KeyClimb : KeyClimb));
 			In.Yaw = Clamp(KeyYaw);
+			if (bTune) { In.Yaw = Clamp(KeyYaw + GTArcade::StickTuning::kYawPerRoll * In.Right); }   // coordinated yaw: the bank feeds the rudder (bounded by the aircraft's own rudder rate)
 			In.Forward = Clamp(RT - LT + KeyForward);
 			In.LookX = Clamp(RX + LookKeyX);
 			In.LookY = Clamp(RY + LookKeyY);
@@ -312,8 +323,10 @@ public:
 			const double Lift = (Raw.IsDown(C::KeySpace) || Raw.IsDown(C::KeyShift) ? 1.0 : 0.0) - (Raw.IsDown(C::KeyCtrl) ? 1.0 : 0.0);
 			const double GlanceX = Clamp((Raw.IsDown(C::PadRB) ? 1.0 : 0.0) - (Raw.IsDown(C::PadLB) ? 1.0 : 0.0) + Key(C::KeyL, C::KeyL, C::KeyJ, C::KeyJ));
 			const double Diagonal = DiagonalScale(Stick, Right, Move);
-			KeyRight = Ramp(KeyRight, Right * Diagonal, DeltaSeconds, Stick.BankAttack, Stick.BankRelease);
-			KeyForward = Ramp(KeyForward, Move * Diagonal, DeltaSeconds, Stick.PitchAttack, Stick.PitchRelease);
+			const double AuthRight = bTune ? EaseRight.Update(GTArcade::StickTuning::SignOf(Right), DeltaSeconds) : 1.0;
+			const double AuthMove = bTune ? EaseClimb.Update(GTArcade::StickTuning::SignOf(Move), DeltaSeconds) : 1.0;
+			KeyRight = Ramp(KeyRight, Right * Diagonal * AuthRight, DeltaSeconds, Stick.BankAttack, Stick.BankRelease);
+			KeyForward = Ramp(KeyForward, Move * Diagonal * AuthMove, DeltaSeconds, Stick.PitchAttack, Stick.PitchRelease);
 			if (Stick.bUnitCircle) { LimitToUnitCircle(KeyRight, KeyForward); }
 			KeyYaw = Ramp(KeyYaw, Turn, DeltaSeconds);
 			KeyClimb = Ramp(KeyClimb, Lift, DeltaSeconds);
@@ -332,7 +345,7 @@ public:
 		return In;
 	}
 
-	void Reset() { KeyForward = KeyRight = KeyYaw = KeyClimb = KeyLookX = 0.0; }
+	void Reset() { KeyForward = KeyRight = KeyYaw = KeyClimb = KeyLookX = 0.0; EaseRight.Reset(); EaseClimb.Reset(); }
 
 	/** Stick dead zone (2D radial) and trigger dead zone. */
 	static constexpr double StickDeadZone = 0.12;
@@ -404,6 +417,7 @@ private:
 	}
 
 	double KeyForward = 0.0, KeyRight = 0.0, KeyYaw = 0.0, KeyClimb = 0.0, KeyLookX = 0.0;
+	GTArcade::StickTuning::FAxisEase EaseRight, EaseClimb;   // ARCADE: how long each digital axis has been held (ease-in)
 };
 
 // ---------------------------------------------------------------------------------------------------------------------

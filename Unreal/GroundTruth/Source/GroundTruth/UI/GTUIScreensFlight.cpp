@@ -851,6 +851,16 @@ void FGTUIScreenKit::Fly()
 	DrawScorePanel();
 	DrawGatesPanel();
 	DrawRadarWarning();
+	if (L.bSkimActive)
+	{
+		// ARCADE terrain skim chip (Arcade/GTArcadeSkim.h): a fixed spot under the gate count, only while skimming. "SKIM x2.4" is the multiplier on the gate points.
+		const FPanelRect GP = GatesPanelRect();
+		const FString Chip = FString::Printf(TEXT("SKIM x%.1f"), L.SkimMultiplier);
+		const FVector2f ChipSize(GP.W, 44.0f);
+		const FVector2f ChipPos(GP.X, GP.Y + GP.H + 8.0f);
+		P.RoundRect(ChipPos, ChipSize, 10.0f, WithAlpha(Night, 0.78f), Cyan, 2.0f);
+		P.Text(Chip, EGTUIFont::Mono, 26.0f, FVector2f(ChipPos.X + 0.5f * ChipSize.X, ChipPos.Y + 8.0f), Cyan, EGTUIAlign::Center, 0.06f, true);
+	}
 
 	// The radar margin: the one number that matters when the radar is part of the run (radar rules only), above the minimap.
 	Enter(3);

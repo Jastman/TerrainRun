@@ -37,7 +37,7 @@ static_assert(GTArcade::kLocationCount <= kGTMaxFreeFlyPins, "the snapshot's pin
 namespace
 {
 	constexpr int64 GTFFWorldTerrainAssetId = 1;       // Cesium World Terrain (ion)
-	constexpr int64 GTFFOsmBuildingsAssetId = 96188;   // Cesium OSM Buildings (ion)
+	constexpr int64 GTFFGoogleAssetId = 2275207;       // Google Photorealistic 3D Tiles (ion), picture only
 
 	// The trackball's dead band. A ball at rest on a cabinet that is being leaned on reports a count now and then: it must not wake the globe (the list would lose its place
 	// and the idle return would never run). Travel starts turning the globe once this many counts arrive inside the window; while it turns, every count passes.
@@ -229,9 +229,9 @@ void AGTFlowDirector::LoadFreeFlyMission()
 	RouteExtentM = MapExtentM;
 
 	Log.SetMission(Built->MissionId, GTAircraftName(Id), false);
-	SetFreeFlyBuildings(Place.bOsmBuildings);
+	SetFreeFlyBuildings(true);   // Google Photorealistic 3D Tiles everywhere in Free Fly (picture only); no OSM layer then
 	UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY flight loaded: %s with %s, start %.0f m (ellipsoid), flat safety floor %.0f m, heading %.0f, buildings %s. No goal, no clock, no score, no terrain collision."),
-		UTF8_TO_TCHAR(Place.Name), UTF8_TO_TCHAR(GTAircraftName(Id)), Place.FloorM + Built->Spec.StartAglM, Place.FloorM, Place.HeadingDeg, Place.bOsmBuildings ? TEXT("on (picture only)") : TEXT("none"));
+		UTF8_TO_TCHAR(Place.Name), UTF8_TO_TCHAR(GTAircraftName(Id)), Place.FloorM + Built->Spec.StartAglM, Place.FloorM, Place.HeadingDeg, TEXT("Google Photorealistic (picture only)"));
 }
 
 void AGTFlowDirector::UpdateFreeFly(const FGTFlowEvents& Events)
@@ -385,28 +385,33 @@ bool AGTFlowDirector::UpdateFreeFlyPrestream(UWorld* World)
 		if (Preload.HasViews()) { Preload.Clear(World); }
 		return true;
 	}
-	const GTArcade::FLocation& Place = F.Place();
+	const GTArcade::FLocation& JetPlace = F.Place();
+	// A slow aircraft starts at the place's land point where it has one (GTArcade::PlaceFor), so the start area streams for both: the jets' point and the slow point.
+	const GTArcade::FLocation SlowPlace = GTArcade::PlaceFor(JetPlace, GTArcade::EStartClass::Multirotor);
 	constexpr double EarthR = 6378137.0;
-	const double H = FMath::DegreesToRadians(Place.HeadingDeg);
-	auto Along = [&](double AheadM, double& OutLat, double& OutLon)
+	auto AlongOf = [&](const GTArcade::FLocation& Place, double AheadM, double BackM, double& OutLat, double& OutLon)
 	{
-		OutLat = Place.LatDeg + FMath::RadiansToDegrees(FMath::Cos(H) * AheadM / EarthR);
-		OutLon = Place.LonDeg + FMath::RadiansToDegrees(FMath::Sin(H) * AheadM / (EarthR * FMath::Max(0.05, FMath::Cos(FMath::DegreesToRadians(Place.LatDeg)))));
+		const double H = FMath::DegreesToRadians(Place.HeadingDeg);
+		const double D = AheadM - BackM;
+		OutLat = Place.LatDeg + FMath::RadiansToDegrees(FMath::Cos(H) * D / EarthR);
+		OutLon = Place.LonDeg + FMath::RadiansToDegrees(FMath::Sin(H) * D / (EarthR * FMath::Max(0.05, FMath::Cos(FMath::DegreesToRadians(Place.LatDeg)))));
 	};
 	TArray<FCesiumCamera> Views;
 	FCesiumCamera C;
 	double ELat = 0.0, ELon = 0.0, ALat = 0.0, ALon = 0.0;
 	// 1. The start area from 3 km over the highest start, straight down: the coarse tiles the dive ends on.
-	Along(-1.0, ALat, ALon);
-	if (FGTWorldPreload::MakeGeoCamera(World, Place.LonDeg, Place.LatDeg, Place.HighStartM + 3000.0, ALon, ALat, Place.FloorM, 75.0, C)) { Views.Add(C); }
+	AlongOf(JetPlace, -1.0, 0.0, ALat, ALon);
+	if (FGTWorldPreload::MakeGeoCamera(World, JetPlace.LonDeg, JetPlace.LatDeg, GTArcade::StartHeightM(JetPlace, GTArcade::EStartClass::HighJet) + 3000.0, ALon, ALat, JetPlace.FloorM, 75.0, C)) { Views.Add(C); }
 	// 2. The end of the dive: behind and above a wing's start, looking down the first stretch.
-	Along(-700.0, ELat, ELon);
-	Along(400.0, ALat, ALon);
-	if (FGTWorldPreload::MakeGeoCamera(World, ELon, ELat, Place.MidStartM + 300.0, ALon, ALat, Place.FloorM, 90.0, C)) { Views.Add(C); }
+	const GTArcade::FLocation WingPlace = GTArcade::PlaceFor(JetPlace, GTArcade::EStartClass::PropWing);
+	AlongOf(WingPlace, 0.0, 700.0, ELat, ELon);
+	AlongOf(WingPlace, 400.0, 0.0, ALat, ALon);
+	if (FGTWorldPreload::MakeGeoCamera(World, ELon, ELat, GTArcade::StartHeightM(WingPlace, GTArcade::EStartClass::PropWing) + 300.0, ALon, ALat, JetPlace.FloorM, 90.0, C)) { Views.Add(C); }
 	// 3. The chase view of the lowest start (a multirotor's): the near ground in full detail.
-	Along(-150.0, ELat, ELon);
-	Along(700.0, ALat, ALon);
-	if (FGTWorldPreload::MakeGeoCamera(World, ELon, ELat, Place.LowStartM + 20.0, ALon, ALat, Place.LowStartM - 120.0, 90.0, C)) { Views.Add(C); }
+	AlongOf(SlowPlace, 0.0, 150.0, ELat, ELon);
+	AlongOf(SlowPlace, 700.0, 0.0, ALat, ALon);
+	const double LowStart = GTArcade::StartHeightM(SlowPlace, GTArcade::EStartClass::Multirotor);
+	if (FGTWorldPreload::MakeGeoCamera(World, ELon, ELat, LowStart + 20.0, ALon, ALat, LowStart - 120.0, 90.0, C)) { Views.Add(C); }
 	if (Views.Num() > 0)
 	{
 		Preload.SetViews(World, Views);
@@ -420,13 +425,20 @@ void AGTFlowDirector::SetFreeFlyBuildings(bool bWanted)
 	if (ACesium3DTileset* Old = FreeFlyBuildings.Get())
 	{
 		Old->Destroy();
-		UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY buildings removed."));
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY photorealistic tiles removed."));
 	}
 	FreeFlyBuildings = nullptr;
+	// Cesium World Terrain comes back as it was (it was only hidden, never unloaded).
+	for (const TWeakObjectPtr<ACesium3DTileset>& Hidden : FreeFlyHiddenTerrain)
+	{
+		if (ACesium3DTileset* HiddenTerrain = Hidden.Get()) { HiddenTerrain->SetActorHiddenInGame(false); }
+	}
+	FreeFlyHiddenTerrain.Reset();
 	UWorld* World = GetWorld();
-	if (!bWanted || !World || FParse::Param(FCommandLine::Get(), TEXT("GTNoScenery"))) { return; }
-	// Cesium OSM Buildings, PICTURE ONLY (no physics meshes, never sampled, never part of the flight's ground or the radar floor), set up as the Glass Canyon mission's own layer is
-	// (Look/GTFlyLookSubsystem.cpp, EnsureManhattanScenery): the same material without that mission's landmark clip and facade map, the same streaming profile.
+	if (!bWanted || !World || FParse::Param(FCommandLine::Get(), TEXT("GTNoScenery")) || FParse::Param(FCommandLine::Get(), TEXT("GTFreeFlyNoGoogle"))) { return; }
+	// Google Photorealistic 3D Tiles (ion asset 2275207), PICTURE ONLY: no physics meshes, never sampled, never part of the flight's ground or the radar floor (a Free Fly flight has a flat
+	// safety floor anyway). Set up as the missions' "google" scenery mode is (Look/GTMissionScenery.cpp SpawnTileset): the token and the ion server of the map's own Cesium World Terrain,
+	// handed over in memory (never read from a file here, never logged). Cesium World Terrain stays loaded as the terrain and floor reference but is hidden, or it would z-fight with the photogrammetry.
 	ACesium3DTileset* Terrain = nullptr;
 	for (TActorIterator<ACesium3DTileset> It(World); It; ++It)
 	{
@@ -434,54 +446,35 @@ void AGTFlowDirector::SetFreeFlyBuildings(bool bWanted)
 			&& !It->Tags.Contains(FName(TEXT("gt:brief-holo"))) && !It->Tags.Contains(FName(TEXT("gt:scenery")))) { Terrain = *It; break; }
 	}
 	ACesiumGeoreference* Geo = Terrain ? Terrain->ResolveGeoreference() : ACesiumGeoreference::GetDefaultGeoreference(World);
-	const GTArcade::FLocation& Place = Flow.GetFreeFly().Place();
-	float GroundZCm = 0.0f;
-	if (Geo) { GroundZCm = static_cast<float>(Geo->GetActorTransform().TransformPosition(Geo->TransformLongitudeLatitudeHeightPositionToUnreal(FVector(Place.LonDeg, Place.LatDeg, Place.FloorM))).Z); }
-	ACesium3DTileset* Osm = World->SpawnActorDeferred<ACesium3DTileset>(ACesium3DTileset::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	if (!Osm) { return; }
-	Osm->Tags.Add(FName(TEXT("gt:tileset:osm-buildings-picture-only")));
-	Osm->Tags.Add(FName(TEXT("gt:picture-only")));
-	Osm->Tags.Add(FName(TEXT("gt:scenery")));
-	Osm->Tags.Add(FName(TEXT("gt:freefly")));
-	Osm->SetTilesetSource(ETilesetSource::FromCesiumIon);
-	Osm->SetIonAssetID(GTFFOsmBuildingsAssetId);
+	ACesium3DTileset* Google = World->SpawnActorDeferred<ACesium3DTileset>(ACesium3DTileset::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Google) { return; }
+	Google->Tags.Add(FName(TEXT("gt:tileset:google-picture-only")));
+	Google->Tags.Add(FName(TEXT("gt:picture-only")));
+	Google->Tags.Add(FName(TEXT("gt:scenery")));
+	Google->Tags.Add(FName(TEXT("gt:freefly")));
+	Google->SetTilesetSource(ETilesetSource::FromCesiumIon);
+	Google->SetIonAssetID(GTFFGoogleAssetId);
 	if (Terrain)
 	{
-		// The same ion account as the terrain, handed from one tileset to the other in memory (never read from a file here, never logged).
 		const FString TerrainToken = Terrain->GetIonAccessToken();
-		if (!TerrainToken.IsEmpty()) { Osm->SetIonAccessToken(TerrainToken); }
-		if (Terrain->GetCesiumIonServer()) { Osm->SetCesiumIonServer(Terrain->GetCesiumIonServer()); }
+		if (!TerrainToken.IsEmpty()) { Google->SetIonAccessToken(TerrainToken); }
+		if (Terrain->GetCesiumIonServer()) { Google->SetCesiumIonServer(Terrain->GetCesiumIonServer()); }
 	}
-	if (Geo) { Osm->SetGeoreference(TSoftObjectPtr<ACesiumGeoreference>(Geo)); }
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/GroundTruth/Maps/Materials/MI_GT_OSM_Buildings_Hero.MI_GT_OSM_Buildings_Hero"));
-	if (!Base) { Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/GroundTruth/Maps/Materials/MI_GT_OSM_Buildings.MI_GT_OSM_Buildings")); }
-	if (Base)
+	if (Geo) { Google->SetGeoreference(TSoftObjectPtr<ACesiumGeoreference>(Geo)); }
+	double Sse = 16.0;
+	FParse::Value(FCommandLine::Get(), TEXT("GTFreeFlyGoogleSse="), Sse);
+	Google->SetCreatePhysicsMeshes(false);
+	Google->SetMaximumScreenSpaceError(Sse);
+	Google->MaximumCachedBytes = 512ll * 1024 * 1024;
+	Google->ShowCreditsOnScreen = true;   // Google's data attribution (the credit line of the Cesium credit system) is a condition of the data's terms
+	Google->FinishSpawning(FTransform::Identity);
+	FreeFlyBuildings = Google;
+	for (TActorIterator<ACesium3DTileset> It(World); It; ++It)
 	{
-		if (UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, Osm))
-		{
-			Mid->SetScalarParameterValue(TEXT("GroundZ"), GroundZCm);
-			Mid->SetScalarParameterValue(TEXT("ClipOn"), 0.0f);    // no landmark is cut out for a hand-built model here
-			Mid->SetScalarParameterValue(TEXT("StyleOn"), 0.0f);   // no per-building facade map either: the material's general facade
-			Mid->SetScalarParameterValue(TEXT("Dusk"), 0.08f);
-			Mid->SetScalarParameterValue(TEXT("AOAmt"), 0.25f);
-			Mid->SetScalarParameterValue(TEXT("GlassRough"), 0.10f);
-			Osm->SetMaterial(Mid);
-		}
-		else { Osm->SetMaterial(Base); }
+		ACesium3DTileset* Other = *It;
+		if (Other == Google || Other->IsHidden() || Other->Tags.Contains(FName(TEXT("gt:brief-holo"))) || Other->Tags.Contains(FName(TEXT("gt:scenery")))) { continue; }
+		if (Other->GetIonAssetID() == GTFFWorldTerrainAssetId) { Other->SetActorHiddenInGame(true); FreeFlyHiddenTerrain.Add(Other); }
 	}
-	Osm->SetCreatePhysicsMeshes(false);
-	Osm->SetMaximumScreenSpaceError(12.0);
-	Osm->MaximumCachedBytes = 256 * 1024 * 1024;
-	Osm->MaximumSimultaneousTileLoads = 16;
-	Osm->PreloadSiblings = false;
-	Osm->ForbidHoles = false;
-	Osm->LoadingDescendantLimit = 12;
-	Osm->EnforceCulledScreenSpaceError = true;
-	Osm->CulledScreenSpaceError = 64.0;
-	Osm->UseLodTransitions = false;
-	Osm->ShowCreditsOnScreen = true;
-	Osm->FinishSpawning(FTransform::Identity);
-	Osm->RefreshTileset();
-	FreeFlyBuildings = Osm;
-	UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY buildings: Cesium OSM Buildings spawned for %s (picture only, no physics; material %s)."), UTF8_TO_TCHAR(Place.Name), Base ? *Base->GetName() : TEXT("(default)"));
+	UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY photorealistic: Google Photorealistic 3D Tiles (ion %lld) spawned for %s, screen-space error %.1f, picture only (no physics); Cesium World Terrain hidden (%d actor(s)) but still the terrain reference."),
+		GTFFGoogleAssetId, UTF8_TO_TCHAR(Flow.GetFreeFly().Place().Name), Sse, FreeFlyHiddenTerrain.Num());
 }

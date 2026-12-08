@@ -56,6 +56,8 @@ public:
 	void BuildFinaleAerial(const FGTVec3& CentreM, const FGTVec3& ForwardM, double RadiusM, const FGTGeoMapper& Mapper);
 	/** False when the run has gates switched off: the rings are not drawn (the finale still is). */
 	void SetGatesDrawn(bool bDrawn) { bGatesDrawn = bDrawn; }
+	/** ARCADE, EASY missions only (Arcade/GTArcadeCamera.h ChevronTrail): a faint holographic chevron stream from the active gate to the next one, so the player can pre-align the bank. Picture only. */
+	void SetChevronTrail(bool bOn) { bChevronTrail = bOn; }
 	/** The run's gate states (the pawn calls this every frame). */
 	void ApplyStates(const std::vector<EGTGateState>& States);
 
@@ -68,6 +70,9 @@ public:
 
 private:
 	bool bFinaleSuppressed = false;
+	bool bChevronTrail = false;
+	int32 ChevronLoggedGate = -2;
+	void AppendChevronTrail(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& FromLocalCm, const FVector& ToLocalCm, const FVector& CameraLocalCm, double Now) const;
 	struct FGateFrame
 	{
 		FVector CentreLocal = FVector::ZeroVector;    // relative to the actor origin, centimetres

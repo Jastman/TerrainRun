@@ -29,6 +29,7 @@ param(
   [string[]]$EnvFile = @(),
   [switch]$NoTokens,
   [switch]$NoSymbols,
+  [switch]$IgnoreNextNotes,   # test harnesses: do not read the hand-written next.md
   [long]$MaxPartBytes = 2040109465,
   [switch]$AllowIncomplete,
   [switch]$Force,
@@ -49,6 +50,14 @@ $PackageDir = [IO.Path]::GetFullPath($PackageDir).TrimEnd("\")
 $OutDir = [IO.Path]::GetFullPath($OutDir).TrimEnd("\")
 $UpdaterScript = Join-Path $Project "Scripts\arcade_updater_win.ps1"
 $InstallScript = Join-Path $RepoRoot "windows\Install-Arcade.ps1"
+# Hand-written release notes: Docs\GroundTruth\release_notes\next.md, when it exists, IS the "What's new" of this release (plain English for players and staff), used instead of the commit
+# subjects. HTML comments in it (the how-to) are dropped. Checked first, so a forgotten template costs no time.
+$NextNotesFile = Join-Path $RepoRoot "Docs\GroundTruth\release_notes\next.md"
+$NextNotes = ""
+if (-not $IgnoreNextNotes -and (Test-Path -LiteralPath $NextNotesFile -PathType Leaf)) {
+  $NextNotes = ([IO.File]::ReadAllText($NextNotesFile) -replace '(?s)<!--.*?-->', '').Trim()
+  if ($NextNotes -match 'WRITE ME' -or $NextNotes -notmatch '(?m)^\s*[-*]\s+\S') { throw "Docs\GroundTruth\release_notes\next.md is still the template (or has no bullet): write the What's new list, or delete the file to use the commit subjects." }
+}
 . $UpdaterScript
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -242,12 +251,17 @@ try {
   $log = Invoke-GitText ("log --no-merges --pretty=format:%s " + $range)
   $subjects = @()
   if ($log.Code -eq 0 -and $log.Out) { $subjects = @($log.Out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '(?i)itsec|token' }) }
-  $notes = @("# Terrain Run ARCADE $Version", "", ("Built {0} UTC{1}." -f $built.Replace("T", " ").TrimEnd("Z"), $(if ($commit) { " from commit " + $commit.Substring(0, 7) } else { "" })), "", "## Changes", "")
-  if ($subjects.Count -gt 0) { foreach ($s in $subjects) { $notes += ("- " + $s) } } else { $notes += "- (no commit subjects found for this range: write the list by hand)" }
+  $notes = @("# Terrain Run ARCADE $Version", "", ("Built {0} UTC{1}." -f $built.Replace("T", " ").TrimEnd("Z"), $(if ($commit) { " from commit " + $commit.Substring(0, 7) } else { "" })), "")
+  if ($NextNotes) { $notes += @($NextNotes -split "\r?\n"); $notes += "" }   # the hand-written list (Docs\GroundTruth\release_notes\next.md)
+  else {
+    $notes += @("## Changes", "")
+    if ($subjects.Count -gt 0) { foreach ($s in $subjects) { $notes += ("- " + $s) } } else { $notes += "- (no commit subjects found for this range: write the list by hand)" }
+  }
   $notes += @("", "## Install", "", 'On the cabinet PC download `Install-Arcade.ps1` from this release and run it in PowerShell:', "",
               "    powershell -NoProfile -ExecutionPolicy Bypass -File Install-Arcade.ps1", "",
               "A cabinet that is already installed updates itself overnight (22:00 to 06:00 US Eastern, only while nobody is playing).", "")
   [IO.File]::WriteAllText((Join-Path $OutDir "release_notes.md"), ($notes -join "`r`n"), (New-Object Text.UTF8Encoding($false)))
+  $assetFiles += "release_notes.md"   # also an asset: a cabinet's updater saves it beside the installed version and shows it in the game's Settings screen
 
   $sums = @(); $assetBytes = 0L; $feedAssets = @()
   foreach ($a in $assetFiles) {

@@ -21,6 +21,8 @@ struct FGTBoostMeter
 	/** The boost actually applied this tick, 0..1 (0 while locked or off the throttle). */
 	double Intensity = 0.0;
 	double SinceBoostSeconds = 1.0e9;
+	/** ARCADE terrain skim: how many times faster the bar refills (1 = as always). Set by the run each tick. */
+	double RefillRateScale = 1.0;
 
 	bool IsEnabled() const { return BoostSeconds > 0.0; }
 	bool IsActive() const { return Intensity > 0.0; }
@@ -62,7 +64,7 @@ struct FGTBoostMeter
 			SinceBoostSeconds += Dt;
 			if (SinceBoostSeconds >= RefillDelaySeconds)
 			{
-				Energy = RefillSeconds > 0.0 ? GT::Clamp(Energy + Dt / RefillSeconds, 0.0, 1.0) : 1.0;
+				Energy = RefillSeconds > 0.0 ? GT::Clamp(Energy + Dt * RefillRateScale / RefillSeconds, 0.0, 1.0) : 1.0;
 			}
 			if (bLocked && Energy >= 1.0) { bLocked = false; }
 		}

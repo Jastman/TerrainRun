@@ -191,3 +191,45 @@ GT_TEST(relay_mast_components_carry_metadata_and_the_scan_steps_through_them)
 	GT_CHECK_EQ(GTScanComponentIndex(1.0, 4), 3);
 	GT_CHECK_EQ(GTScanComponentIndex(0.9, 0), -1);
 }
+
+// 2026-12-08: the Drop comes down from space NORTH UP and EAST RIGHT (the Choose globe's orientation), whatever the launch heading, and only turns to the heading in the last stretch.
+GT_TEST(drop_from_space_is_north_up_east_right_and_turns_to_the_heading_only_at_the_end)
+{
+	const FGTVec3 Start(0.0, 0.0, 10.0);
+	const double Headings[] = {0.0, 41.0, 90.0, 180.0, 270.0, 285.0, 359.0};
+	for (const double HeadingDeg : Headings)
+	{
+		const double H = GT::DegToRad(HeadingDeg);
+		for (int I = 0; I <= 100; ++I)
+		{
+			const double T = I / 100.0;
+			const FGTChaseCameraPose P = GTShots::Drop(Start, H, 2500000.0, 600.0, 300.0, T);
+			GT_CHECK(!P.UpDir.ContainsNaN());
+			if (T <= 0.6)
+			{
+				// Still high above the region: straight down, up = north, so screen-right (forward x up, the right-handed ENU) = east.
+				GT_CHECK_NEAR(P.UpDir.X, 0.0, 1e-9);
+				GT_CHECK_NEAR(P.UpDir.Y, 1.0, 1e-9);
+				if (T < 0.3)
+				{
+					GT_CHECK(P.ForwardDir.Z < -0.99);
+					const FGTVec3 Right = P.ForwardDir.Cross(P.UpDir);
+					GT_CHECK(Right.X > 0.99);   // east on the right
+				}
+			}
+		}
+		const FGTChaseCameraPose End = GTShots::Drop(Start, H, 2500000.0, 600.0, 300.0, 1.0);
+		GT_CHECK_NEAR(End.UpDir.X, std::sin(H), 1e-6);   // heading up at the very end (the camera looks along it)
+		GT_CHECK_NEAR(End.UpDir.Y, std::cos(H), 1e-6);
+	}
+	// The turn takes the short way: a launch heading of 285 degrees turns 75 degrees to the west, never 285 to the east, and never passes through a flip.
+	double Last = 0.0;
+	for (int I = 60; I <= 100; ++I)
+	{
+		const double Az = GTShots::DropUpAzimuthRadians(GT::DegToRad(285.0), I / 100.0);
+		GT_CHECK(Az <= Last + 1e-12 && Az >= GT::DegToRad(-75.0) - 1e-9);
+		Last = Az;
+	}
+	GT_CHECK_NEAR(GTShots::DropUpAzimuthRadians(GT::DegToRad(285.0), 1.0), GT::DegToRad(-75.0), 1e-9);
+	GT_CHECK_NEAR(GTShots::DropUpAzimuthRadians(GT::DegToRad(41.0), 0.5), 0.0, 1e-12);
+}

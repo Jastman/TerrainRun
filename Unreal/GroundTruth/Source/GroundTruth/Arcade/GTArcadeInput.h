@@ -69,10 +69,11 @@ public:
 			FGTArcadePlayerInput& Side = Out.Player[P];
 			// With the cabinet profile on, the fold inside each mapper picks this side. Without it there is one set of devices and it belongs to whoever has the development devices.
 			const FGTRawInput& Source = (Device.bArcadeProfile || bDevDevices[P]) ? Device : None;
+			const bool bStaffHeld = Device.bArcadeProfile && GTArcade::StaffModifierDown(Device);   // ADMIN A held: the Settings combo, no player control counts
 			Side.Flow = FlowMappers[P].Update(Source);
 			Side.Pilot = FlightMappers[P].Update(Source, bFixedWing[P], DeltaSeconds);
 			bool bStart = false, bCoin = false;
-			if (Device.bArcadeProfile)
+			if (Device.bArcadeProfile && !bStaffHeld)
 			{
 				using namespace GTArcade;
 				Side.StickX = (Device.IsDown(SideControl(P, SideRight)) ? 1 : 0) - (Device.IsDown(SideControl(P, SideLeft)) ? 1 : 0);

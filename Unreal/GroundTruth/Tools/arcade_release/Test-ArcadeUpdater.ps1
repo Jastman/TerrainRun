@@ -165,7 +165,7 @@ try {
   foreach ($b in $Tags.Keys) {
     $pkg = New-FakePackage $b ([string]$Broken[$b])
     $Feeds[$b] = Join-Path $WorkDir ("feed-" + $b)
-    $a = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $ReleaseScript + '"'), "-Version", $Tags[$b], "-PackageDir", ('"' + $pkg + '"'), "-OutDir", ('"' + $Feeds[$b] + '"'), "-MaxPartBytes", "1048576", "-AllowIncomplete", "-NoLock")
+    $a = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $ReleaseScript + '"'), "-IgnoreNextNotes", "-Version", $Tags[$b], "-PackageDir", ('"' + $pkg + '"'), "-OutDir", ('"' + $Feeds[$b] + '"'), "-MaxPartBytes", "1048576", "-AllowIncomplete", "-NoLock")
     if ($b -eq "E") { $a += "-NoTokens" } else { $a += @("-TokenDir", ('"' + (New-FakeTokens $b) + '"')) }
     if ($b -eq "B") { $envFile = Join-Path $WorkDir "cabinet.env"; [IO.File]::WriteAllText($envFile, "# test`nexport GT_SPLAT_ION_TOKEN=`"DUMMY-ENV-B`"`n"); $a += @("-EnvFile", ('"' + $envFile + '"')) }
     $psi = New-Object Diagnostics.ProcessStartInfo($PS, ($a -join " ")); $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true
@@ -451,6 +451,32 @@ if ($ok) { "TOKENS-OK" }
   $log = [IO.File]::ReadAllText((Join-Path $Inst "Updates\updater.log"))
   Check ($script:Launches -eq 2 -and (Get-InstalledVersion $Inst).tag -eq $Tags.H -and (Get-TreeHash $Inst) -eq $before -and $log -match "failed and was undone" -and $log -match "before launch: swap undone") "undone, tried once more at the restart, undone again: the game is started again as it was, byte for byte"
   Check ($u.QuitRequests -eq 1 -and $u.Seen.ContainsKey("backoff") -and (Get-ArcadeUpdateState $Inst).phase -eq "staged" -and (Test-Path (Join-Path $Inst ("Updates\" + $Tags.I + "\staged.ok")))) "idle again for 700 s, it is not asked to leave a second time that night; release I stays staged"
+
+  Section "the game's Settings screen: check now, install now, and the state file"
+  $reqFile = Join-Path $Inst "GroundTruth\Saved\arcade_update_request.json"; $stateFile = Join-Path $Inst "GroundTruth\Saved\arcade_update_state.json"
+  $realNow = { [long][Math]::Floor(([DateTime]::UtcNow - (New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc))).TotalSeconds) }
+  [void][IO.Directory]::CreateDirectory((Split-Path -Parent $reqFile))
+  $u = New-TestUpdater $Feeds.I $OUT 8 $true
+  $n1 = & $realNow
+  [IO.File]::WriteAllText($reqFile, ('{"action":"check","utc_unix":' + $n1 + '}'))
+  [void](Invoke-ArcadeUpdateTick $u)
+  $stt = Read-ArcadeJson $stateFile
+  Check ((-not (Test-Path $reqFile)) -and $stt -and $stt.currentTag -eq $Tags.H -and $stt.latestTag -eq $Tags.I -and $stt.updateAvailable -eq $true -and [long]$stt.handledRequestUtc -eq $n1 -and $stt.phase -eq "idle" -and -not $stt.error -and $stt.lastCheckedUtc -and $stt.lastUpdatedUtc) "13:00 Eastern: a check request is answered at once (request gone; current H, latest I, update available, last updated and last checked set)"
+  Check ($stt -and $stt.notesPath -and (Test-Path -LiteralPath $stt.notesPath) -and ([IO.File]::ReadAllText($stt.notesPath) -match "Terrain Run ARCADE")) "and the newest release's notes are saved and named in the state file"
+  [IO.File]::WriteAllText($reqFile, ('{"action":"format","utc_unix":' + ($n1 + 1) + '}'))
+  [void](Invoke-ArcadeUpdateTick $u)
+  $stt = Read-ArcadeJson $stateFile
+  Check ((-not (Test-Path $reqFile)) -and [long]$stt.handledRequestUtc -eq $n1 -and (Get-InstalledVersion $Inst).tag -eq $Tags.H) "a request with another action (or one older than 15 minutes) is dropped and answered with nothing"
+  [IO.File]::WriteAllText($reqFile, ('{"action":"install","utc_unix":' + ($n1 + 2) + '}'))
+  [void](Invoke-ArcadeUpdateTick $u)
+  $stt = Read-ArcadeJson $stateFile
+  Check ([long]$stt.handledRequestUtc -eq ($n1 + 2) -and (Get-ArcadeUpdateState $Inst).install_now_unix -gt 0 -and $stt.phase -eq "downloading") "an install request, outside the night window, arms update-now (state: downloading)"
+  $r = Invoke-ArcadeUpdateBeforeLaunch $u
+  Check ($r.Applied -and (Get-InstalledVersion $Inst).tag -eq $Tags.I -and -not (Get-ArcadeUpdateState $Inst).install_now_unix) "with nobody there, the staged release goes in at the next start although it is 13:00 Eastern, and the flag is spent"
+  Check ((Test-Path (Join-Path $Inst "release_notes.md")) -and ([IO.File]::ReadAllText((Join-Path $Inst "release_notes.md")) -match $Tags.I) -and (Get-ArcadeUpdateState $Inst).last_updated_unix -gt 0) "the notes of the installed version sit beside it (release_notes.md) and the update time is kept"
+  [void](Invoke-ArcadeUpdateTick $u)
+  $stt = Read-ArcadeJson $stateFile
+  Check ($stt.currentTag -eq $Tags.I -and $stt.updateAvailable -eq $false -and $stt.lastUpdatedUtc) "and the state file then says current I, nothing newer"
 
   Section "a reader never keeps the game from replacing its status file"
   $sf = Join-Path $WorkDir "share.json"; [IO.File]::WriteAllText($sf, '{"utc_unix":1}')

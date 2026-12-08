@@ -1967,6 +1967,20 @@ void ACesium3DTileset::updateLastViewUpdateResultState(
     const Cesium3DTilesSelection::ViewUpdateResult& result) {
   TRACE_CPUPROFILER_EVENT_SCOPE(Cesium::updateLastViewUpdateResultState)
 
+  {
+    // TERRAIN RUN ARCADE patch: count the tiles that newly entered the rendered set this frame (a pointer hash each; a few hundred a frame).
+    TSet<const void*> Now;
+    Now.Reserve(static_cast<int32>(result.tilesToRenderThisFrame.size()));
+    for (const auto& pTile : result.tilesToRenderThisFrame) {
+      const void* Key = pTile.get();
+      Now.Add(Key);
+      if (!this->_gtPrevRenderedTiles.Contains(Key)) {
+        ++GTTilesNewlyRenderedTotal;
+      }
+    }
+    this->_gtPrevRenderedTiles = MoveTemp(Now);
+  }
+
   if (this->DrawTileInfo) {
     const UWorld* World = GetWorld();
     check(World);

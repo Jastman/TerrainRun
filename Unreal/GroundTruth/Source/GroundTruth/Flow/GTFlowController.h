@@ -79,7 +79,9 @@ struct FGTFlowConfig
 	double FlyNominalSeconds = 47.0;
 	double FlyHardCapSeconds = 160.0;         // safety net above the core's own run limit (150 s)
 	bool bFlyAgainOnCrash = true;             // Debrief after a crash: confirm = fly again (the unattended autopilot sets this false so a soak test cannot loop)
-	double CrashBeatSeconds = 1.8;            // a crash stays in the Fly view this long (impact effect, CRASHED text) before the Debrief
+	bool bInstantRetry = false;               // ARCADE (2026-12-08): Fly again goes straight back to Fly at the start (no Brief, no Launch, no countdown, no reload); the crash screen's button 2 held RetryHoldSeconds does the same
+	double RetryHoldSeconds = 1.0;
+	double CrashBeatSeconds = 1.8;           // a crash stays in the Fly view this long (impact effect, CRASHED text) before the Debrief
 	double ScanSeconds = 8.0;
 	bool bAcquisitionEnabled = true;          // false: Fly Complete goes straight to the Scan, as before the acquisition existed
 	FGTAcqConfig Acquisition;                 // timings, pool, mode, scoring and labels (data)
@@ -134,6 +136,7 @@ struct FGTFlowInput
 	bool bReplayRate = false;     // cycles 1x, 2x, 4x
 	int ReplayScrub = 0;          // held: -1 back, +1 forward
 	bool bBack = false;           // B or Esc: the loop has no use for it today (quit is the input layer's)
+	bool bBackHeld = false;       // ARCADE: the Back button (pad B, or the cabinet's button 2) is DOWN this frame (not an edge): the crash screen's hold-to-retry
 	bool bOpenSettings = false;   // Tab, or the pad's Start alone: the director opens the settings menu (never the controller's business)
 	int SelectIndex = -1;         // pointer: choose aircraft card N (Choose)
 	int ChoosePin = -1;           // pointer: highlight location row N (Choose; the director consumes it, the controller never sees it)
@@ -158,7 +161,8 @@ struct FGTFlowInput
 struct FGTFlowHostStatus
 {
 	bool bMissionReady = false;     // the mission for the chosen aircraft is loaded (Drop waits for this)
-	bool bWorldReady = true;        // the world load gate (Flow/GTLoadGate.h) is open: terrain, buildings and the hologram are fully loaded. While false the Wall and the Drop hold (their clocks stay at 0) and the loading screen covers them. True by default so hosts without a gate behave as before.
+	bool bLaunchIntro = false;      // ARCADE: the ghost intro (the camera on the ghost aircraft, SCORE TO BEAT) is running: the Launch clock holds at 0 until it ends
+	bool bWorldReady = true;       // the world load gate (Flow/GTLoadGate.h) is open: terrain, buildings and the hologram are fully loaded. While false the Wall and the Drop hold (their clocks stay at 0) and the loading screen covers them. True by default so hosts without a gate behave as before.
 	bool bMissionFailed = false;
 	bool bRunFinished = false;      // the core's run ended
 	EGTRunOutcome Outcome = EGTRunOutcome::None;
@@ -185,6 +189,7 @@ struct FGTFlowEvents
 	bool bAbortRun = false;         // Fly hit the hard cap: the host must end the run (timed out)
 	bool bEndFreeFlight = false;    // ARCADE Free Fly: the flight ended (Back, its time limit, or the run stopped): the host stops the aircraft and records nothing (no score, no board row)
 	bool bFlyAgain = false;         // Debrief after a crash, confirm: back to the Brief with the same mission; the host resets the run
+	bool bInstantRetry = false;     // with bFlyAgain, ARCADE: the state is already Fly; the host resets the run and starts it in the same tick (no Brief, no Launch)
 	bool bBeginAcquire = false;     // enter Acquire: time dilation, rail camera, rings (v2); the sequence is in GetAcquisitionResult()
 	bool bBeginScan = false;        // enter Scan
 	std::array<FGTAcqCueEvent, GTAcqMaxCuesPerTick> AcqCues{}; // feedback cues this tick (Acquire only), in order: the host plays each as picture + sound + rumble
@@ -625,6 +630,7 @@ public:
 			}
 			break;
 		case EGTFlowState::Launch:
+			if (Host.bLaunchIntro) { StateSeconds = 0.0; break; }   // ARCADE ghost intro: the pre-flight and the countdown start when the camera is back behind the player
 			if (StateSeconds >= Config.LaunchPreflightSeconds + Config.LaunchCountSeconds)
 			{
 				Events.bStartRun = true;
@@ -1044,6 +1050,19 @@ private:
 			if (ReplayTime > FlightLength) { ReplayTime = 0.0; }
 			if (ReplayTime < 0.0) { ReplayTime = 0.0; }
 		}
+		// ARCADE: button 2 (Back) held for RetryHoldSeconds on the crash screen is a retry too; counted from the end of the guard, on the crash screen only.
+		const bool bCrashRetry = Host.Outcome == EGTRunOutcome::Crashed && Config.bFlyAgainOnCrash && !Finished.empty();
+		if (bCrashRetry && Config.bInstantRetry && StateSeconds >= Config.DebriefGuardSeconds && Input.bBackHeld) { RetryHoldElapsed += Dt; } else { RetryHoldElapsed = 0.0; }
+		if (bCrashRetry && Config.bInstantRetry && ((Input.bConfirm && StateSeconds >= Config.DebriefGuardSeconds) || RetryHoldElapsed >= Config.RetryHoldSeconds))
+		{
+			// "Fly again", instantly: the mission is loaded and the world is warm, so the run starts again at once; the host resets the run, the ghost and the clock.
+			RetryHoldElapsed = 0.0;
+			Events.bFlyAgain = true;
+			Events.bInstantRetry = true;
+			Events.bStartRun = true;
+			Move(EGTFlowState::Fly, Events);
+			return;
+		}
 		if (Input.bConfirm && StateSeconds >= Config.DebriefGuardSeconds && Host.Outcome == EGTRunOutcome::Crashed && Config.bFlyAgainOnCrash && !Finished.empty())
 		{
 			// "Fly again": the same aircraft and mission, straight to the Brief (which skips Drop -> Launch since the mission is already loaded).
@@ -1083,7 +1102,8 @@ private:
 			if (Input.bBack && Cursor > 0) { --Cursor; DebriefIdleSeconds = 0.0; return; }
 		}
 		const bool bConfirmed = Input.bConfirm && bGuardOver;
-		const bool bLeft = Input.bBack && bGuardOver && !DebriefTakesInitials(Host.Outcome);   // nothing to sign (a crash, a lock, a time-out): Back leaves for the Wall
+		const bool bBackIsRetry = Config.bInstantRetry && Host.Outcome == EGTRunOutcome::Crashed && Config.bFlyAgainOnCrash && !Finished.empty();   // ARCADE: on the crash screen Back is the hold-to-retry (TickDebrief), not a way out
+		const bool bLeft = Input.bBack && bGuardOver && !bBackIsRetry && !DebriefTakesInitials(Host.Outcome);   // nothing to sign (a crash, a lock, a time-out): Back leaves for the Wall
 		const bool bTimedOut = Config.PostMissionReturnSeconds <= 0.0 && DebriefIdleSeconds >= Config.DebriefSeconds;
 		if (bConfirmed || bLeft || bTimedOut)
 		{
@@ -1159,5 +1179,6 @@ private:
 	bool bSkipBoardRecord = false;
 	// [Gemini GEM-R2] True while Brief was entered from Debrief crash-retry (mission already loaded; confirming skips Drop straight to Launch).
 	bool bFlyAgainPending = false;
+	double RetryHoldElapsed = 0.0;
 	int AttractMissionIndex = 0;
 };

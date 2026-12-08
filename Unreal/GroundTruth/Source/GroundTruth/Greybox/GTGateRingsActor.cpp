@@ -3,6 +3,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GroundTruth.h"
+#include "Arcade/GTArcadeCamera.h"
 #include "Greybox/GTCueMeshComponent.h"
 #include "Greybox/GTFlightCueLogic.h"
 #include "Greybox/GTFlightCuesSubsystem.h"
@@ -553,6 +554,12 @@ void AGTGateRingsActor::Tick(float DeltaSeconds)
 			}
 		}
 	}
+	// ARCADE (EASY missions): the chevron stream from the active gate to the next one in the sequence.
+	if (bChevronTrail && bGatesDrawn && !bOverview && Next != INDEX_NONE && Next >= 0 && Next < Frames.Num() && Hint != INDEX_NONE && Hint >= 0 && Hint < Frames.Num() && Hint != Next)
+	{
+		AppendChevronTrail(Vertices, Indices, Frames[Next].CentreLocal, Frames[Hint].CentreLocal, CameraLocation - Origin, Now);
+		if (ChevronLoggedGate != Next) { ChevronLoggedGate = Next; UE_LOG(LogGroundTruth, Display, TEXT("GTCHEVRON trail from gate %d to gate %d (%.0f m apart), %d vertices in the mesh so far."), Next, Hint, FVector::Dist(Frames[Next].CentreLocal, Frames[Hint].CentreLocal) / 100.0, Vertices.Num()); }
+	}
 	// [Gemini GEM-R2] Keep the green finale dome/beacon visible throughout Fly (even after the target splat streams in ~1 km out) so players always see the finish zone; it clears automatically when Fly ends or when bFinaleSuppressed is set.
 	// 2026-12-01 (Jake: the dome showed early, while he still had to turn away from it for the remaining gates): in Fly it appears only once the next open gate is one
 	// of the last two (or no gate is left open, or there are no gates); the pre-run overview still shows it.
@@ -567,4 +574,34 @@ void AGTGateRingsActor::Tick(float DeltaSeconds)
 	}
 	Mesh->SetWorldLocation(Origin);
 	Mesh->SetMesh(MoveTemp(Vertices), MoveTemp(Indices));
+}
+
+void AGTGateRingsActor::AppendChevronTrail(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& FromLocalCm, const FVector& ToLocalCm, const FVector& CameraLocalCm, double Now) const
+{
+	// The stream is a pure function of time and the camera (Arcade/GTArcadeCamera.h): metres in the mesh's own local frame (Unreal axes; only "up" matters, and it is +Z in both).
+	std::vector<GTArcade::FChevron> Chevrons;
+	GTArcade::ChevronTrail(FGTVec3(FromLocalCm.X, FromLocalCm.Y, FromLocalCm.Z) / 100.0, FGTVec3(ToLocalCm.X, ToLocalCm.Y, ToLocalCm.Z) / 100.0,
+		FGTVec3(CameraLocalCm.X, CameraLocalCm.Y, CameraLocalCm.Z) / 100.0, Now, GTArcade::FChevronConfig(), Chevrons);
+	const auto Cm = [](const FGTVec3& P) { return FVector3f(static_cast<float>(P.X * 100.0), static_cast<float>(P.Y * 100.0), static_cast<float>(P.Z * 100.0)); };
+	for (const GTArcade::FChevron& V : Chevrons)
+	{
+		const FGTVec3 Tip = V.PositionM + V.Dir * V.DepthM;
+		const FGTVec3 WingL = V.PositionM - V.Side * V.HalfWidthM;
+		const FGTVec3 WingR = V.PositionM + V.Side * V.HalfWidthM;
+		const FGTVec3 Back = V.Dir * V.ThicknessM;
+		// Holographic cyan-white: brightest at the tip, the arms trail off to a third of it.
+		const FColor TipColour = ToColour(0.80f, 1.0f, 1.0f, V.Alpha);
+		const FColor WingColour = ToColour(0.35f, 0.90f, 1.0f, V.Alpha * 0.45f);
+		const FGTVec3 Pts[2][4] = { { Tip, WingL, WingL - Back, Tip - Back }, { Tip, WingR, WingR - Back, Tip - Back } };
+		for (int Arm = 0; Arm < 2; ++Arm)
+		{
+			const uint32 First = static_cast<uint32>(Vertices.Num());
+			FGTCueVertex Vx;
+			Vx.Position = Cm(Pts[Arm][0]); Vx.Color = TipColour; Vertices.Add(Vx);
+			Vx.Position = Cm(Pts[Arm][1]); Vx.Color = WingColour; Vertices.Add(Vx);
+			Vx.Position = Cm(Pts[Arm][2]); Vx.Color = WingColour; Vertices.Add(Vx);
+			Vx.Position = Cm(Pts[Arm][3]); Vx.Color = TipColour; Vertices.Add(Vx);
+			Indices.Append({First, First + 1, First + 2, First, First + 2, First + 3});
+		}
+	}
 }

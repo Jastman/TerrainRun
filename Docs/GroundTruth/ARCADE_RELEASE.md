@@ -17,8 +17,16 @@ Tags are `arcade-<yyyy.mm.dd>-<n>` (for example `arcade-2026.12.07-1`); the upda
 1. `windows\Build-Arcade.ps1`, then check the icon: `python -I Unreal\GroundTruth\Tools\arcade_release\check_exe_icon.py Saved\Packaged\TerrainRun-ARCADE\Windows\TerrainRunARCADE.exe` must say MATCH.
 2. `powershell -NoProfile -ExecutionPolicy Bypass -File windows\Release-Arcade.ps1 -Version arcade-<yyyy.mm.dd>-<n>`
    It refuses when the packaged exe is missing or running, and holds the arcade build and run locks while it reads the package.
-3. Read `release_notes.md` (commit subjects since the last `arcade-*` tag) and edit it by hand if needed.
+3. Read `release_notes.md` in the output folder. It is the hand-written `Docs\GroundTruth\release_notes\next.md` when that file exists (see "Release notes" below), else the commit subjects since the last `arcade-*` tag.
 4. Publish with the `gh release create ...` line the script prints (it lists every file to upload; `latest.json` stays local).
+
+### Release notes (5 lines)
+
+1. Before cutting, edit `Docs\GroundTruth\release_notes\next.md`: a short "What's new" bullet list in plain English for players and staff (3 to 8 bullets, what they will notice, no code words).
+2. Replace every `WRITE ME` line; `Release-Arcade.ps1` refuses to run while one is left, and without `next.md` it falls back to the raw commit subjects.
+3. The script wraps your text with the title, build time and install steps into `release_notes.md`, uploads it as an asset, and the `gh release create` line uses it as the release text.
+4. A cabinet's updater saves that file as `<install>\release_notes.md` beside the installed version; the game's Settings screen shows it under WHAT'S NEW (the Install part is left out).
+5. After publishing, move `next.md` to `release_notes\<tag>.md` and put the template back.
 
 The bundle is the package without `GroundTruth\Saved`, `Engine\Saved` and any tile cache, plus `Launcher\`, `Icon\`, `Tokens\` and `version.json`.
 It travels as zip parts whose paths start at the install folder:
@@ -97,6 +105,21 @@ A release's `Launcher\` scripts are used from the launcher's own next start (the
 and watches the new game with it. A release whose launcher scripts do not parse is refused before any swap; a release that fails its checks three times
 is not tried again.
 
+### Settings and update now (the game's staff screen)
+
+The staff open Settings with a deliberate hold: **ADMIN A + P1 coin + P2 coin together for 3 s, ADMIN B not pressed** (Arcade/GTArcadeSettings.h; every player control is ignored while ADMIN A is held alone).
+It never collides with the staff exit (both admin buttons for 2 s). The old SETTINGS chip, Tab and the pad's Start open nothing while the cabinet profile is on. It opens only on a menu screen
+(never in a flight, loading or the attract demo) and closes with button 2 or after 60 s without a touch. The UPDATES section shows APP VERSION (the tag of `version.json`, or `dev`), LAST UPDATED, LAST CHECKED,
+CHECK FOR UPDATES, INSTALL UPDATE (only when a newer release is known) and the newest release notes (scroll with the stick, left and right). MORE SETTINGS is the booth's volume and control rows.
+
+The game never runs PowerShell. Two files in `GroundTruth\Saved`, answered by the launcher's updater within its tick (2 s):
+- `arcade_update_request.json`, game to updater: `{"action":"check"|"install","utc_unix":N}`. The updater deletes it once read (older than 15 min: ignored).
+- `arcade_update_state.json`, updater to game, polled about once a second while Settings is open: `currentTag`, `lastUpdatedUtc`, `lastCheckedUtc`, `latestTag`, `updateAvailable`, `notesPath`, `error`,
+  `phase` (`idle`, `checking`, `downloading`, `ready`), `installReady`, `handledRequestUtc` (the `utc_unix` of the last request answered), `utc_unix`. No answer within 20 s shows "start the game with the launcher".
+- `check` asks the release list at once, at any hour, and saves the newest release's notes (`Updates\notes\<tag>.md`). `install` is the staff's "update now": no night window, no idle time, but only while the game is on a
+  menu screen. The updater downloads and verifies in the background (`phase` = `downloading`); when staged it reports `ready` and the GAME leaves by itself (its Settings screen is open, so nobody is flying);
+  `Invoke-ArcadeUpdateAfterExit` takes that exit as honoured, swaps the files in and starts the game again. A failure shows on the screen and the flag is dropped. When it applies a release the updater copies the notes to `<install>\release_notes.md`.
+
 ## 4. The swap and the rollback
 
 The swap is a list of renames on one volume, written to `Updates\swap.journal.json` first: the installed entries go to `Previous\`, the staged ones come in.
@@ -141,3 +164,11 @@ copies of the token files.
 The game's rules are plain C++ tests: `Source\GroundTruthTests\Test_ArcadeStatus.cpp` (19).
 Not covered: a download from GitHub itself (the release list was read from the real API; the asset download ran against the local server only), a
 rollback with the real game (stand-in only), full screen, the cabinet's own hardware.
+
+## 6. Render quality (weak cabinet PC)
+
+- Start the game with `-GTRenderQuality=fast|balanced|high` (default `balanced`; live equivalent: console variable `gt.Render.Quality` 0|1|2). Only TerrainRunARCADE.exe reads it; the booth exe renders as before.
+- `balanced` (80 %) is the default and was measured (RTX 5070 Laptop, 1080p, Waimea flight: about 8 ms GPU, 5.5 ms render thread, 6 ms game thread against 16.7 ms). `fast` (about 2 ms less GPU) renders at 62 % (TSR upscale), drops Lumen reflections and the water mask shading, and takes the lighter shadow pool: use it when a Fly stays above 16.7 ms. `high` renders at 100 % with more shadow pages and 16x anisotropy (about 2 ms more GPU than balanced: only for a stronger PC).
+- Water: Cesium World Terrain's water mask is shaded as sea (waves, tint, foam, sun glitter) on the missions (measured: no frame-time cost), and Free Fly coasts get a sea plane drawn over Google's patchy flat sea (+0.5 ms GPU; seen and tuned over New York only: Rio, Hong Kong, Dubai, Milford Sound and Aurlandsfjord use probed heights, +3.5 m cover bias, `gt.Water.SeaBiasM`, not yet looked at). `-GTNoWater` and `-GTNoSea` (or `gt.Water.Mask 0`, `gt.Water.Sea 0`) switch each off.
+- The tier's console variables are one table in `Source\GroundTruth\Arcade\GTArcadeRenderQuality.cpp`; the water assets are built by `Scripts\look_water.py` (editor script, `windows\Run-EditorScript.ps1`).
+- `-GTQuality=low|med|high` is the older Cesium terrain tier (tile error, cache) and is unrelated: leave it unset.

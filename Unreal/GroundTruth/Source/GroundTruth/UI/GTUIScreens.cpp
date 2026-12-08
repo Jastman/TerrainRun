@@ -4,6 +4,7 @@
 #include "Scoring/GTScoring.h"
 #include "Arcade/GTArcadeGuest.h"
 #include "Arcade/GTArcadeModes.h"
+#include "Arcade/GTArcadeStickTuning.h"
 #include "Arcade/GTArcadeTitle.h"
 #include "Arcade/GTArcadeUnlocks.h"
 #include "Arcade/GTArcadePressStart.h"
@@ -151,7 +152,8 @@ void FGTUIScreenKit::Footer()
 	// shrunk (never cut) until it fits the three lines above the disclaimer.
 	// (The baked Sentinel-2 basemap credit is drawn once, inside the map's bottom edge, not repeated here: map pass 2026-11-12.)
 	// Jake, 2026-11-29: no data-credit line during the mission or after it (takeoff beat to Recap). The menu screens keep it, as does the engine's band there.
-	const bool bNoCreditLine = S.State == EGTFlowState::Launch || S.State == EGTFlowState::Fly || S.State == EGTFlowState::Acquire || S.State == EGTFlowState::Scan
+	// ARCADE Free Fly shows Google Photorealistic 3D Tiles: their data attribution is a condition of the terms, so a free flight keeps the credit line in Launch and Fly (2026-12-08).
+	const bool bNoCreditLine = ((S.State == EGTFlowState::Launch || S.State == EGTFlowState::Fly) && !S.Session.bFreeFly) || S.State == EGTFlowState::Acquire || S.State == EGTFlowState::Scan
 		|| S.State == EGTFlowState::Debrief || S.State == EGTFlowState::Recap
 		|| S.FreeFly.bAircraftActive;   // ARCADE aircraft select: the hangar picture covers the globe, so no Cesium data is on screen
 	const FString Credit = (S.Mission.bValid && !bNoCreditLine) ? U(S.Mission.Attribution) : FString();
@@ -166,6 +168,8 @@ void FGTUIScreenKit::Footer()
 			if (Lines.Num() <= kFooterMaxLines) { break; }
 		}
 		float Ya = AttributionTop - kFooterLine * static_cast<float>(Lines.Num());
+		// Credit at about 50 percent over a subtle bottom vignette: legible, but it does not compete with the UI (legal wording unchanged).
+		P.Gradient(FVector2f(0.0f, kDesignHeight - 230.0f), FVector2f(kDesignWidth, 230.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.40f), true);
 		// Over live terrain (Fly, Acquire, Scan) the credit sits on the scene: a dark strip behind it and brighter text keep the ODbL/data credit readable.
 		const EGTFlowState Fs = S.State;
 		const bool bOverScene = Fs == EGTFlowState::Fly || Fs == EGTFlowState::Acquire || Fs == EGTFlowState::Scan;
@@ -175,7 +179,7 @@ void FGTUIScreenKit::Footer()
 		}
 		for (const FString& Line : Lines)
 		{
-			P.Text(Line, EGTUIFont::Sans, Px, FVector2f(0.5f * kDesignWidth, Ya), WithAlpha(bOverScene ? Label : Mute, bOverScene ? 0.95f : 0.78f), EGTUIAlign::Center);
+			P.Text(Line, EGTUIFont::Sans, Px, FVector2f(0.5f * kDesignWidth, Ya), WithAlpha(bOverScene ? Label : Mute, 0.5f), EGTUIAlign::Center);
 			Ya += kFooterLine;
 		}
 		P.SetSmallTextAllowed(false);
@@ -190,7 +194,7 @@ void FGTUIScreenKit::Footer()
 void FGTUIScreenKit::DevHints()
 {
 	using namespace GTUI;
-	if (!X.bShowQuitHint && !X.bShowSettingsHint) { return; }
+	if (!X.bShowSettingsHint) { return; }   // ARCADE: the chip is the settings chip only (there is no separate quit hint); the cabinet profile turns it off
 	P.ClearGroup();
 	// One button, only where the menu can open (the menu screens, not loading, not the idle demo): "SETTINGS" and the key that opens it (TAB, or the
 	// pad's menu button drawn as three bars). Quit lives inside Settings now, so there is no separate quit hint.
@@ -219,6 +223,7 @@ void FGTUIScreenKit::DevHints()
 void FGTUIScreenKit::SettingsMenu()
 {
 	if (!S.bSettingsOpen) { return; }
+	if (S.ArcadeSettings.bActive) { ArcadeSettingsMenu(); return; }   // ARCADE: the cabinet's Updates page (UI/GTUIArcadeSettings.cpp)
 	using namespace GTUI;
 	P.ClearGroup();
 	P.FullBleed(WithAlpha(Night, 0.80f));
@@ -568,6 +573,23 @@ void FGTUIScreenKit::Wall()
 				Dx += DotD + DotGap;
 			}
 		}
+	}
+
+	// ARCADE FUN FACTS (Jake, 2026-12-08): every few minutes a card for about ten seconds (GTArcade::kFunFactIntervalSeconds / kFunFactShowSeconds, Arcade/GTArcadeStats.h), from the cabinet's
+	// own usage statistics. FIXED layout: the same panel under the leaderboard (never over PRESS START or the board's rows), a small FUN FACT label, the large line (a number or a short
+	// name) and the short label under it. Only the text changes between facts, and the large line shrinks only if a name would not fit the panel.
+	if (S.FunFact.bShow && !S.FunFact.Big.empty())
+	{
+		const float Pw = 2.0f * 344.0f + 56.0f;
+		const float Px0 = RightX(Pw);
+		const float Py = 698.0f, Ph = 190.0f;
+		P.Glass(FVector2f(Px0, Py), FVector2f(Pw, Ph));
+		P.Label(TEXT("FUN FACT"), FVector2f(Px0 + 28.0f, Py + 20.0f), Amber);
+		const FString Big = U(S.FunFact.Big);
+		float BigPx = 84.0f;
+		while (BigPx > 40.0f && P.MeasureText(Big, EGTUIFont::Display, BigPx, 0.02f).X > Pw - 56.0f) { BigPx -= 4.0f; }
+		P.Text(Big, EGTUIFont::Display, BigPx, FVector2f(Px0 + 28.0f, Py + 54.0f), White, EGTUIAlign::Left, 0.02f, true);
+		P.Text(U(S.FunFact.Label), EGTUIFont::Mono, 28.0f, FVector2f(Px0 + 28.0f, Py + 146.0f), Label, EGTUIAlign::Left, 0.06f);
 	}
 
 	if (X.bShowEcosystemLine)
@@ -1256,6 +1278,12 @@ void FGTUIScreenKit::Brief()
 		BackPr.KeyHint = "Backspace or Esc";
 		const FVector2f BackSz = PromptPill(BackPr, TEXT("Back to missions"), FVector2f(LeftX + StartSz.X + 18.0f, PillY), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
 
+		if (GTUI::CabinetPrompts())
+		{
+			// ARCADE: the cabinet's button 3 flips INVERT PITCH for this player's session (Arcade/GTArcadeStickTuning.h); fixed spot under the two main pills.
+			const bool bInvert = GTArcade::InvertPitchSession(0);
+			PromptPill(ActionPrompt("lens"), bInvert ? TEXT("INVERT PITCH: ON") : TEXT("INVERT PITCH: OFF"), FVector2f(LeftX, PillY + 84.0f), GTUIMakeTarget(EGTUITargetKind::PromptX), false, bInvert);
+		}
 		if (M.AutoLaunchSecondsRemaining > 0.0)
 		{
 			const int32 SecLeft = FMath::Max(1, FMath::CeilToInt(static_cast<float>(M.AutoLaunchSecondsRemaining)));

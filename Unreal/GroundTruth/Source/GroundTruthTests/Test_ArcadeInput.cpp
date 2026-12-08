@@ -890,7 +890,7 @@ GT_TEST(arcade_input_booth_is_unchanged_while_the_profile_is_off)
 	FGTRawInput Scratch;
 	GT_CHECK(&GTArcade::FoldForFlow(Booth, -1, true, Scratch) == &Booth && &GTArcade::FoldForFlight(Booth, -1, true, true, Scratch) == &Booth);
 	// And with the profile on, what comes out is plain booth vocabulary: no cabinet control, no profile flag.
-	const FGTRawInput Cabinet = GTAICab({C::ArcP1B1, C::ArcP2Left, C::ArcAdminA, C::PadB});
+	const FGTRawInput Cabinet = GTAICab({C::ArcP1B1, C::ArcP2Left, C::ArcAdminB, C::PadB});   // Admin B: Admin A held alone silences the players (the staff Settings combo, Test_ArcadeSettings.cpp)
 	const FGTRawInput& Folded = GTArcade::FoldForFlow(Cabinet, -1, true, Scratch);
 	GT_CHECK(&Folded == &Scratch && !Folded.bArcadeProfile && Folded.IsDown(C::PadA) && Folded.IsDown(C::PadDLeft) && Folded.IsDown(C::PadB));
 	for (int I = static_cast<int>(C::ArcP1Up); I <= static_cast<int>(C::ArcAdminB); ++I) { GT_CHECK(!Folded.IsDown(static_cast<C>(I))); }

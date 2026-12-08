@@ -158,6 +158,8 @@ public:
 	int LinePoints = 0;
 	double LinePointsExact = 0.0;
 	double PrecisionSum = 0.0;
+	/** ARCADE terrain skim (Arcade/GTArcadeSkim.h): the extra multiplier on the points of a gate passed now, 1 .. 3. The run sets it every tick; 1 (always, outside the arcade) changes nothing. */
+	double SkimMultiplier = 1.0;
 
 private:
 	void MarkPassed(const FGTGate& G, int Index, double TimeSeconds, double MissM)
@@ -171,7 +173,7 @@ private:
 		E.Precision = GTGatePrecision(MissM, G.RadiusM);
 		E.bBullseye = MissM <= GTGateConstants::BullseyeFraction * G.RadiusM;
 		E.Multiplier = GetCurrentMultiplier();
-		const double Exact = (GTGateConstants::PassPoints + GTGateConstants::PrecisionMaxPoints * E.Precision) * E.Multiplier;
+		const double Exact = (GTGateConstants::PassPoints + GTGateConstants::PrecisionMaxPoints * E.Precision) * E.Multiplier * SkimMultiplier;
 		E.Points = static_cast<int>(std::lround(Exact));
 		LinePointsExact += Exact;
 		LinePoints = static_cast<int>(std::lround(LinePointsExact));

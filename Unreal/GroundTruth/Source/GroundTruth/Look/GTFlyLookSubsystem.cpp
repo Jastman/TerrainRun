@@ -3,6 +3,7 @@
 #include "Look/GTFlyLookSubsystem.h"
 
 #include "Greybox/GTGreyboxPawn.h"
+#include "Arcade/GTArcadeRenderQuality.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
@@ -350,6 +351,7 @@ bool UGTFlyLookSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType)
 void UGTFlyLookSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
+	GTArcadeQuality::ApplyOnce();   // ARCADE render tier (-GTRenderQuality=fast|balanced|high); no-op in the booth exe
 	bDiag = FParse::Param(FCommandLine::Get(), TEXT("GTLookDiag"));
 	if (bDiag) { DumpDiag(InWorld, TEXT("begin play")); }
 	{	// experiment flag: -GTSolarTime=<hours> moves the sun (one variable per capture)
@@ -420,6 +422,17 @@ void UGTFlyLookSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			ACesium3DTileset* T = *It;
 			// Only a tileset still on the plugin's default material: a map or tool that set its own keeps it. SetMaterial reloads the tileset, so it is done here, before the first load.
 			if (TerrainDetail && !T->GetMaterial()) { T->SetMaterial(TerrainDetail); UE_LOG(LogGTLook, Display, TEXT("GTFLYLOOK terrain detail material on %s"), *T->GetActorNameOrLabel()); }
+			// ARCADE water (2026-12-08): the water mask on Cesium World Terrain and MI_GT_TerrainWater (the terrain detail plus a water block: waves, tint, foam, sun glitter) on the tiles that touch water. Built by Scripts/look_water.py.
+			if (GTArcadeQuality::WaterMaskWanted() && !T->GetWaterMaterial())
+			{
+				if (UMaterialInterface* WaterMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/GroundTruth/Materials/Water/MI_GT_TerrainWater.MI_GT_TerrainWater")))
+				{
+					T->SetWaterMaterial(WaterMat);
+					T->SetEnableWaterMask(true);
+					UE_LOG(LogGTLook, Display, TEXT("GTFLYLOOK water mask + water material on %s"), *T->GetActorNameOrLabel());
+				}
+				else { UE_LOG(LogGTLook, Warning, TEXT("GTFLYLOOK water material MI_GT_TerrainWater not found; the plugin's own stays.")); }
+			}
 			T->SetMaximumScreenSpaceError(Tier.Sse);
 			T->MaximumCachedBytes = Tier.CacheMb * 1024 * 1024;
 			// [Gemini GEM-LOOK] Verified Cesium 2.31.0 streaming profile (CWT only, never Google 2275207):

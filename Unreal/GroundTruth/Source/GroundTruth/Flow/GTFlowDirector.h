@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 
 #include "Arcade/GTArcadeBoards.h"
+#include "Arcade/GTArcadeCamera.h"
 #include "Arcade/GTArcadeUnlocks.h"
 #include "Audio/GTFlightAudio.h"
 #include "Cameras/GTCinematicShots.h"
@@ -64,6 +65,8 @@ public:
 	virtual const FGTFlowSnapshot& GetSnapshot() const override { return Snapshot; }
 	/** ARCADE: the play mode the visitor confirmed on the mode cards (Single Player until they confirm another). Read by ghost racing (Arcade/GTArcadeGhostSubsystem.cpp). */
 	EGTPlayMode GetPlayMode() const { return Flow.GetPlayMode(); }
+	/** ARCADE ghost intro (Flow/GTFlowDirectorArcadeCamera.cpp): true while the camera is on the ghost aircraft (the ghost is drawn, the player's own aircraft is hidden). */
+	bool IsGhostIntroShowingGhost() const { return GhostIntro.IsActive() && !(GhostIntro.GetStage() == GTArcade::FGhostIntro::EStage::Back && GhostIntro.Blend() < 0.45); }
 
 	// IGTUIInputSink (UI/GTUIInput.h): the UI reports a hover or a click or touch on one of its targets; each becomes exactly the loop input
 	// the gamepad or keyboard gives for it (Flow/GTUIInputAdapter.h). The click-through autopilot calls these same two functions.
@@ -140,6 +143,14 @@ private:
 	void UpdateAcqHaptics(APlayerController* Controller, float RealDt);
 	void StopAcqFeedback();
 	bool ComputeStatePose(FGTChaseCameraPose& OutPose) const;
+	// ARCADE camera work (Flow/GTFlowDirectorArcadeCamera.cpp, logic in Arcade/GTArcadeCamera.h): the trackball's free-look gimbal in a solo flight, the ghost intro before the countdown.
+	void PollBallLook(const APlayerController* Controller, float RealDt);
+	void UpdateGhostIntro(float RealDt, const FGTFlowEvents& Events, const FGTFlowInput& Input);
+	void ApplyGhostIntroPose(FGTChaseCameraPose& InOutPose) const;
+	GTArcade::FBallLook BallLook;
+	GTArcade::FGhostIntro GhostIntro;
+	int32 GhostIntroScore = -1;
+	bool bGhostIntroPlayerHidden = false;
 	/** Everything the pure shot functions need (map, route, compound, start, ground). Needs a loaded mission. */
 	GTShots::FGTShotContext BuildShotContext() const;
 	/** The world load gate (Flow/GTLoadGate.h): at app launch and at every mission Drop the Wall/Drop wait until every tileset is fully loaded, behind the loading screen. */
@@ -309,6 +320,20 @@ private:
 	int32 SettingsCursor = 0;
 	bool bSettingsDirty = false;
 
+	// ---- TERRAIN RUN ARCADE: the staff Settings screen with its Updates section (Flow/GTFlowDirectorArcadeSettings.cpp, rules in Arcade/GTArcadeSettings.h) ----
+	GTArcade::FSettingsController ArcSettings;
+	double ArcSettingsPollAt = 0.0;
+	FString ArcNotesKey;   // notes file + time stamp as last loaded
+	/** The hold combo opens it, only on a menu screen: never in a flight, on the loading screen or in the attract demo. */
+	bool ArcadeSettingsAllowed() const;
+	/** Every frame, after the staff chord: the combo, the 60 s idle close, the once-a-second read of arcade_update_state.json, and leaving once an install is ready. */
+	void TickArcadeSettings(const APlayerController* Controller, float RealDt);
+	void OpenArcadeSettings();
+	void RunArcadeSettingsInput(const FGTFlowInput& In);
+	void HandleArcadeSettingsResult(GTArcade::FSettingsController::EResult Result);
+	void PollArcadeUpdateState();
+	void WriteArcadeUpdateRequest(const char* Action);
+
 	// ---- TERRAIN RUN ARCADE: Free Fly and the Versus preview (all of it in Flow/GTFlowDirectorFreeFly.cpp; the hooks in GTFlowDirector.cpp are one line each) ----
 	/** BeginPlay, once the flow is configured: -GTArcadeVersusPreview, -GTArcadeLockPreview=<aircraft>, -GTArcadeBallTest=<x>:<y>:<start>:<seconds>, -GTArcadeBallScale=<f>. */
 	void BeginFreeFly();
@@ -331,11 +356,12 @@ private:
 	bool bGlobeSunTurned = false;
 	/** The aircraft select streams the chosen place's start area before the Drop loads it; true = a Free Fly stage is up (the mission list's prestream stays out of it). */
 	bool UpdateFreeFlyPrestream(UWorld* World);
-	/** Picture only: Cesium OSM Buildings while a free flight is at a place that is a city. Never flown against, never sampled. */
+	/** Picture only: Google Photorealistic 3D Tiles (ion 2275207) for the whole of a free flight, Cesium World Terrain hidden under them. Never flown against, never sampled. */
 	void SetFreeFlyBuildings(bool bWanted);
 	/** The mission the pawn held before the first free flight replaced it: put back when the Free Fly session is over (the mode cards or the Wall), so every other mode starts as it always has. */
 	std::string FreeFlyRestoreAircraft, FreeFlyRestoreMissionId;
 	TWeakObjectPtr<class ACesium3DTileset> FreeFlyBuildings;
+	TArray<TWeakObjectPtr<class ACesium3DTileset>> FreeFlyHiddenTerrain;   // Cesium World Terrain, hidden while Google Photorealistic 3D Tiles show in a free flight
 	/** The trackball: counts gathered while it is not yet turning the globe (a resting ball on a shaking cabinet reports one now and then), and how long it has been still. */
 	double BallPendingX = 0.0, BallPendingY = 0.0, BallPendingSeconds = 0.0, BallStillSeconds = 1000.0;
 	double BallScale = 1.0;

@@ -8,7 +8,9 @@
 #include "Flow/GTFlowDirector.h"
 
 #include "Arcade/GTArcadeNightjar.h"
+#include "Arcade/GTArcadeStatsRuntime.h"
 #include "Arcade/GTArcadeUnlocks.h"
+#include "Misc/App.h"
 #include "Cesium3DTileset.h"
 #include "EngineUtils.h"
 #include "Greybox/GTGreyboxPawn.h"
@@ -192,4 +194,40 @@ void AGTFlowDirector::UpdateUnlocks(const FGTFlowEvents& Events)
 	Snapshot.Unlock.bUnlocked = bOpen;
 	Snapshot.Unlock.bJustUnlocked = UnlockSession.JustUnlocked() && !bUnlockPreview;   // the check switch has nothing to announce: the jet was open already
 	GTULTickTileLog(GetWorld(), Pawn.Get(), Flow.GetState() == EGTFlowState::Fly);   // -GTTileLog only
+
+	// ARCADE usage statistics (Arcade/GTArcadeStatsRuntime.h): feed this frame's events and flight, and take the Wall's FUN FACTS card for the snapshot.
+	{
+		const AGTGreyboxPawn* StatsPawn = Pawn.Get();
+		GTArcadeStatsRT::FInput In;
+		In.RealSeconds = RealSeconds;
+		In.Dt = FMath::Clamp(FApp::GetDeltaTime(), 0.0, 0.1);
+		In.bCounts = !bAttractSession && !Flow.IsAttractDemo();
+		In.bOnWall = Flow.GetState() == EGTFlowState::Wall;
+		In.bFlying = Flow.GetState() == EGTFlowState::Fly && StatsPawn && StatsPawn->IsFlightActive();
+		In.bNewSession = Events.bNewSession;
+		In.bStartRun = Events.bStartRun;
+		In.bResult = Events.bStateChanged && Events.To == EGTFlowState::Debrief && bResultCaptured;
+		In.bSessionEnded = Events.bEndSession;
+		if (StatsPawn)
+		{
+			In.RunDistanceM = StatsPawn->GetRun().GetDistanceFlownM();
+			In.SpeedMps = StatsPawn->GetRun().GetSpeedMps();
+			In.AltitudeM = StatsPawn->GetRun().GetAltitudeM();
+			if (In.bStartRun && StatsPawn->HasMission())
+			{
+				const FGTGreyboxMission& M = *StatsPawn->GetMission();
+				In.Location = !M.DisplayName.empty() ? M.DisplayName : M.MissionId;
+				In.Aircraft = GTAircraftName(M.Spec.Aircraft);
+				In.Mode = Flow.IsFreeFly() ? "freefly" : "single";
+			}
+		}
+		if (In.bResult)
+		{
+			In.GatesPassed = CachedSummary.GatesPassed;
+			In.bCrashed = CachedSummary.Outcome == EGTRunOutcome::Crashed;
+			In.bAce = GTArcade::IsAceRun(CachedSummary);
+			In.bUnlockedJet = UnlockSession.JustUnlocked() && !bUnlockPreview;
+		}
+		GTArcadeStatsRT::Update(In, Snapshot.FunFact);
+	}
 }

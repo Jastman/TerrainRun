@@ -95,7 +95,7 @@ FGTVec3 FGTPilot::Update(double DeltaSeconds, const FGTPilotInput& Input, const 
 		}
 		AltitudeTargetM = bAltHoldLatched ? AltHoldM : Frame.AltitudeM;
 		OutHeadingHint = Nose;
-		return (Nose * StickY + Side * StickX) * Spec->MaxSpeedMps + Frame.Up * Vertical;
+		return (Nose * StickY + Side * StickX) * (Spec->MaxSpeedMps * SpeedScale) + Frame.Up * Vertical;
 	}
 
 	bAltHoldLatched = false;
@@ -110,9 +110,9 @@ FGTVec3 FGTPilot::Update(double DeltaSeconds, const FGTPilotInput& Input, const 
 	if (Input.bAbsoluteThrottle)
 	{
 		// [Gemini GEM-FLIGHT] Slew setpoint 2.5x faster while boosting (Forward > 0.01) so RT responds immediately inside the 4 s boost bar.
-		const double Target = Spec->ThrottleTargetSpeedMps(Forward);
+		const double Target = Spec->ThrottleTargetSpeedMps(Forward) * (Forward >= 0.0 ? SpeedScale : 1.0);
 		const double SlewRate = (Forward > 0.01) ? (SetpointRate * 2.5) : SetpointRate;
-		SpeedSetpointMps = GT::Clamp(SpeedSetpointMps + GT::Clamp(Target - SpeedSetpointMps, -SlewRate * Dt, SlewRate * Dt), Spec->MinSpeedMps, Spec->MaxSpeedMps);
+		SpeedSetpointMps = GT::Clamp(SpeedSetpointMps + GT::Clamp(Target - SpeedSetpointMps, -SlewRate * Dt, SlewRate * Dt), Spec->MinSpeedMps, Spec->MaxSpeedMps * SpeedScale);
 	}
 	else
 	{

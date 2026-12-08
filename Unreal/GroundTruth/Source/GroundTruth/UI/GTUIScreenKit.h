@@ -17,6 +17,8 @@ public:
 	void DevHints();
 	/** The settings menu (Tab or Start, development builds): a modal panel of rows over a scrim; rows are click targets (UI/GTUIInput.h SettingsRow). */
 	void SettingsMenu();
+	/** ARCADE: the cabinet's staff Settings screen with its Updates section (UI/GTUIArcadeSettings.cpp); SettingsMenu() hands over to it when S.ArcadeSettings.bActive. */
+	void ArcadeSettingsMenu();
 	void Cursor();
 	void Swatches();
 

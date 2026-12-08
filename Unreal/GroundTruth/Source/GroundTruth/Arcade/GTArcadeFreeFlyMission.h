@@ -45,19 +45,20 @@ namespace GTArcade
 	inline int FreeFlyMonth(const FLocation& Place) { return Place.LatDeg >= 0.0 ? 7 : 1; }
 
 	/** Builds the mission of a free flight at Place with Aircraft. Out is replaced. */
-	inline void BuildFreeFlyMission(const FLocation& Place, EGTAircraftId Aircraft, FGTGreyboxMission& Out)
+	inline void BuildFreeFlyMission(const FLocation& PlaceIn, EGTAircraftId Aircraft, FGTGreyboxMission& Out)
 	{
 		const FGTAircraftSpec& Plane = GTGetAircraftSpec(Aircraft);
+		const FLocation Place = PlaceFor(PlaceIn, StartClassOf(Plane.IsFixedWing(), Plane.CruiseSpeedMps));   // a slow aircraft starts at the place's land point where it has one
 		Out = FGTGreyboxMission();
 		Out.MissionId = FreeFlyMissionId(Place);
 		Out.Name = Place.Name;
 		Out.DisplayName = Place.Name;
-		Out.Label = "Free flight. Terrain: Cesium World Terrain. No collision with the terrain yet: a flat safety floor.";
+		Out.Label = "Free flight. Picture: Google Photorealistic 3D Tiles, terrain: Cesium World Terrain. No collision with the terrain yet: a flat safety floor.";
 		Out.LeaderboardId.clear();   // nothing is scored
 		Out.bSynthetic = false;
 		Out.TerrainText = "Free flight";
 		Out.Status = "free_fly";
-		Out.Attribution = Place.bOsmBuildings ? "Cesium World Terrain, Bing Maps Aerial, OpenStreetMap contributors" : "Cesium World Terrain, Bing Maps Aerial";
+		Out.Attribution = "Google, Cesium World Terrain";   // the picture is Google Photorealistic 3D Tiles (its data attribution is also on screen through the Cesium credit system)
 
 		// The frame: the place itself, at the floor's height. Rasters and world share it (there is no baked raster to offset).
 		Out.DataFrame.SetOrigin(Place.LatDeg, Place.LonDeg, Place.FloorM);
@@ -93,9 +94,9 @@ namespace GTArcade
 		Spec.Aircraft = Aircraft;
 		Spec.StartEastM = 0.0;
 		Spec.StartNorthM = 0.0;
-		Spec.StartAglM = StartHeightM(Place, Plane.IsFixedWing(), Plane.MaxSpeedMps) - Place.FloorM;   // above the flat floor, so the absolute start height is the table's
+		Spec.StartAglM = StartHeightM(Place, Plane.IsFixedWing(), Plane.CruiseSpeedMps) - Place.FloorM;   // above the flat floor, so the absolute start height is the table's
 		Spec.StartHeadingRadians = Heading;
-		Spec.StartSpeedMps = 0.0;        // the aircraft's own cruise (a wing) or a hover (a multirotor)
+		Spec.StartSpeedMps = Plane.IsFixedWing() ? Plane.CruiseSpeedMps : 0.0;   // a wing starts at its own cruise speed (ANTIPODE 400 m/s), a multirotor in a hover
 		// No goal: the radius 0 turns the goal test off. The point itself is one map box ahead, only so that anything that draws "the way on" has a direction.
 		Spec.GoalEastM = std::sin(Heading) * kFreeFlyMapHalfExtentM;
 		Spec.GoalNorthM = std::cos(Heading) * kFreeFlyMapHalfExtentM;

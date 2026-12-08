@@ -37,6 +37,19 @@ namespace GTShots
 	/** Stage names and the altitude readout for the Drop (storyboard: Orbit, Region, Arrival). */
 	inline const char* DropStage(double AltitudeM) { return AltitudeM > 200000.0 ? "Orbit" : (AltitudeM > 5000.0 ? "Region" : "Arrival"); }
 
+	/** The azimuth, clockwise from NORTH, that points up the screen during the Drop (2026-12-08, Jake: the Earth must come down NORTH UP and EAST RIGHT, he saw New York with east at the
+	 *  bottom). It is 0 (north up, the Choose globe's orientation, so there is no roll at the hand-over) through the whole zoom from space and the region (T01 < 0.6, still above about 9 km),
+	 *  then turns by the SHORTEST way to the launch heading over the last stretch, so the arrival looks ahead the way the aircraft flies (heading up at the very end, what the camera
+	 *  needs there: it looks along the heading). */
+	inline double DropUpAzimuthRadians(double HeadingRadians, double T01)
+	{
+		const double Pi = 3.14159265358979323846;
+		double H = std::fmod(HeadingRadians, 2.0 * Pi);
+		if (H > Pi) { H -= 2.0 * Pi; }
+		if (H < -Pi) { H += 2.0 * Pi; }
+		return H * Smooth((T01 - 0.6) / 0.4);
+	}
+
 	/**
 	 * The Drop: from far above (StartAltitudeM, looking straight down) to a low approach behind the start, looking along its heading.
 	 * T01 is 0..1 over the 8 s. Altitude falls exponentially, so every third of the shot feels like a different scale.
@@ -52,8 +65,10 @@ namespace GTShots
 		// Look down at first, then lift the gaze to the horizon ahead.
 		const double Gaze = Smooth((T01 - 0.35) / 0.65);
 		const FGTVec3 At = Target + Heading * (ArrivalBackoffM * 0.5 + 400.0 * Gaze) + FGTVec3(0.0, 0.0, 0.0);
-		FGTChaseCameraPose P = LookAt(From, At, GT::Lerp(55.0, 75.0, Smooth(T01)), Heading.GetSafeNormal());
-		if (Gaze < 0.02) { P.ForwardDir = FGTVec3(0.0, 0.0, -1.0); P.UpDir = Heading; }
+		const double UpAz = DropUpAzimuthRadians(HeadingRadians, T01);
+		const FGTVec3 UpOnScreen(std::sin(UpAz), std::cos(UpAz), 0.0);   // north up from space, turning to the heading only in the last stretch
+		FGTChaseCameraPose P = LookAt(From, At, GT::Lerp(55.0, 75.0, Smooth(T01)), UpOnScreen);
+		if (Gaze < 0.02) { P.ForwardDir = FGTVec3(0.0, 0.0, -1.0); P.UpDir = UpOnScreen; }
 		return P;
 	}
 

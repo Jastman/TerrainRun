@@ -12,7 +12,7 @@
 #     (windows\Install-Arcade.ps1 puts this script in <install>\Launcher) it is <install>\TerrainRunARCADE.exe.
 #   - Self-update, in an installed release only: arcade_updater_win.ps1 beside this script does the work and keeps the rules (overnight, never while somebody plays; see its
 #     header). This launcher starts the game with -GTArcadeStatus and runs it through the updater's loop; a restart for an update is not a crash. -NoUpdate turns it off
-#     (-UpdateTickSeconds <s>: how often the updater gets a turn while the game runs, 5 by default).
+#     (-UpdateTickSeconds <s>: how often the updater gets a turn while the game runs, 2 by default: it also answers the game's Settings screen, check now and install now).
 #   - Full screen at the cabinet resolution: the primary monitor's current mode, read from Windows in real pixels. -Res WxH (or ARCADE_RES) overrides it; -Windowed gives a
 #     window for a desk (1440x810 unless -Res says otherwise). With a Windows display scale above 100 % the game, which is not DPI aware, renders at the scaled size
 #     (1600x1000 on a 3200x2000 panel at 200 %) and Windows stretches it; the launcher says so. Set the cabinet monitor's scale to 100 % for its own pixels.
@@ -58,7 +58,7 @@ param(
   [int]$BackoffSeconds = 5,
   [int]$BackoffMaxSeconds = 300,
   [int]$HealthySeconds = 600,
-  [double]$UpdateTickSeconds = 5,
+  [double]$UpdateTickSeconds = 2,
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$ExtraArgs = @()
 )
 

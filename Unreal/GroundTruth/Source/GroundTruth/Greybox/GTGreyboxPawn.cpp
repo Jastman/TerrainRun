@@ -2,7 +2,11 @@
 #include "Scoring/GTScoring.h"
 
 #include "Aircraft/GTAircraftVisual.h"
+#include "Arcade/GTArcadeCamera.h"
 #include "Arcade/GTArcadeGuest.h"
+#include "Arcade/GTArcadeModes.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 #include "Greybox/GTGateRingsActor.h"
 #include "Greybox/GTImpactFxActor.h"
@@ -330,6 +334,7 @@ void AGTGreyboxPawn::PrepareRun()
 	Spec.AssistMode = Settings.AssistMode;
 	Spec.bCrashOnImpact = Settings.bCrash && !Spec.bFreeFly;   // ARCADE Free Fly: nothing ends the flight; the ground bounces (the older arcade contact)
 	Spec.bLightPullUp = Settings.bPullUp;
+	Spec.bSkim = GTArcadeCabinetProfileOn() && !Spec.bFreeFly;   // ARCADE terrain skim (Arcade/GTArcadeSkim.h): never in Free Fly, never in the booth
 	Spec.BoostSecondsOverride = Settings.BoostSeconds;
 	Spec.BoostRefillSecondsOverride = Settings.BoostRefillSeconds;
 	if (!Settings.bGates) { Spec.Gates.clear(); }
@@ -375,7 +380,8 @@ void AGTGreyboxPawn::SampleInput(const APlayerController* InController, float De
 	{
 		// Player settings (the menu: Tab or Start): keyboard pitch, look stick, dead zone and response curve.
 		const FGTPlayerSettings& Player = GTPlayerSettings();
-		FlightMapper.bInvertKeyPitch = Player.bInvertKeyPitch;
+		FlightMapper.bInvertKeyPitch = Player.bInvertKeyPitch != (GTArcadeCabinetProfileOn() && GTArcade::InvertPitchSession(0));   // ARCADE: the Brief's INVERT PITCH pill (button 3), P1 (one pawn)
+		FlightMapper.bArcadeTuning = GTArcadeCabinetProfileOn();   // ARCADE: ease-in, auto-level, coordinated yaw (Arcade/GTArcadeStickTuning.h)
 		FlightMapper.bInvertLookY = Player.bInvertLookY;
 		FlightMapper.DeadZone = Player.StickDeadZone;
 		FlightMapper.Expo = Player.StickResponse;
@@ -530,6 +536,7 @@ void AGTGreyboxPawn::RebuildGateRings()
 	GateRings = GetWorld()->SpawnActor<AGTGateRingsActor>(AGTGateRingsActor::StaticClass(), FTransform::Identity, Params);
 	if (!GateRings) { return; }
 	GateRings->SetFinaleSuppressed(bFinaleSuppressed);
+	GateRings->SetChevronTrail(GTArcade::kModeSelect && GTArcade::IsEasyAircraft(Mission->Spec.Aircraft) && !FParse::Param(FCommandLine::Get(), TEXT("GTNoChevrons")));   // ARCADE, EASY missions only
 	if (bDrawGates) { GateRings->Build(Mission->Spec.Gates, Mapper); }
 	if (bDrawFinale)
 	{
@@ -623,8 +630,8 @@ void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
 	const bool bWing = Run.GetSpec().IsFixedWing();
 	const double HeadRad = Run.GetHeadingRadians();
 	const FGTVec3 CamForward = bWing ? Forward : FGTVec3(std::sin(HeadRad), std::cos(HeadRad), 0.0);
-	const double LookInputX = bLookAround ? HeldInput.LookX : 0.0;
-	const double LookInputY = bLookAround ? HeldInput.LookY : 0.0;
+	const double LookInputX = bLookAround ? FMath::Clamp(HeldInput.LookX + BallLookX, -1.0, 1.0) : 0.0;   // the stick's look plus the trackball's gimbal (ARCADE, 0 elsewhere)
+	const double LookInputY = bLookAround ? FMath::Clamp(HeldInput.LookY + BallLookY, -1.0, 1.0) : 0.0;
 	ChasePose = ChaseCamera.Update(DeltaSeconds, Position, Velocity, CamForward, Up, bGround, GroundM, LookInputX, LookInputY, Run.GetLoadFactor());
 	FpvPose = ChaseCamera.UpdateFirstPerson(DeltaSeconds, Position, Velocity, TrueAttitude.GetForwardVector(), TrueAttitude.GetUpVector(), HeadRad, bWing, bGround, GroundM, LookInputX, LookInputY);
 	if (!bFirstPerson && GroundQuery.IsValid() && ChaseCamera.GetOrbitAmount() > 0.05)

@@ -63,7 +63,8 @@ private:
 	bool bCursorInteractiveLast = false;
 	float LastCursorMouseX = -1.0f;
 	float LastCursorMouseY = -1.0f;
-	double CursorIdleSeconds = 0.0;
+	double CursorIdleSeconds = 10.0;   // starts "idle": in kiosk the pointer is hidden from the first frame, and again whenever the window gains focus
+	bool bHadFocus = false;
 	uint32 LastStateSerial = 0;
 	std::string LastBasemapMissionId;
 	float BasemapRetryTimer = 0.0f;

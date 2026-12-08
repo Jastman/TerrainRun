@@ -216,7 +216,7 @@ try {
   $exe = Get-Item -LiteralPath (Join-Path $Package "GroundTruth\Binaries\Win64\TerrainRunARCADE.exe")
   Fact ("the package under test: TerrainRunARCADE.exe of {0:yyyy-MM-dd HH:mm} local time, {1:N0} bytes" -f $exe.LastWriteTime, $exe.Length)
   foreach ($pair in @(@($TagA, $FeedA), @($TagB, $FeedB))) {
-    $r = Run-Child @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $ReleaseScript + '"'), "-Version", $pair[0], "-OutDir", ('"' + $pair[1] + '"'), "-NoSymbols", "-LockWaitMinutes", "$LockWaitMinutes")
+    $r = Run-Child @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $ReleaseScript + '"'), "-IgnoreNextNotes", "-Version", $pair[0], "-OutDir", ('"' + $pair[1] + '"'), "-NoSymbols", "-LockWaitMinutes", "$LockWaitMinutes")
     Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $pair[1] "latest.json"))) ("release " + $pair[0] + " cut from the package")
     if ($r.Code -ne 0) { Write-Host $r.Out; throw "the release could not be cut" }
     if ($r.Out -match "cesium_ion") { Check $false "the release output names no token file" }

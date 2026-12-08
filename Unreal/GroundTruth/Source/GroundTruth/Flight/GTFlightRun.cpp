@@ -47,6 +47,7 @@ void FGTFlightRun::Start(const FGTMissionSpec& InMission, const IGTGroundQuery* 
 	Boost.Reset(Mission.BoostSecondsOverride > 0.0 ? Mission.BoostSecondsOverride : Spec->BoostSeconds,
 		Mission.BoostRefillSecondsOverride > 0.0 ? Mission.BoostRefillSecondsOverride : Spec->BoostRefillSeconds);
 	CorridorStats = FGTCorridorStats();
+	Skim.Reset();
 	Cues.Reset();
 	if (Corridor && Corridor->IsValid()) { Cues.Config = Corridor->Assist; Cues.MinSpeedForCuesMps = Spec->IsFixedWing() ? Spec->MinSpeedMps : 6.0; }
 	Outcome = EGTRunOutcome::None;
@@ -154,6 +155,25 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 		const double Pull = 0.7 * Spec->AssistClimbMps();
 		if (!GT::IsFinite(GuardVertical) || GuardVertical < Pull) { GuardVertical = Pull; }
 	}
+
+	// 1c. ARCADE terrain skim (Arcade/GTArcadeSkim.h): the closest of the height above the real ground and the nearest corridor wall; never in the launch grace period or Free Fly.
+	if (Mission.bSkim)
+	{
+		double Agl = 0.0;
+		const bool bAgl = GetAglM(Agl);
+		bool bWall = false;
+		double WallM = 0.0;
+		if (Corridor && Corridor->IsValid())
+		{
+			const FGTWallCueState& W = Cues.GetState();
+			if (W.bValid) { bWall = true; WallM = std::min(W.LeftClearanceM, W.RightClearanceM); }
+		}
+		const bool bSkimOn = !Mission.bFreeFly && GetElapsedSeconds() >= GTArcade::Skim::kGraceSeconds;
+		Skim.Tick(StepSeconds, GTArcade::Skim::Effect(GTArcade::Skim::ProximityM(bAgl, Agl, bWall, WallM)), bSkimOn);
+	}
+	GateTracker.SkimMultiplier = Skim.Multiplier();
+	Pilot.SpeedScale = Skim.SpeedScale();
+	Boost.RefillRateScale = Skim.RechargeScale();
 
 	// 2. Pilot input to flight command, then one fixed physics step.
 	FGTVec3 HeadingHint;
