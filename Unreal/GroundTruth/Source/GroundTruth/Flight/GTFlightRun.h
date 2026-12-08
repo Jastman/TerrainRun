@@ -98,6 +98,8 @@ public:
 	double GetWarningSeconds() const { return WarningTicks * StepSeconds; }
 	/** The hull (a small sphere, FGTAircraftSpec::GetHullRadiusM) of the aircraft at P intersects the ground raster. Public for tests and the HUD. */
 	bool HullHitsTerrain(const FGTVec3& P, double HullRadiusM) const;
+	/** ARCADE Free Fly: the host's swept check against the real terrain and the buildings (Arcade/GTArcadeFreeFlyCollision.h) found a contact at At: the run ends in a CRASH there (no-op unless running). */
+	void ExternalCrash(const FGTVec3& At, bool bWall);
 	const FGTCorridorStats& GetCorridorStats() const { return CorridorStats; }
 
 	EPhase GetPhase() const { return Phase; }

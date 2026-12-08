@@ -8,6 +8,11 @@ HOW TO (delete nothing; this comment is dropped when the release is cut):
 -->
 ## What's new
 
-- WRITE ME: the biggest change, in one plain sentence.
-- WRITE ME: the next one.
-- WRITE ME: a fix people will have noticed.
+- New key-art title screen: all five aircraft diving out of the mountains toward you.
+- Free Fly: pick a place on the globe, then fly it with Google's photo-real 3D map. Fly into a building or the ground and you get a crash screen with Restart and Exit, and restarts no longer drop you into a quick second crash.
+- Each Free Fly location now has its own loading picture, with just the place name and the progress bar.
+- The ANTIPODE hypersonic jet looks and sounds the part: heat glow, shock waves, a sonic boom at Mach 1, and a Mach 10.1 top speed.
+- Ghost race: a close-up "Score to beat" intro, and "Try again?" after a run.
+- Water looks much better, and the cabinet keeps frame rate steadier across all missions.
+- Hidden Settings (hold Admin A + both coin buttons for 3 seconds) now shows the version, last update, a Check for Updates button and these notes.
+- Fun usage stats (hours flown, distance, favourite places) are kept on the cabinet and can be shown on the Wall.

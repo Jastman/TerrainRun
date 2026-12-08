@@ -9,6 +9,10 @@
   Nothing starts with Windows unless -Startup is given: that adds the same shortcut to this user's Startup folder (delete the shortcut to undo it).
   -Symbols also installs the .pdb files (about 0.6 GB, only useful for reading a crash). -Tag installs one named release instead of the newest.
   After this, the cabinet keeps itself up to date overnight through the launcher.
+
+  The usage-stats key is NOT in the public release. Give it once here: -PromptStatsKey asks for it with hidden input, -StatsKeyFile <path> copies a file that holds it (as opaque
+  bytes). Either writes %USERPROFILE%\.config\groundtruth\stats_key (-ConfigDir for another folder); the game reads it from there, the updater never touches it. The key is never
+  printed, logged or passed on a command line. Without it the cabinet plays normally and Settings shows STATS: NO KEY.
 #>
 param(
   [string]$InstallRoot = "C:\TerrainRunARCADE",
@@ -19,7 +23,10 @@ param(
   [switch]$NoShortcut,
   [switch]$Reinstall,
   [string]$DesktopDir = "",
-  [string]$StartupDir = ""
+  [string]$StartupDir = "",
+  [switch]$PromptStatsKey,
+  [string]$StatsKeyFile = "",
+  [string]$ConfigDir = ""
 )
 $ErrorActionPreference = "Stop"
 $Repo = "Jastman/TerrainRun"
@@ -96,6 +103,25 @@ if (-not $NoShortcut) {
 if ($Startup) {
   if (-not $StartupDir) { $StartupDir = [Environment]::GetFolderPath("Startup") }
   Write-Host ("Starts when this user signs in: " + (New-ArcadeShortcut $StartupDir) + "  (delete that shortcut to stop it)")
+}
+
+# The usage-stats key: kept outside the install and outside the release (see the header). Never echoed.
+if ($PromptStatsKey -or $StatsKeyFile) {
+  if (-not $ConfigDir) { $ConfigDir = Join-Path $env:USERPROFILE ".config\groundtruth" }
+  $keyTarget = Join-Path $ConfigDir "stats_key"
+  [void][IO.Directory]::CreateDirectory($ConfigDir)
+  if ($StatsKeyFile) {
+    if (-not (Test-Path -LiteralPath $StatsKeyFile -PathType Leaf)) { throw "-StatsKeyFile: no such file" }
+    [IO.File]::WriteAllBytes($keyTarget, [IO.File]::ReadAllBytes($StatsKeyFile))
+  } else {
+    $secure = Read-Host -Prompt "Usage-stats key (hidden)" -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    if (-not $plain -or -not $plain.Trim()) { throw "no key entered; nothing written" }
+    [IO.File]::WriteAllText($keyTarget, $plain.Trim() + "`n")
+    $plain = $null
+  }
+  Write-Host ("Usage-stats key saved to " + $keyTarget + " (not shown).")
 }
 
 $vc = $null

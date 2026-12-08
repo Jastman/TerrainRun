@@ -2,6 +2,8 @@
 #include "Scoring/GTScoring.h"
 
 #include "Aircraft/GTAircraftVisual.h"
+#include "Aircraft/GTHypersonicFx.h"
+#include "Arcade/GTArcadeMach.h"
 #include "Arcade/GTArcadeCamera.h"
 #include "Arcade/GTArcadeGuest.h"
 #include "Arcade/GTArcadeModes.h"
@@ -70,6 +72,7 @@ AGTGreyboxPawn::AGTGreyboxPawn()
 	SetRootComponent(Root);
 	AircraftVisual = CreateDefaultSubobject<UGTAircraftVisualComponent>(TEXT("AircraftVisual"));
 	AircraftVisual->SetupAttachment(Root);
+	HyperFx = CreateDefaultSubobject<UGTHypersonicFxComponent>(TEXT("HyperFx"));   // ANTIPODE hypersonic effects (builds nothing for other aircraft)
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("ChaseCamera"));
 	Camera->SetupAttachment(Root);
@@ -410,6 +413,7 @@ void AGTGreyboxPawn::Tick(float DeltaSeconds)
 		// The flow director decides when the core runs; the pawn only flies, draws and places the camera.
 		if (Mission.IsValid() && bFlightActive && Run.IsRunning())
 		{
+			const FGTVec3 FrameStart = Run.GetPositionM();   // ARCADE Free Fly: the swept collision check below starts here
 			if (ScriptedInput)
 			{
 				Run.Advance(Dt, *ScriptedInput);
@@ -421,6 +425,7 @@ void AGTGreyboxPawn::Tick(float DeltaSeconds)
 				FGTWallAssistSource Assisted(HeldSource, WallAssist);       // a no-op without a corridor
 				Run.Advance(Dt, Assisted);
 			}
+			CheckFreeFlyCollision(FrameStart);
 			CheckCrash();
 		}
 		UpdateVisuals(Dt);
@@ -474,6 +479,30 @@ void AGTGreyboxPawn::Tick(float DeltaSeconds)
 		}
 	}
 	UpdateVisuals(Dt);
+}
+
+void AGTGreyboxPawn::SetFreeFlyCollision(bool bOn, bool bBuildings)
+{
+	if (!bOn)
+	{
+		if (FreeFlyObstacles.IsValid()) { FreeFlyObstacles->Disable(); }
+		return;
+	}
+	if (!FreeFlyObstacles.IsValid()) { FreeFlyObstacles = MakeUnique<FGTFreeFlyObstacles>(); }
+	FreeFlyObstacles->Enable(GetWorld(), &Mapper, this, bBuildings);
+}
+
+void AGTGreyboxPawn::CheckFreeFlyCollision(const FGTVec3& FrameStart)
+{
+	if (!FreeFlyObstacles.IsValid() || !FreeFlyObstacles->IsEnabled() || !Mission.IsValid() || !Mission->Spec.bFreeFly || !Run.IsRunning()) { return; }
+	const FGTVec3 FrameEnd = Run.GetPositionM();
+	// Any speed: a slow quad that creeps into a wall crashes too, it never passes through.
+	const GTArcade::FFCollision::FDecision D = GTArcade::FFCollision::Evaluate(*FreeFlyObstacles, FrameStart, FrameEnd, Run.GetSpec().GetHullRadiusM(), Run.GetElapsedSeconds(), 1.0e9, 0.0);
+	if (D.bCrash)
+	{
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFFCOLLISION crash: %s at %.1f s, speed %.1f m/s."), D.bWall ? TEXT("side") : TEXT("surface"), Run.GetElapsedSeconds(), Run.GetVelocityMps().Size());
+		Run.ExternalCrash(D.Point, D.bWall);
+	}
 }
 
 void AGTGreyboxPawn::CheckCrash()
@@ -642,7 +671,30 @@ void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
 			ChaseCamera.ClampPoseToGround(ChasePose, Position, OrbitGroundM);
 		}
 	}
-	const FGTChaseCameraPose Pose = bHasCinematicPose ? CinematicPose : (bFirstPerson ? FpvPose : ChasePose);
+	FGTChaseCameraPose Pose = bHasCinematicPose ? CinematicPose : (bFirstPerson ? FpvPose : ChasePose);
+	// ANTIPODE hypersonic look (2026-12-08): Mach, boost, G and height drive the smoothed effect intensities; the camera surges back, breathes and buffets while the Mach climbs.
+	{
+		const bool bAntipode = Mission->Spec.Aircraft == EGTAircraftId::Nightjar;
+		if (HyperFx) { HyperFx->Sync(AircraftVisual, bAntipode); }
+		GTArcade::FHyperInput HI;
+		HI.Dt = DeltaSeconds;
+		HI.bActive = bAntipode && bFlying && !bHasCinematicPose;
+		HI.Mach = GTArcade::MachNumber(Velocity.Size(), Position.Z);
+		HI.Boost = LookBoost.Intensity;
+		HI.Throttle = Run.GetThrustFraction();
+		HI.GLoad = Run.GetLoadFactor();
+		HI.AglM = bGround ? Position.Z - GroundM : -1.0;
+		HyperDriver.Update(HI);
+		const GTArcade::FHyperOutput& HO = HyperDriver.Get();
+		AircraftVisual->SetEngineMode(static_cast<float>(HO.EngineMode));
+		if (HO.bActive && !bHasCinematicPose && !bFirstPerson)
+		{
+			const FGTVec3 CamRight = Pose.ForwardDir.Cross(Pose.UpDir).GetSafeNormal();
+			Pose.PositionM = Pose.PositionM - Pose.ForwardDir * HO.SurgeM + CamRight * HO.ShakeRightM + Pose.UpDir * HO.ShakeUpM;
+			Pose.UpDir = Pose.UpDir + CamRight * (HO.ShakeRollDeg * (3.14159265 / 180.0));
+			Pose.FovDegrees += HO.FovExtraDeg;
+		}
+	}
 	LastCameraPose = Pose;
 	FVector CameraLocation;
 	FQuat CameraRotation;
@@ -650,6 +702,19 @@ void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
 	else { Mapper.CoreFrameToWorld(Pose.PositionM, Pose.ForwardDir, Pose.UpDir, CameraLocation, CameraRotation); }
 	Camera->SetWorldLocationAndRotation(CameraLocation, CameraRotation);
 	Camera->SetFieldOfView(static_cast<float>(Pose.FovDegrees));
+	if (HyperFx && HyperFx->IsBound())
+	{
+		UGTHypersonicFxComponent::FFrame HF;
+		HF.Dt = DeltaSeconds;
+		HF.CameraWorld = CameraLocation;
+		if (bGround)
+		{
+			FQuat GroundRotation;
+			Mapper.CoreFrameToWorld(FGTVec3(Position.X, Position.Y, GroundM), Forward, Up, HF.GroundWorld, GroundRotation);
+			HF.bGround = true;
+		}
+		HyperFx->Update(HyperDriver.Get(), HF);
+	}
 	// Boost feel (2026-11-28): FOV kick, shake and post-process on top of the chase pose; eases out under a cinematic pose.
 	BoostLook.Update(DeltaSeconds, LookBoost, bFlying && !bHasCinematicPose);
 	BoostLook.Apply(Camera);
@@ -824,6 +889,23 @@ void AGTGreyboxPawn::ApplyAircraftVisibility()
 		if (!Part) { continue; }
 		Part->SetHiddenInGame(!bShow, false);
 	}
+}
+
+double AGTGreyboxPawn::GetAircraftSizeM() const
+{
+	// ARCADE ghost intro framing: the longest side of the authored model's bounds (the cue meshes are effects, not the airframe); the crash hull gives a floor and a fallback.
+	const double HullM = 2.0 * Run.GetSpec().GetHullRadiusM();
+	FBox Box(ForceInit);
+	TArray<USceneComponent*> Kids;
+	if (AircraftVisual) { AircraftVisual->GetChildrenComponents(true, Kids); }
+	for (USceneComponent* C : Kids)
+	{
+		const UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(C);
+		if (!Prim || Prim->IsA<UGTCueMeshComponent>() || !Prim->IsRegistered()) { continue; }
+		Box += Prim->Bounds.GetBox();
+	}
+	const double ModelM = Box.IsValid ? 0.01 * static_cast<double>(Box.GetSize().GetMax()) : 0.0;
+	return FMath::Clamp(ModelM > 0.0 ? ModelM : 1.1 * HullM, 0.8 * HullM, 12.0 * HullM);
 }
 
 void AGTGreyboxPawn::SetAircraftVisible(bool bVisible)

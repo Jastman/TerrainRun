@@ -31,6 +31,9 @@ public:
 	/** The frame to draw, or null while there is none (not open, failed, starting up, or not on the Wall). */
 	const FSlateBrush* GetBrush() const { return bFramesFlowing && bWasOnWall ? &Brush : nullptr; }
 	float GetAspect() const { return Aspect; }
+	/** Seconds into the current pass of the loop, and the loop's length (0 when the player does not know it). For the key-art title card between loops. */
+	float GetPlaySeconds() const;
+	float GetLoopSeconds() const;
 
 private:
 	bool Open();

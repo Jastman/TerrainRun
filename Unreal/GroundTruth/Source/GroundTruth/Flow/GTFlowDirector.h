@@ -181,6 +181,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<AGTGlobeSceneActor> GlobeScene;
 	bool bGlobeSetupTried = false;
+	bool bFreeFlyWaterOff = false;   // the Free Fly stay turned the Cesium World Terrain water mask off (UpdateGlobeScene)
 	FGTRelayCompound CompoundData;
 	std::vector<FGTStructureInfo> Structures;
 	std::vector<FGTMissionListing> Listing;

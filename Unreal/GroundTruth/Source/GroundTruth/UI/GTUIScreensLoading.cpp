@@ -90,8 +90,12 @@ void FGTUIScreenKit::Loading()
 	P.SetGroup(Backdrop, 0.0f);
 	P.FullBleedGradient(Hex(0x0B1624), Night);
 	// A mission load shows a still of that mission's Cesium terrain (UI/Loading/<mission_id>.png); the app start, or a mission without a still, shows the hero render.
-	const FGTUILogo* Still = (!L.bLaunch && !L.MissionId.empty()) ? C.Logos.FindLoadingStill(U(L.MissionId)) : nullptr;
-	const FGTUILogo& Hero = Still ? *Still : C.Logos.WallHero;
+	// ARCADE Free Fly: the mission id is "freefly_<place id>" and the picture is UI/Loading/<place id>.jpg; the layout is only the place's name, the bar and the status words.
+	const bool bPlaceLoad = !L.bLaunch && S.Session.bFreeFly && !L.MissionName.empty();
+	FString StillKey = U(L.MissionId);
+	if (bPlaceLoad && StillKey.StartsWith(TEXT("freefly_"))) { StillKey = StillKey.RightChop(8); }
+	const FGTUILogo* Still = (!L.bLaunch && !L.MissionId.empty()) ? C.Logos.FindLoadingStill(StillKey) : nullptr;
+	const FGTUILogo& Hero = Still ? *Still : (C.Logos.KeyArt.IsValid() ? C.Logos.KeyArt : C.Logos.WallHero);   // key art (ArtSource/KeyArt) unless the mission has its own still
 	if (Hero.IsValid())
 	{
 		// WINDOWS-FIX: the backdrop covers the whole window (no bars), under the same scrims as the Wall.
@@ -115,7 +119,7 @@ void FGTUIScreenKit::Loading()
 	};
 
 	Rise(0.0f);
-	DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left);
+	if (!bPlaceLoad) { DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left); }
 
 	Rise(0.12f);
 	if (L.bLaunch || L.MissionName.empty())
@@ -126,7 +130,7 @@ void FGTUIScreenKit::Loading()
 	}
 	else
 	{
-		P.Label(S.Session.bFreeFly ? TEXT("Loading") : TEXT("Loading mission"), FVector2f(58.0f, 330.0f));   // ARCADE Free Fly has no mission: the place's name follows
+		if (!bPlaceLoad) { P.Label(TEXT("Loading mission"), FVector2f(58.0f, 330.0f)); }   // ARCADE Free Fly: just the place's name, no label
 		const FString Name = U(L.MissionName).ToUpper();
 		const TArray<FString> Lines = P.Wrap(Name, EGTUIFont::Display, 120.0f, 1280.0f);
 		float Yn = 372.0f;
@@ -152,8 +156,11 @@ void FGTUIScreenKit::Loading()
 		const float WordA = bAllDone ? 1.0f : FMath::Min(In, Out);
 		P.Label(FString(GTUIStepText(Cur, L.bLaunch || S.Session.bFreeFly, bHasBuildings, Shown)).ToUpper(), FVector2f(GTUILoadBarX, GTUILoadBarY - 52.0f + 7.0f * (1.0f - WordA)), WithAlpha(Label, WordA));   // ARCADE Free Fly: no route to prepare, so the first words are the app start's
 	}
-	P.Text(FString::Printf(TEXT("%d%%"), FMath::Clamp(FMath::FloorToInt(Shown * 100.0f + 0.001f), 0, 100)), EGTUIFont::Mono, 28.0f,
-		FVector2f(GTUILoadBarX + GTUILoadBarW, GTUILoadBarY - 56.0f), White, EGTUIAlign::Right, 0.04f);
+	if (!bPlaceLoad)
+	{
+		P.Text(FString::Printf(TEXT("%d%%"), FMath::Clamp(FMath::FloorToInt(Shown * 100.0f + 0.001f), 0, 100)), EGTUIFont::Mono, 28.0f,
+			FVector2f(GTUILoadBarX + GTUILoadBarW, GTUILoadBarY - 56.0f), White, EGTUIAlign::Right, 0.04f);
+	}
 
 	const FVector2f BarPos(GTUILoadBarX, GTUILoadBarY);
 	P.RoundRect(BarPos, FVector2f(GTUILoadBarW, GTUILoadBarH), 0.5f * GTUILoadBarH, WithAlpha(White, 0.10f), WithAlpha(White, 0.0f), 0.0f);
@@ -164,6 +171,7 @@ void FGTUIScreenKit::Loading()
 
 	// Three steps under the bar: done, current (breathing ring) and still to come.
 	Rise(0.40f);
+	if (!bPlaceLoad)
 	{
 		// [Gemini GEM-UI] Show "Atmosphere" on non-Manhattan missions; keep "Buildings" on Manhattan.
 		const TCHAR* Steps[3] = { TEXT("Terrain"), bHasBuildings ? TEXT("Buildings") : TEXT("Atmosphere"), TEXT("Detail") };
@@ -211,6 +219,19 @@ void FGTUIScreenKit::Launch()
 	const FGTLaunchState& Q = S.Launch;
 	const bool bCounting = Q.Phase >= 1;
 
+	// ARCADE ghost intro (Arcade/GTArcadeCamera.h): the camera is up close on the ghost aircraft; the only thing on screen is one line, SCORE TO BEAT and the best stored score
+	// (no scrims, no hint, nothing else: the Launch chrome below is not drawn).
+	if (Q.bIntro)
+	{
+		P.ClearGroup();
+		const float Fade = Clamp01(static_cast<float>(Q.IntroAlpha));
+		P.SetGroup(Fade, 0.0f);
+		const FString Score = Q.IntroScore >= 0 ? U(FormatCount(Q.IntroScore)) : FString(TEXT("-----"));
+		P.Text(TEXT("SCORE TO BEAT: ") + Score, EGTUIFont::Display, 96.0f, FVector2f(0.5f * kDesignWidth, 936.0f), White, EGTUIAlign::Center, 0.02f, true);
+		P.ClearGroup();
+		return;
+	}
+
 	// Light scrims only: the live view (the aircraft on the line, the camera settling behind it) is the picture.
 	{
 		// The Brief's 0.45 wash fades out over the first 0.8 s of Launch (2D Brief, 2026-11-19).
@@ -220,21 +241,6 @@ void FGTUIScreenKit::Launch()
 	}
 	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 280.0f), WithAlpha(Night, 0.60f), WithAlpha(Night, 0.0f), true);
 	P.FullBleedGradient(FVector2f(0.0f, 720.0f), FVector2f(1920.0f, 360.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.72f), true);
-
-	// ARCADE ghost intro (Arcade/GTArcadeCamera.h): the camera is on the ghost aircraft; one fixed card, SCORE TO BEAT and the best stored score. Nothing else is drawn.
-	if (Q.bIntro)
-	{
-		P.ClearGroup();
-		const float Fade = Clamp01(static_cast<float>(Q.IntroAlpha));
-		P.SetGroup(Fade, 0.0f);
-		const float Cx = 0.5f * kDesignWidth;
-		P.Text(TEXT("SCORE TO BEAT"), EGTUIFont::Mono, 44.0f, FVector2f(Cx, 612.0f), Amber, EGTUIAlign::Center, 0.10f, true);
-		const FString Score = Q.IntroScore >= 0 ? U(FormatCount(Q.IntroScore)) : FString(TEXT("-----"));
-		P.Text(Score, EGTUIFont::Display, 200.0f, FVector2f(Cx, 664.0f), White, EGTUIAlign::Center, 0.0f, true);
-		P.ClearGroup();
-		P.Text(TEXT("PRESS ANY BUTTON TO SKIP"), EGTUIFont::Mono, 24.0f, FVector2f(Cx, 1010.0f), WithAlpha(Label, 0.6f), EGTUIAlign::Center, 0.08f, true);
-		return;
-	}
 
 	Enter(0);
 	const FString Aircraft = S.Mission.bValid ? U(S.Mission.AircraftName) : FString();

@@ -12,13 +12,16 @@
 #include "Look/GTGlobeMath.h"
 #include "Flight/GTWallAssist.h"
 #include "Greybox/GTGreyboxMission.h"
+#include "Greybox/GTFreeFlyObstacles.h"
 #include "Greybox/GTGreyboxSettings.h"
 #include "Look/GTBoostLook.h"
+#include "Arcade/GTArcadeHypersonic.h"
 
 #include "GTGreyboxPawn.generated.h"
 
 class AGTGateRingsActor;
 class UGTAircraftVisualComponent;
+class UGTHypersonicFxComponent;
 class UGTCueMeshComponent;
 class UCameraComponent;
 class UStaticMeshComponent;
@@ -88,6 +91,8 @@ public:
 	/** Places the camera from a cinematic pose (flight-core ENU frame) instead of the chase camera; null returns to the chase camera. */
 	void SetCinematicPose(const FGTChaseCameraPose* Pose);
 	void SetAircraftVisible(bool bVisible);
+	/** The longest side of the aircraft model, metres (ARCADE ghost intro framing). */
+	double GetAircraftSizeM() const;
 	/** [Gemini GEM-35] First-person / third-person camera view toggle (PadY / KeyV during Fly & Launch). */
 	void SetFirstPerson(bool bEnable);
 	void ToggleFirstPerson();
@@ -100,6 +105,10 @@ public:
 	void SetInputSource(IGTInputSource* Source) { ScriptedInput = Source; }
 	const FGTGeoMapper& GetMapper() const { return Mapper; }
 	const IGTGroundQuery* GetGroundQuery() const { return GroundQuery.Get(); }
+	/** ARCADE Free Fly: the aircraft cannot pass through the real terrain (Cesium World Terrain) or the buildings (OSM Buildings): a swept check each frame ends the run in a CRASH
+	 *  (Arcade/GTArcadeFreeFlyCollision.h, Greybox/GTFreeFlyObstacles.h). Off outside a free flight. */
+	void SetFreeFlyCollision(bool bOn, bool bBuildings);
+	bool HasFreeFlyCollision() const { return FreeFlyObstacles.IsValid() && FreeFlyObstacles->IsEnabled(); }
 	const IGTFloorQuery* GetFloorQuery() const { return FloorQuery.Get(); }
 	const FGTChaseCameraPose& GetLastCameraPose() const { return LastCameraPose; }
 	/** Where the stateful chase camera is now, whether or not a cinematic pose is being shown (the LAUNCH beat blends to it). */
@@ -110,6 +119,8 @@ public:
 	FGTBoostState GetBoost() const { return Run.GetBoost(); }
 	/** 0..1, the smoothed boost look amount (eases in and out; FGTBoostLook). */
 	float GetBoostLookAmount() const { return BoostLook.Amount; }
+	/** ANTIPODE hypersonic look (2026-12-08, Arcade/GTArcadeHypersonic.h): the smoothed intensities and one-shot counters the engine sound reads. Inactive for other aircraft. */
+	const GTArcade::FHyperOutput& GetHyper() const { return HyperDriver.Get(); }
 	/** Height above the sphere (the Earth's centre sits at (0, 0, -R) in the mission frame). The old tangent-plane value (pose Z) went negative once the Choose view
 	 *  spun to a far-side city, which read as "on the ground" to the globe scene and filled the screen with fog and sky. Across a 10 km map the two differ by under 10 m. */
 	double GetCameraAltitudeM() const
@@ -169,6 +180,9 @@ private:
 	TSharedPtr<FGTGreyboxMission> Mission;
 	TUniquePtr<FGTGridGroundQuery> GroundQuery;
 	TUniquePtr<FGTGridFloorQuery> FloorQuery;
+	TUniquePtr<FGTFreeFlyObstacles> FreeFlyObstacles;
+	/** One frame's swept check from FrameStart to where the run is now (no-op without the collision layers or outside a free flight). */
+	void CheckFreeFlyCollision(const FGTVec3& FrameStart);
 	FGTFlightRun Run;
 	/** The soft wall assist (a no-op without a corridor) and the stick state it wraps. */
 	FGTWallAssist WallAssist;
@@ -176,6 +190,9 @@ private:
 	FGTGreyboxFlow Flow;
 	FGTChaseCamera ChaseCamera;
 	FGTBoostLook BoostLook;
+	GTArcade::FHyperDriver HyperDriver;
+	UPROPERTY(Transient)
+	TObjectPtr<UGTHypersonicFxComponent> HyperFx;
 	FGTGeoMapper Mapper;
 	FGTGreyboxSettings Settings;
 	FGTPilotInput HeldInput;

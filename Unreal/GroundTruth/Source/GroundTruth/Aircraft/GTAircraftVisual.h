@@ -54,6 +54,8 @@ public:
 	void SetBoostAmount(float Amount);
 	/** The eased afterburner amount, 0..1 (0 for aircraft without one). For captures, tests and the engine sound. */
 	float GetAfterburnerAmount() const { return AfterburnerAmount; }
+	/** ANTIPODE only (2026-12-08): 0 turbine plumes (yellow-orange flame), 1 dual-mode plumes (tight violet-blue shock diamonds), from GTArcade::FHyperDriver (Mach 3.5). */
+	void SetEngineMode(float Blend) { EngineMode = FMath::Clamp(Blend, 0.0f, 1.0f); }
 	/** Control surface demand this frame, each -1..1 (pitch up, roll right, yaw right positive; GTSurfaceDemandFrom). Aircraft with moving surfaces
 	 *  (HALCYON's elevons and rudders) turn them toward the mixed deflection with a short servo lag. Zero centres them. */
 	void SetSurfaceDemand(const FGTSurfaceDemand& Demand) { SurfaceDemand = Demand; }
@@ -161,6 +163,7 @@ private:
 	float BoostTarget = 0.0f;
 	float AfterburnerAmount = 0.0f;
 	float AfterburnerTime = 0.0f;
+	float EngineMode = 0.0f;
 	double CurrentRpm = 0.0;
 	double VisualScale = 1.0;
 	FString Status = TEXT("no aircraft chosen");

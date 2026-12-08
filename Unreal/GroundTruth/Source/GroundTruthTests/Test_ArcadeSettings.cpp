@@ -268,3 +268,21 @@ GT_TEST(arcade_settings_says_so_when_nobody_answers)
 	Fresh.Open();
 	GT_CHECK(Fresh.MakeView().Version == "dev" && Fresh.MakeView().LastChecked == "NEVER");   // no files at all: a development build
 }
+
+GT_TEST(arcade_settings_stats_line_names_the_state_and_never_carries_a_key)
+{
+	using namespace GTArcade;
+	GT_CHECK(StatsLine(ParseStatsStatus(FormatStatsStatus("on", "2026-12-08T03:15:02Z"))) == "STATS: ON");
+	GT_CHECK(StatsLine(ParseStatsStatus(FormatStatsStatus("no_key", ""))) == "STATS: NO KEY");
+	GT_CHECK(StatsLine(ParseStatsStatus(FormatStatsStatus("off", ""))) == "STATS: OFF");
+	GT_CHECK(StatsLine(ParseStatsStatus(FormatStatsStatus("offline", "2026-12-08T03:15:02Z"))) == "STATS: OFFLINE (last sent 2026-12-08 03:15 UTC)");
+	GT_CHECK(StatsLine(ParseStatsStatus(FormatStatsStatus("offline", ""))) == "STATS: OFFLINE (last sent never)");
+	GT_CHECK(StatsLine(ParseStatsStatus("")) == "STATS: UNKNOWN");
+	GT_CHECK(StatsLine(ParseStatsStatus("not json")) == "STATS: UNKNOWN");
+	const std::string Written = FormatStatsStatus("on", "2026-12-08T03:15:02Z");
+	GT_CHECK(Written.find("key") == std::string::npos && Written.find("secret") == std::string::npos);   // state and time only
+	FSettingsController C;
+	C.Open();
+	C.StatsLine = "STATS: NO KEY";
+	GT_CHECK(C.MakeView().StatsLine == "STATS: NO KEY");
+}

@@ -68,6 +68,16 @@ bool FGTWallMovie::Open()
 	return true;
 }
 
+float FGTWallMovie::GetPlaySeconds() const
+{
+	return (bFramesFlowing && Player.IsValid()) ? static_cast<float>(Player->GetTime().GetTotalSeconds()) : 0.0f;
+}
+
+float FGTWallMovie::GetLoopSeconds() const
+{
+	return (bFramesFlowing && Player.IsValid()) ? static_cast<float>(Player->GetDuration().GetTotalSeconds()) : 0.0f;
+}
+
 void FGTWallMovie::Tick(float DeltaSeconds, bool bOnWall)
 {
 	if (bFailed) { bWasOnWall = bOnWall; return; }

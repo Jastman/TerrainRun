@@ -106,10 +106,24 @@ GT_TEST(arcade_camera_ghost_intro_without_a_ghost_is_no_intro_and_any_button_ski
 GT_TEST(arcade_camera_intro_shot_looks_at_the_aircraft_from_ahead_and_to_the_side)
 {
 	const FGTVec3 P(100.0, 200.0, 50.0);
-	const FGTChaseCameraPose S = GTArcade::IntroShot(P, 0.0, 1.2, 0.0);   // heading north
+	const FGTChaseCameraPose S = GTArcade::IntroShot(P, 0.0, 2.4, 0.0);   // heading north
 	GT_CHECK(S.PositionM.Y > P.Y && S.PositionM.X > P.X && S.PositionM.Z > P.Z);
 	const FGTVec3 ToAircraft = (P - S.PositionM).GetSafeNormal();
 	GT_CHECK(S.ForwardDir.Dot(ToAircraft) > 0.98);
+}
+
+GT_TEST(arcade_camera_intro_shot_fills_most_of_the_screen_for_a_drone_a_wing_and_a_jet)
+{
+	const double Sizes[3] = { 0.33, 2.6, 14.0 };
+	for (const double Size : Sizes)
+	{
+		const FGTVec3 P(0.0, 0.0, 100.0);
+		const FGTChaseCameraPose S = GTArcade::IntroShot(P, 0.7, Size, 0.0);
+		const double D = (P - S.PositionM).Size();
+		// The aircraft's size over the width of the view at that distance is the fill: 70 percent, in every case.
+		const double Width = 2.0 * D * std::tan(0.5 * S.FovDegrees * 3.14159265358979323846 / 180.0);
+		GT_CHECK(std::fabs(Size / Width - GTArcade::kGhostIntroFillFraction) < 0.05);
+	}
 }
 
 GT_TEST(arcade_camera_score_to_beat_is_the_best_stored_row_of_that_aircraft)

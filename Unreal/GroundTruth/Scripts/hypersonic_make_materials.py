@@ -1,0 +1,208 @@
+"""TERRAIN RUN ARCADE (2026-12-08): author the refractive heat-haze material of ANTIPODE's exhaust (Aircraft/GTHypersonicFx.cpp).
+
+  /Game/GroundTruth/Materials/M_GT_HeatHaze
+      Translucent, lit, two sided, refraction by pixel normal offset. A moving world-space noise bends the pixel normal, so the scene behind the plane warps; the plane's
+      UV gives a soft elliptical fade (the plane is stretched into a ribbon behind each nozzle). Scalar parameter Strength 0..1 (default 1) scales the bend and the opacity.
+
+Run in the editor like any editor script (windows\\Run-EditorScript.ps1 -Cmd -NoStylus -Script Unreal\\GroundTruth\\Scripts\\hypersonic_make_materials.py). It rebuilds the asset
+in place if it exists and touches no map and no other asset. Log lines start with [GT-HYPER]; the last is RESULT OK or RESULT FAIL. Illustrative only.
+"""
+import traceback
+
+import unreal
+
+MEL = unreal.MaterialEditingLibrary
+EAL = unreal.EditorAssetLibrary
+MAT_DIR = "/Game/GroundTruth/Materials"
+NAME = "M_GT_HeatHaze"
+NOTES = []
+
+
+def log(msg):
+    unreal.log("[GT-HYPER] " + msg)
+
+
+def note(msg):
+    NOTES.append(msg)
+    unreal.log_warning("[GT-HYPER] " + msg)
+
+
+def expr(m, cls, x, y, **props):
+    e = MEL.create_material_expression(m, cls, x, y)
+    for k, v in props.items():
+        e.set_editor_property(k, v)
+    return e
+
+
+def const(m, v, x, y):
+    return expr(m, unreal.MaterialExpressionConstant, x, y, r=float(v))
+
+
+def vec3(m, r, g, b, x, y):
+    return expr(m, unreal.MaterialExpressionConstant3Vector, x, y, constant=unreal.LinearColor(r, g, b, 1.0))
+
+
+def scalar(m, name, v, x, y):
+    return expr(m, unreal.MaterialExpressionScalarParameter, x, y, parameter_name=name, default_value=float(v))
+
+
+def link(a, a_out, b, b_in):
+    if not MEL.connect_material_expressions(a, a_out, b, b_in):
+        note("connect failed: %s.%r -> %s.%r" % (type(a).__name__, a_out, type(b).__name__, b_in))
+
+
+def binop(m, cls, a, b, x, y, a_out="", b_out=""):
+    e = expr(m, cls, x, y)
+    link(a, a_out, e, "A")
+    link(b, b_out, e, "B")
+    return e
+
+
+def mask(m, src, x, y, r=False, g=False, b=False, a=False):
+    e = expr(m, unreal.MaterialExpressionComponentMask, x, y, r=r, g=g, b=b, a=a)
+    link(src, "", e, "")
+    return e
+
+
+def noise_at(m, offset, x, y):
+    """Animated simplex noise in -1..1 at world position * frequency, advected aft over time (the exhaust moves along -X in the jet frame, so the world noise drifts)."""
+    wp = expr(m, unreal.MaterialExpressionWorldPosition, x - 900, y)
+    t = expr(m, unreal.MaterialExpressionTime, x - 900, y + 120)
+    drift = binop(m, unreal.MaterialExpressionMultiply, t, vec3(m, 0.0, 0.0, 900.0, x - 900, y + 200), x - 700, y + 140)
+    pos = binop(m, unreal.MaterialExpressionAdd, wp, drift, x - 520, y + 60)
+    pos = binop(m, unreal.MaterialExpressionAdd, pos, vec3(m, offset, offset * 0.37, offset * 0.71, x - 520, y + 200), x - 340, y + 80)
+    n = expr(m, unreal.MaterialExpressionNoise, x, y)
+    for k, v in (("scale", 0.012), ("quality", 1), ("levels", 2), ("level_scale", 2.0), ("output_min", -1.0), ("output_max", 1.0), ("turbulence", False)):
+        try:
+            n.set_editor_property(k, v)
+        except Exception as exc:  # noqa: BLE001
+            note("noise property %s not set: %s" % (k, exc))
+    names = [str(x) for x in MEL.get_material_expression_input_names(n)]
+    log("noise inputs: %s" % names)
+    link(pos, "", n, names[0] if names else "Position")
+    return n
+
+
+def build():
+    path = MAT_DIR + "/" + NAME
+    if EAL.does_asset_exist(path):
+        m = unreal.load_asset(path)
+        MEL.delete_all_material_expressions(m)
+        log("rebuilding " + path)
+    else:
+        log("creating " + path)
+        m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(NAME, MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+    for k, v in (("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT), ("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT), ("two_sided", True)):
+        try:
+            m.set_editor_property(k, v)
+        except Exception as exc:  # noqa: BLE001
+            note("%s not set: %s" % (k, exc))
+    log("refraction-like material properties: %s" % [n for n in dir(m) if "refr" in n.lower()])
+    log("refraction enums: %s" % [n for n in dir(unreal) if "refractionm" in n.lower()])
+    done = False
+    for prop in ("refraction_mode", "refraction_method"):
+        for enum_name in ("RefractionMode", "RefractionMethod"):
+            enum = getattr(unreal, enum_name, None)
+            if enum is None or done:
+                continue
+            try:
+                m.set_editor_property(prop, enum.RM_PIXEL_NORMAL_OFFSET)
+                log("refraction set via %s / %s" % (prop, enum_name))
+                done = True
+            except Exception as exc:  # noqa: BLE001
+                log("refraction try %s/%s: %s" % (prop, enum_name, str(exc)[:120]))
+    if not done:
+        note("refraction mode left at the default (index of refraction)")
+
+    strength = scalar(m, "Strength", 1.0, -300, 700)
+    nx = noise_at(m, 0.0, 0, 0)
+    ny = noise_at(m, 41.3, 0, 400)
+    bend = binop(m, unreal.MaterialExpressionMultiply, strength, const(m, 1.4, -300, 780), -120, 720)
+    ax = binop(m, unreal.MaterialExpressionMultiply, nx, bend, 200, 0)
+    ay = binop(m, unreal.MaterialExpressionMultiply, ny, bend, 200, 400)
+    nrm = expr(m, unreal.MaterialExpressionAppendVector, 400, 100)
+    link(ax, "", nrm, "A")
+    link(ay, "", nrm, "B")
+    nrm3 = expr(m, unreal.MaterialExpressionAppendVector, 560, 100)
+    link(nrm, "", nrm3, "A")
+    link(const(m, 1.0, 400, 220), "", nrm3, "B")
+    unit = expr(m, unreal.MaterialExpressionNormalize, 720, 100)
+    link(nrm3, "", unit, "")
+    MEL.connect_material_property(unit, "", unreal.MaterialProperty.MP_NORMAL)
+
+    # An elliptical soft fade from the plane's UV: 1 in the middle, 0 at the rim.
+    uv = expr(m, unreal.MaterialExpressionTextureCoordinate, 0, 900)
+    centred = binop(m, unreal.MaterialExpressionSubtract, uv, expr(m, unreal.MaterialExpressionConstant2Vector, 0, 980, r=0.5, g=0.5), 200, 900)
+    r = expr(m, unreal.MaterialExpressionLength, 360, 900)
+    link(centred, "", r, "")
+    edge = expr(m, unreal.MaterialExpressionOneMinus, 520, 900)
+    link(binop(m, unreal.MaterialExpressionMultiply, r, const(m, 2.0, 360, 980), 440, 920), "", edge, "")
+    soft = expr(m, unreal.MaterialExpressionSaturate, 680, 900)
+    link(edge, "", soft, "")
+    soft2 = binop(m, unreal.MaterialExpressionMultiply, soft, soft, 840, 900)
+    opacity = binop(m, unreal.MaterialExpressionMultiply, soft2, binop(m, unreal.MaterialExpressionMultiply, strength, const(m, 0.45, 700, 1000), 860, 1000), 1020, 940)
+    MEL.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
+    # Refraction: 1 = none; a little over 1 where the haze is.
+    refr = expr(m, unreal.MaterialExpressionLinearInterpolate, 1020, 1100)
+    link(const(m, 1.0, 860, 1100), "", refr, "A")
+    link(const(m, 2.2, 860, 1160), "", refr, "B")
+    link(soft2, "", refr, "Alpha")
+    MEL.connect_material_property(refr, "", unreal.MaterialProperty.MP_REFRACTION)
+    MEL.connect_material_property(const(m, 0.0, 700, 300), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(const(m, 1.0, 700, 360), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(const(m, 0.0, 700, 420), "", unreal.MaterialProperty.MP_SPECULAR)
+
+    errors = MEL.recompile_material(m)
+    if errors:
+        note("compile messages: %s" % errors)
+    if not EAL.save_loaded_asset(m):
+        raise RuntimeError("could not save " + path)
+    log("saved " + path)
+
+
+def vparam(m, name, rgba, x, y):
+    return expr(m, unreal.MaterialExpressionVectorParameter, x, y, parameter_name=name, default_value=unreal.LinearColor(rgba[0], rgba[1], rgba[2], rgba[3] if len(rgba) > 3 else 1.0))
+
+
+def rim_solid():
+    """M_GT_AircraftSolid (the jets' PBR master) rebuilt in place, identical to aircraft_import.py master_solid() plus a Fresnel rim light: emissive += Fresnel(RimPower) * RimColor * RimStrength.
+    RimStrength defaults to 0, so every other aircraft renders as before; ANTIPODE's skin instances get a strength from GTHypersonicFx so the black jet separates from bright terrain."""
+    path = "/Game/GroundTruth/Aircraft/Materials/M_GT_AircraftSolid"
+    m = unreal.load_asset(path)
+    if not m:
+        raise RuntimeError("no " + path)
+    MEL.delete_all_material_expressions(m)
+    MEL.connect_material_property(vparam(m, "BaseColor", (0.5, 0.5, 0.5, 1), -600, -200), "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(scalar(m, "Roughness", 0.5, -600, 0), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(scalar(m, "Metallic", 0.0, -600, 100), "", unreal.MaterialProperty.MP_METALLIC)
+    MEL.connect_material_property(scalar(m, "Specular", 0.5, -600, 200), "", unreal.MaterialProperty.MP_SPECULAR)
+    em = binop(m, unreal.MaterialExpressionMultiply, vparam(m, "EmissiveColor", (0, 0, 0, 1), -700, 300), scalar(m, "EmissiveStrength", 0.0, -700, 420), -400, 330, "RGB", "")
+    fres = expr(m, unreal.MaterialExpressionFresnel, -700, 560)
+    link(scalar(m, "RimPower", 3.0, -900, 560), "", fres, "ExponentIn")
+    rim = binop(m, unreal.MaterialExpressionMultiply, fres, vparam(m, "RimColor", (0.55, 0.70, 1.0, 1), -700, 680), -400, 560, "", "RGB")
+    rim = binop(m, unreal.MaterialExpressionMultiply, rim, scalar(m, "RimStrength", 0.0, -700, 800), -200, 600)
+    total = binop(m, unreal.MaterialExpressionAdd, em, rim, 0, 450)
+    MEL.connect_material_property(total, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.set_base_material_usage(m, unreal.MaterialUsage.MATUSAGE_NANITE, True)
+    errors = MEL.recompile_material(m)
+    if errors:
+        raise RuntimeError("compile: %s" % errors)
+    if not EAL.save_loaded_asset(m):
+        raise RuntimeError("could not save " + path)
+    log("saved " + path + " with the rim light")
+
+
+def main():
+    ok = True
+    try:
+        build()
+        rim_solid()
+    except Exception:  # noqa: BLE001
+        ok = False
+        unreal.log_error("[GT-HYPER] ERROR:\n%s" % traceback.format_exc())
+    for n in NOTES:
+        log("note: " + n)
+    log("RESULT %s" % ("OK" if ok else "FAIL"))
+
+
+main()

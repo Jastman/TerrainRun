@@ -1454,8 +1454,14 @@ void FGTUIScreenKit::Debrief()
 		FPrompt Next = ActionPrompt("confirm");
 		if (D.bCrashed)
 		{
-			// ARCADE (ARCADE.md feature 11: no QR, no upload): the crashed Debrief offers Fly again only. (The booth's second pill, "Flight video & QR" on X, is gone.)
-			PromptPill(Next, TEXT("Fly again"), FVector2f(Rx0, 738.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+			// ARCADE (ARCADE.md feature 11: no QR, no upload): the crashed Debrief offers one thing (the other unfinished ends have no retry): TRY AGAIN? PRESS [BUTTON 1] (the cabinet's word for the
+			// confirm button), in a fixed place in the right column; the retry is the existing instant Fly again.
+			constexpr float TryH = 150.0f;
+			const float TryY = 620.0f;
+			P.RoundRect(FVector2f(Rx0, TryY), FVector2f(Rw, TryH), 18.0f, WithAlpha(Night, 0.80f), WithAlpha(Amber, 0.90f), 2.0f);
+			P.Text(TEXT("TRY AGAIN?"), EGTUIFont::Display, 64.0f, FVector2f(Rx0 + 0.5f * Rw, TryY + 10.0f), Amber, EGTUIAlign::Center, 0.02f, true);
+			P.Text(TEXT("PRESS"), EGTUIFont::Mono, 32.0f, FVector2f(Rx0 + 30.0f, TryY + TryH - 66.0f), White, EGTUIAlign::Left, 0.08f);
+			PromptPill(Next, FString(), FVector2f(Rx0 + 150.0f, TryY + TryH - 82.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
 		}
 		else
 		{

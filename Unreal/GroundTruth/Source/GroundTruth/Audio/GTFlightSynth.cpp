@@ -132,6 +132,19 @@ namespace GTFlightAudio
 		static const FLayer AcqWarn[] = {
 			{.Wave = W::Triangle, .BaseHz = 1174.66f, .StepSeconds = 0.09f, .Steps = {0, 0}, .NumSteps = 2, .TailSeconds = 0.07f, .Gain = 0.16f, .Decay = 30.f}};
 
+		// ANTIPODE: the Mach 3.5 engine mode change (a hard mechanical clunk, a metallic ring, then a deep bass roar that swells and falls away) and the Mach 1 sonic boom (a crack, a body-thump N-wave and a long sub rumble).
+		static const FLayer Clunk[] = {
+			{.Wave = W::Square, .BaseHz = 95.f, .GlideRatio = 0.35f, .TailSeconds = 0.22f, .Gain = 0.5f, .Decay = 20.f},
+			{.Wave = W::Noise, .BaseHz = 900.f, .GlideRatio = 0.12f, .TailSeconds = 0.18f, .Gain = 0.4f, .Decay = 26.f},
+			{.Wave = W::Triangle, .BaseHz = 310.f, .GlideRatio = 0.9f, .TailSeconds = 0.5f, .Gain = 0.12f, .Decay = 9.f},
+			{.Wave = W::Saw, .BaseHz = 48.f, .GlideRatio = 0.7f, .TailSeconds = 1.5f, .Gain = 0.32f, .Decay = 2.2f},
+			{.Wave = W::Noise, .BaseHz = 260.f, .GlideRatio = 0.5f, .TailSeconds = 1.6f, .Gain = 0.38f, .Decay = 2.0f}};
+		static const FLayer SonicBoom[] = {
+			{.Wave = W::Noise, .BaseHz = 6000.f, .GlideRatio = 0.04f, .TailSeconds = 0.18f, .Gain = 0.7f, .Decay = 30.f},
+			{.Wave = W::Noise, .BaseHz = 1400.f, .GlideRatio = 1.f / 30.f, .TailSeconds = 1.4f, .Gain = 0.75f, .Decay = 3.0f},
+			{.Wave = W::Sine, .BaseHz = 82.f, .GlideRatio = 0.4f, .TailSeconds = 1.3f, .Gain = 0.62f, .Decay = 3.5f},
+			{.Wave = W::Square, .BaseHz = 41.f, .GlideRatio = 0.6f, .TailSeconds = 1.0f, .Gain = 0.3f, .Decay = 5.f}};
+
 		struct FCueDef { const FLayer* Layers; int32 Count; };
 #define GT_CUE(Name) {Name, UE_ARRAY_COUNT(Name)}
 		static const FCueDef Table[] = {
@@ -140,7 +153,8 @@ namespace GTFlightAudio
 			GT_CUE(Gate), GT_CUE(Bullseye), GT_CUE(Ring), GT_CUE(Boost), GT_CUE(Bump), GT_CUE(Crash),
 			GT_CUE(TimeWarn), GT_CUE(TimeUp), GT_CUE(Finish), GT_CUE(NewBest),
 			GT_CUE(Type), GT_CUE(Delete), GT_CUE(Toggle), GT_CUE(Error), GT_CUE(Saved),
-			GT_CUE(AcqReveal), GT_CUE(AcqGo), GT_CUE(AcqOk), GT_CUE(AcqWrong), GT_CUE(AcqTimeout), GT_CUE(AcqSuccess), GT_CUE(AcqWarn)};
+			GT_CUE(AcqReveal), GT_CUE(AcqGo), GT_CUE(AcqOk), GT_CUE(AcqWrong), GT_CUE(AcqTimeout), GT_CUE(AcqSuccess), GT_CUE(AcqWarn),
+			GT_CUE(Clunk), GT_CUE(SonicBoom)};
 #undef GT_CUE
 		static_assert(UE_ARRAY_COUNT(Table) == static_cast<int32>(ECue::Count), "Every cue needs a definition");
 
@@ -305,6 +319,24 @@ namespace GTFlightAudio
 		Engine.Boost += (FMath::Clamp(EngineTarget.Boost, 0.f, 1.f) - Engine.Boost) * Smooth;
 		Engine.GLoad += (FMath::Clamp(EngineTarget.GLoad, 0.f, 1.f) - Engine.GLoad) * Smooth;
 		Engine.GroundRush += (FMath::Clamp(EngineTarget.GroundRush, 0.f, 1.f) - Engine.GroundRush) * Smooth;
+		Engine.Whistle += (FMath::Clamp(EngineTarget.Whistle, 0.f, 1.f) - Engine.Whistle) * Smooth;
+		Engine.Duck += (FMath::Clamp(EngineTarget.Duck, 0.f, 1.f) - Engine.Duck) * Smooth;
+		Engine.SubBass += (FMath::Clamp(EngineTarget.SubBass, 0.f, 1.f) - Engine.SubBass) * Smooth;
+		Engine.Creak += (FMath::Clamp(EngineTarget.Creak, 0.f, 1.f) - Engine.Creak) * Smooth;
+		DuckCoef = OnePoleCoef(FMath::Lerp(16000.0, 450.0, static_cast<double>(Engine.Duck)));
+		// An airframe creak now and then (only with the Creak layer up, so every other aircraft stays bit-identical): a stick-slip groan that falls in pitch.
+		if (Engine.Creak > 0.001f)
+		{
+			CreakEnv *= static_cast<float>(FMath::Exp(-static_cast<double>(BlockFrames) / (0.2 * SampleRate)));
+			if (CreakEnv < 0.02f && Noise() * 0.5f + 0.5f < Engine.Creak * 0.0004f)
+			{
+				CreakEnv = 1.f;
+				CreakHz = 120.f + 160.f * (Noise() * 0.5f + 0.5f);
+				CreakAmp = 0.5f + 0.5f * (Noise() * 0.5f + 0.5f);
+			}
+			CreakHz *= 0.9998f;
+		}
+		else { CreakEnv = 0.f; }
 
 		const double P = Engine.Power;
 		double EngineNoiseHz = 2500.0;
@@ -399,6 +431,30 @@ namespace GTFlightAudio
 		else
 		{
 			GroundFilter = 0.f;
+		}
+		// ANTIPODE hypersonic layers: the highs ducked while outrunning the sound, then the whistle, the sub-bass and the airframe creaks on top.
+		if (Engine.Duck > 0.002f) { DuckFilter += DuckCoef * (S - DuckFilter); S = DuckFilter; }
+		else { DuckFilter = S; }
+		if (Engine.Whistle > 0.001f)
+		{
+			const double Vib = 1.0 + 0.012 * FMath::Sin(TwoPi * HyperPhase[2]);
+			const double F0 = 2350.0 * Vib / SampleRate;
+			HyperPhase[2] += 5.5 / SampleRate; if (HyperPhase[2] >= 1.0) { HyperPhase[2] -= 1.0; }
+			const float W1 = static_cast<float>(FMath::Sin(TwoPi * Advance(HyperPhase[0], F0)));
+			const float W2 = static_cast<float>(FMath::Sin(TwoPi * Advance(HyperPhase[1], F0 * 1.503)));
+			S += 0.06f * Engine.Whistle * (W1 + 0.45f * W2) * (0.8f + 0.2f * static_cast<float>(FMath::Sin(TwoPi * HyperPhase[2] * 3.0)));
+		}
+		if (Engine.SubBass > 0.001f)
+		{
+			// Sub-bass at 31 Hz rides on the slow vibrato phase accumulators, so it needs no extra state: a sine from the whistle phase would drift, so use its own.
+			SubPhase += (28.0 + 7.0 * Engine.SubBass) / SampleRate; if (SubPhase >= 1.0) { SubPhase -= 1.0; }
+			S += Engine.SubBass * (0.20f * static_cast<float>(FMath::Sin(TwoPi * SubPhase)) + 0.10f * LowNoise(2));
+		}
+		if (CreakEnv > 0.003f)
+		{
+			CreakPhase += CreakHz / SampleRate; if (CreakPhase >= 1.0) { CreakPhase -= 1.0; }
+			const float Slip = 0.5f + 0.5f * Noise();
+			S += 0.16f * Engine.Creak * CreakEnv * CreakAmp * Slip * Triangle(CreakPhase) * (0.6f + 0.4f * static_cast<float>(FMath::Sin(TwoPi * CreakPhase * 7.0)));
 		}
 		return S * EngineLevel;
 	}

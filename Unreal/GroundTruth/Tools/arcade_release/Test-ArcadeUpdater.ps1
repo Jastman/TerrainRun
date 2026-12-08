@@ -289,7 +289,11 @@ if ($ok) { "TOKENS-OK" }
 
   Section "first install (windows\Install-Arcade.ps1 from the feed; shortcuts go to temp folders)"
   $desk = Join-Path $WorkDir "desktop"; $startDir = Join-Path $WorkDir "startup"
-  $ri = Run-Child @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $InstallScript + '"'), "-InstallRoot", ('"' + $Inst + '"'), "-Feed", ('"' + $Feeds.A + '"'), "-DesktopDir", ('"' + $desk + '"'), "-Startup", "-StartupDir", ('"' + $startDir + '"'))
+  $statsSrc = Join-Path $WorkDir "stats_key_source.txt"; $cfgDir = Join-Path $WorkDir "config_groundtruth"   # a dummy key made here, a temp config folder instead of the real profile
+  [IO.File]::WriteAllText($statsSrc, "DUMMY-STATS-KEY-ONE`n")
+  $ri = Run-Child @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $InstallScript + '"'), "-InstallRoot", ('"' + $Inst + '"'), "-Feed", ('"' + $Feeds.A + '"'), "-DesktopDir", ('"' + $desk + '"'), "-Startup", "-StartupDir", ('"' + $startDir + '"'), "-StatsKeyFile", ('"' + $statsSrc + '"'), "-ConfigDir", ('"' + $cfgDir + '"'))
+  Check ((Test-Path (Join-Path $cfgDir "stats_key")) -and (Get-ArcadeSha256 (Join-Path $cfgDir "stats_key")) -eq (Get-ArcadeSha256 $statsSrc)) "Install-Arcade.ps1 -StatsKeyFile writes the key file into the config folder as the same bytes"
+  Check ($ri.Out -notmatch "DUMMY-STATS-KEY" -and $ri.Out -match "not shown") "the installer output names the key file but never shows the key"
   if ($ri.Code -ne 0) { Write-Host $ri.Out }
   Check ($ri.Code -eq 0 -and (Get-InstalledVersion $Inst).tag -eq $Tags.A) "Install-Arcade.ps1 installs the release"
   Check ((Test-Path (Join-Path $Inst "TerrainRunARCADE.exe")) -and (Test-Path (Join-Path $Inst "GroundTruth\Binaries\Win64\TerrainRunARCADE.exe")) -and (Test-Path (Join-Path $Inst "Launcher\arcade_updater_win.ps1")) -and (Test-Path (Join-Path $Inst "Icon\TerrainRunARCADE.ico")) -and (Test-Path (Join-Path $Inst "Tokens\cesium_ion_token")) -and -not (Test-Path (Join-Path $Inst "Previous"))) "the install has the exes, Launcher, Icon and Tokens"
@@ -353,6 +357,8 @@ if ($ok) { "TOKENS-OK" }
   Check ($u.QuitRequests -eq 1 -and $u.Seen.ContainsKey("quit-unanswered") -and -not (Test-Path (Get-ArcadeQuitFlagPath $Inst))) "a request nobody reads is taken back after its time"
   Check ((Get-InstalledVersion $Inst).tag -eq $Tags.A -and (Read-Token) -eq "DUMMY-ION-A" -and (Test-Kept)) "after all of that: still version A, nothing moved"
 
+  [IO.File]::WriteAllText((Join-Path $Inst "Tokens\stats_key"), "DUMMY-STATS-KEY-TWO`n")   # a key the cabinet has beside the install; no release carries one
+  $cfgHash = Get-ArcadeSha256 (Join-Path $cfgDir "stats_key"); $installKeyHash = Get-ArcadeSha256 (Join-Path $Inst "Tokens\stats_key")
   Section "the update: A -> B, asked during the attract loop, the game leaves on the Wall"
   $u = New-TestUpdater $Feeds.B $IN
   [void](Play $u @("-GTArcadeStatus -FakeScenario=attract -FakeIdle=700", "-GTArcadeStatus -FakeScenario=wall -FakeLife=6"))
@@ -366,6 +372,7 @@ if ($ok) { "TOKENS-OK" }
   Check (Test-Kept) "Saved (scores, logs), the tile cache files and a stranger's file are where they were"
   Check ((Read-Token) -eq "DUMMY-ION-B" -and (Test-Path (Join-Path $Inst "Tokens\cabinet.env")) -and ([IO.File]::ReadAllText((Join-Path $Inst "Previous\Tokens\cesium_ion_token"))).Trim() -eq "DUMMY-ION-A") "the Tokens folder is the new release's; the old one went to Previous with the old version"
   Check ($log -notmatch "DUMMY|cesium_ion") "the updater log names no token file and holds no token value"
+  Check ((Test-Path (Join-Path $Inst "Tokens\stats_key")) -and (Get-ArcadeSha256 (Join-Path $Inst "Tokens\stats_key")) -eq $installKeyHash -and (Get-ArcadeSha256 (Join-Path $cfgDir "stats_key")) -eq $cfgHash) "the stats key survives the update: Tokens\stats_key is carried into the release's own Tokens folder and the .config key is untouched"
 
   Section "rollback: release C dies at start"
   $u = New-TestUpdater $Feeds.C $IN
@@ -420,6 +427,7 @@ if ($ok) { "TOKENS-OK" }
   $log = [IO.File]::ReadAllText((Join-Path $Inst "Updates\updater.log"))
   Check ($script:Launches -eq 1 -and $u.QuitRequests -eq 0 -and (Get-InstalledVersion $Inst).tag -eq $Tags.E -and (Read-ArcadeStatus $Inst).fake_build -eq "E" -and $log -match "update confirmed: $([regex]::Escape($Tags.E))") "last seen idle for 700 s and it is 23:30: E is swapped in before the game starts, and passes its health check"
   Check ((Read-Token) -eq "DUMMY-ION-B" -and (Test-Kept)) "E carries no Tokens folder, so the cabinet keeps the tokens it had; Saved untouched"
+  Check ((Get-ArcadeSha256 (Join-Path $Inst "Tokens\stats_key")) -eq $installKeyHash -and (Get-ArcadeSha256 (Join-Path $cfgDir "stats_key")) -eq $cfgHash) "the stats key is still there after the next update too"
 
   Section "command line: -Once, -Status, -Rollback (release G)"
   $cli = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $UpdaterScript + '"'))

@@ -1929,6 +1929,20 @@ void AGTFlowDirector::UpdateGlobeScene()
 		if (GlobeScene && !GlobeScene->Setup()) { GlobeScene->Destroy(); GlobeScene = nullptr; }
 	}
 	if (!GlobeScene) { return; }
+	{
+		// ARCADE Free Fly picker (Jake, 2026-12-08: "square blue patches" on the globe): the water mask + water material shades the ocean tile by tile (tiles with the mask dark, the ones
+		// without it light), a quilt of squares at orbit distance. Free Fly shows Google tiles with CWT hidden, so the globe runs with the plain material for the whole Free Fly stay and
+		// the mission maps get the water back when it ends (SetEnableWaterMask reloads the tileset, so it only flips with the mode).
+		const bool bFreeFlyMode = Flow.IsFreeFly();
+		for (TActorIterator<ACesium3DTileset> It(World); It; ++It)
+		{
+			ACesium3DTileset* T = *It;
+			if (T->GetTilesetSource() != ETilesetSource::FromCesiumIon || T->GetIonAssetID() != 1) { continue; }
+			if (bFreeFlyMode && T->GetEnableWaterMask()) { T->SetEnableWaterMask(false); bFreeFlyWaterOff = true; }
+			else if (!bFreeFlyMode && bFreeFlyWaterOff && !T->GetEnableWaterMask() && T->GetWaterMaterial()) { T->SetEnableWaterMask(true); }
+		}
+		if (!bFreeFlyMode) { bFreeFlyWaterOff = false; }
+	}
 	UCameraComponent* Camera = Pawn->GetCameraComponent();
 	const double AltitudeM = Pawn->GetCameraAltitudeM();
 	const EGTFlowState State = Flow.GetState();
@@ -2367,6 +2381,10 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	const float Dt = FMath::Clamp(DeltaSeconds, 0.0f, 0.1f);
 	RealSeconds += DeltaSeconds;
 	const bool bHavePawn = FindPawn();
+	{
+		static const bool bHideAircraft = FParse::Param(FCommandLine::Get(), TEXT("GTHideAircraft"));   // art captures (the Free Fly loading backgrounds): the 3D view without the aircraft. Development only
+		if (bHideAircraft && bHavePawn) { Pawn->SetActorHiddenInGame(true); }
+	}
 	APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	UpdateInputScript(DeltaSeconds);   // before every raw-input read of this frame
 	ConfigureCursor(Controller, DeltaSeconds);

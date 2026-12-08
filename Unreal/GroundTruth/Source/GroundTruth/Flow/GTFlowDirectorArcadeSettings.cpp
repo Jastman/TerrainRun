@@ -86,6 +86,12 @@ void AGTFlowDirector::PollArcadeUpdateState()
 {
 	FString Text;
 	if (FFileHelper::LoadFileToString(Text, *GTSavedFile(GTArcade::kUpdateStateFileName))) { ArcSettings.SetState(GTArcade::ParseUpdateState(GTUtf8(Text))); }
+	{
+		// The usage-stats line: the status file the stats runtime writes (state and time only, never the key).
+		FString StatsText;
+		const bool bHave = FFileHelper::LoadFileToString(StatsText, *GTSavedFile(GTArcade::kStatsStatusFileName));
+		ArcSettings.StatsLine = GTArcade::StatsLine(bHave ? GTArcade::ParseStatsStatus(GTUtf8(StatsText)) : GTArcade::FStatsStatus());
+	}
 	// The notes: the file the updater names, else release_notes.md beside the installed version. Read again only when the file changed.
 	FString NotesPath = UTF8_TO_TCHAR(ArcSettings.State.NotesPath.c_str());
 	if (NotesPath.IsEmpty()) { NotesPath = FPaths::Combine(GTInstallRoot(), TEXT("release_notes.md")); }

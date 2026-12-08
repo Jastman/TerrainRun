@@ -112,7 +112,7 @@ void AGTFlowDirector::ApplyGhostIntroPose(FGTChaseCameraPose& InOutPose) const
 	const double B = GhostIntro.Blend();
 	if (B <= 0.001) { return; }
 	const FGTMissionSpec& Spec = Pawn->GetMission()->Spec;
-	const FGTChaseCameraPose Ghost = GTArcade::IntroShot(Pawn->GetRun().GetPositionM(), Spec.StartHeadingRadians, GTGetAircraftSpec(Spec.Aircraft).GetHullRadiusM(), GhostIntro.ShotSeconds());
+	const FGTChaseCameraPose Ghost = GTArcade::IntroShot(Pawn->GetRun().GetPositionM(), Spec.StartHeadingRadians, Pawn->GetAircraftSizeM(), GhostIntro.ShotSeconds());
 	// A plain blend, not BlendSafe: the shot stays within about 11 m of the aircraft, which is in the air; the shot clearance (25 m above the highest ground in a stencil) lifted it far
 	// above the roofs in a canyon, and the first packaged run showed a city aerial instead of the aircraft.
 	InOutPose = GTShots::Blend(InOutPose, Ghost, B);

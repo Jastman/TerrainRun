@@ -5,6 +5,7 @@
 
 #include "Arcade/GTArcadeBoards.h"
 #include "Arcade/GTArcadeMach.h"
+#include "Arcade/GTArcadeSettings.h"
 #include "Arcade/GTArcadeStats.h"
 #include "Async/Async.h"
 #include "Cesium3DTileset.h"
@@ -48,6 +49,7 @@ namespace
 		std::string Product = "arcade";
 		std::string MachineId;
 		std::string PendingPath;
+		std::string StatusPath, StatusState, LastSentUtc;   // Saved/arcade_stats_status.json: state and time of the last upload, never the key
 	};
 	FRuntime& R()
 	{
@@ -111,6 +113,15 @@ namespace
 		return std::string();
 	}
 
+	/** Writes the status file for the Settings screen (only when the state or the last-sent time changed). State: on, no_key, offline, off. */
+	void SetStatus(const char* State)
+	{
+		FRuntime& S = R();
+		if (S.StatusPath.empty() || S.StatusState == State) { return; }
+		S.StatusState = State;
+		GTArcade::WriteFileAtomic(S.StatusPath, GTArcade::FormatStatsStatus(S.StatusState, S.LastSentUtc));
+	}
+
 	FString StatsUrl()
 	{
 		FString Url;
@@ -133,7 +144,7 @@ namespace
 		S.bUploadEverTried = true;   // also with no key: the disk is looked at once per interval, not every frame
 		S.LastUploadAttempt = S.NowSeconds;
 		const std::string Key = ReadStatsKey();
-		if (Key.empty()) { return; }
+		if (Key.empty()) { SetStatus("no_key"); return; }
 		std::string Daily;
 		GTArcade::ReadFileText(S.DailyPath, Daily);
 		const std::string Body = GTArcade::BuildUploadPayload(S.Product, S.MachineId, TCHAR_TO_UTF8(FApp::GetBuildVersion()), TCHAR_TO_UTF8(*FDateTime::UtcNow().ToIso8601()), S.Store.S, GTArcade::ParseDaily(Daily));
@@ -154,8 +165,8 @@ namespace
 			FRuntime& W = R();
 			W.bUploadBusy = false;
 			const int32 Code = (bOk && Resp.IsValid()) ? Resp->GetResponseCode() : 0;
-			if (Code >= 200 && Code < 300) { IFileManager::Get().Delete(UTF8_TO_TCHAR(W.PendingPath.c_str()), false, true, true); UE_LOG(LogGroundTruth, Display, TEXT("GTSTATS uploaded (%d)."), Code); }
-			else { W.bUploadDirty = true; UE_LOG(LogGroundTruth, Display, TEXT("GTSTATS upload failed (%d); it stays queued and is tried again later."), Code); }
+			if (Code >= 200 && Code < 300) { IFileManager::Get().Delete(UTF8_TO_TCHAR(W.PendingPath.c_str()), false, true, true); W.LastSentUtc = TCHAR_TO_UTF8(*FDateTime::UtcNow().ToIso8601()); W.StatusState.clear(); SetStatus("on"); UE_LOG(LogGroundTruth, Display, TEXT("GTSTATS uploaded (%d)."), Code); }
+			else { W.bUploadDirty = true; SetStatus("offline"); UE_LOG(LogGroundTruth, Display, TEXT("GTSTATS upload failed (%d); it stays queued and is tried again later."), Code); }
 		});
 		if (!Req->ProcessRequest()) { S.bUploadBusy = false; S.bUploadDirty = true; return; }
 		if (bBlocking)
@@ -197,6 +208,13 @@ namespace GTArcadeStatsRT
 		if (!FFileHelper::LoadFileToString(Id, *IdPath) || Id.TrimStartAndEnd().Len() < 16) { Id = FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower(); FFileHelper::SaveStringToFile(Id, *IdPath); }
 		S.MachineId = TCHAR_TO_UTF8(*Id.TrimStartAndEnd());
 		S.bUploadDirty = IFileManager::Get().FileExists(UTF8_TO_TCHAR(S.PendingPath.c_str())) || !Loaded.IsEmpty();   // a queued payload, or earlier numbers never sent
+		// The status file for Settings > Updates: state only (never the key). Starts from the last file (the time of the last upload), then says what this start knows.
+		S.StatusPath = TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), UTF8_TO_TCHAR(GTArcade::kStatsStatusFileName))));
+		{
+			std::string Old;
+			if (GTArcade::ReadFileText(S.StatusPath, Old)) { S.LastSentUtc = GTArcade::ParseStatsStatus(Old).LastSentUtc; }
+		}
+		SetStatus(!S.bUploadOn ? "off" : (ReadStatsKey().empty() ? "no_key" : "on"));
 		FCoreDelegates::OnPreExit.AddLambda([] { Flush(true); Upload(true); });
 		UE_LOG(LogGroundTruth, Display, TEXT("GTSTATS %s (%s): %.1f h, %.0f km, %llu tiles, %llu sessions so far."), UTF8_TO_TCHAR(S.JsonPath.c_str()),
 			Result == GTArcade::ELoad::Ok ? TEXT("loaded") : (Result == GTArcade::ELoad::Missing ? TEXT("new") : TEXT("restarted")),

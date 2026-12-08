@@ -394,6 +394,13 @@ void FGTFlightRun::HandleCrash(bool bWall, int WallSide)
 	Finish(EGTRunOutcome::Crashed);
 }
 
+void FGTFlightRun::ExternalCrash(const FGTVec3& At, bool bWall)
+{
+	if (Phase != EPhase::Running) { return; }
+	Model.PositionM = At;
+	HandleCrash(bWall, 0);
+}
+
 void FGTFlightRun::HandleContact(double GroundM)
 {
 	++Contacts;

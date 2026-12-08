@@ -527,6 +527,40 @@ namespace
 		for (int32 K = 0; K < Segs; ++K) { I.Append({ Center, Center + 1 + K, Center + 1 + (K + 1) % Segs }); }
 	}
 
+	// ANTIPODE dual-mode plume (2026-12-08): a tight column of violet-blue shock diamonds, hot white-blue at each node, ringed by a faint violet sheath.
+	void GTAddShockDiamonds(TArray<FGTCueVertex>& V, TArray<uint32>& I, float Length, float Radius, float AlphaMax, float Phase)
+	{
+		constexpr int32 Rings = 40;
+		constexpr int32 Segs = 12;
+		const uint32 Base = V.Num();
+		for (int32 R = 0; R <= Rings; ++R)
+		{
+			const float T = float(R) / Rings;
+			const float Cell = FMath::Abs(FMath::Sin(T * PI * 6.0f + Phase * 0.05f));
+			const float Radial = Radius * (0.30f + 0.70f * Cell) * FMath::Pow(1.0f - T, 0.45f) * (1.0f + 0.03f * FMath::Sin(Phase + T * 17.0f));
+			const float Node = 1.0f - Cell;
+			const FLinearColor Colour = FMath::Lerp(FLinearColor(0.34f, 0.22f, 1.0f), FLinearColor(0.82f, 0.88f, 1.0f), Node * Node);
+			const FColor C = GTFlameColor(Colour, Colour, 0.0f, AlphaMax * FMath::Pow(1.0f - T, 0.7f) * (0.55f + 0.45f * Node));
+			for (int32 K = 0; K < Segs; ++K)
+			{
+				const float A = 2.0f * PI * K / Segs;
+				FGTCueVertex Vert;
+				Vert.Position = FVector3f(-T * Length, Radial * FMath::Cos(A), Radial * FMath::Sin(A));
+				Vert.Color = C;
+				V.Add(Vert);
+			}
+		}
+		for (int32 R = 0; R < Rings; ++R)
+		{
+			for (int32 K = 0; K < Segs; ++K)
+			{
+				const uint32 A0 = Base + R * Segs + K, A1 = Base + R * Segs + (K + 1) % Segs;
+				const uint32 B0 = A0 + Segs, B1 = A1 + Segs;
+				I.Append({ A0, B0, B1, A0, B1, A1 });
+			}
+		}
+	}
+
 	// [Gemini GEM-FLIGHT] Bright white-blue Mach shock-diamond inner core for HALCYON's Ace Combat afterburner.
 	void GTAddShockCore(TArray<FGTCueVertex>& V, TArray<uint32>& I, float Length, float Radius, float AlphaMax, float Phase)
 	{
@@ -643,6 +677,7 @@ void UGTAircraftVisualComponent::UpdateAfterburner(float DeltaTime)
 	}
 	const float A = AfterburnerAmount;
 	const float T = AfterburnerTime;
+	const float M = AircraftId == EGTAircraftId::Nightjar ? EngineMode : 0.0f;   // dual-mode blend (ANTIPODE above Mach 3.5)
 	const float Flicker = 1.0f + 0.07f * FMath::Sin(T * 53.0f) + 0.05f * FMath::Sin(T * 91.7f + 1.1f) + 0.04f * FMath::FRandRange(-1.0f, 1.0f);
 	TArray<FGTCueVertex> V;
 	TArray<uint32> I;
@@ -652,15 +687,17 @@ void UGTAircraftVisualComponent::UpdateAfterburner(float DeltaTime)
 	GTAddNozzleDisc(V, I, NozzleRadiusCm * (A > 0.01f ? 0.95f : 0.88f), DiscAlpha);
 	if (A > 0.0f)
 	{
-		const float Length = FlameLengthCm * (0.45f + 0.55f * A) * Flicker;
-		GTAddFlameCone(V, I, Length, NozzleRadiusCm * 1.04f, 0.18f, FLinearColor(1.0f, 0.62f, 0.22f), FLinearColor(0.85f, 0.22f, 0.08f), 0.58f * A, 1.4f, T * 31.0f);
-		GTAddShockCore(V, I, Length * 0.58f, NozzleRadiusCm * 0.56f, 0.95f * A, T * 43.0f);
-		GTAddFlameCone(V, I, Length * 0.26f, NozzleRadiusCm * 0.42f, 0.08f, FLinearColor(0.95f, 0.98f, 1.0f), FLinearColor(0.85f, 0.95f, 1.0f), 0.90f * A, 1.0f, T * 61.0f + 1.5f);
+		const float Length = FlameLengthCm * (0.45f + 0.55f * A) * Flicker * (1.0f + 0.3f * M);
+		GTAddFlameCone(V, I, Length, NozzleRadiusCm * 1.04f * (1.0f - 0.4f * M), 0.18f - 0.1f * M, FMath::Lerp(FLinearColor(1.0f, 0.62f, 0.22f), FLinearColor(0.5f, 0.38f, 1.0f), M), FMath::Lerp(FLinearColor(0.85f, 0.22f, 0.08f), FLinearColor(0.16f, 0.08f, 0.8f), M), 0.58f * A * (1.0f - 0.3f * M), 1.4f + 0.6f * M, T * 31.0f);
+		GTAddShockCore(V, I, Length * 0.58f, NozzleRadiusCm * 0.56f, 0.95f * A * (1.0f - 0.7f * M), T * 43.0f);
+		if (M > 0.01f) { GTAddShockDiamonds(V, I, Length * 1.0f, NozzleRadiusCm * 0.95f, M * (0.8f + 0.2f * A), T * 40.0f); }
+		GTAddFlameCone(V, I, Length * 0.26f, NozzleRadiusCm * 0.42f, 0.08f, FLinearColor(0.95f, 0.98f, 1.0f), FLinearColor(0.85f, 0.95f, 1.0f), 0.90f * A * (1.0f - 0.75f * M), 1.0f, T * 61.0f + 1.5f);
 	}
 	else if (MilGlow > 0.0f)
 	{
-		const float MilLength = FlameLengthCm * 0.14f * (0.85f + 0.15f * MilGlow) * (0.97f + 0.03f * FMath::Sin(T * 37.0f));
-		GTAddFlameCone(V, I, MilLength, NozzleRadiusCm * 0.78f, 0.06f, FLinearColor(1.0f, 0.68f, 0.30f), FLinearColor(0.75f, 0.32f, 0.12f), 0.28f * MilGlow, 1.6f, T * 23.0f);
+		const float MilLength = FlameLengthCm * (0.14f + 0.2f * M) * (0.85f + 0.15f * MilGlow) * (0.97f + 0.03f * FMath::Sin(T * 37.0f));
+		GTAddFlameCone(V, I, MilLength, NozzleRadiusCm * 0.78f * (1.0f - 0.35f * M), 0.06f, FMath::Lerp(FLinearColor(1.0f, 0.68f, 0.30f), FLinearColor(0.5f, 0.38f, 1.0f), M), FMath::Lerp(FLinearColor(0.75f, 0.32f, 0.12f), FLinearColor(0.16f, 0.08f, 0.8f), M), 0.28f * MilGlow, 1.6f, T * 23.0f);
+		if (M > 0.01f) { GTAddShockDiamonds(V, I, MilLength * 1.6f, NozzleRadiusCm * 0.7f, M * 0.7f * MilGlow, T * 40.0f); }
 	}
 	if (AfterburnerTwin) { AfterburnerTwin->SetMesh(TArray<FGTCueVertex>(V), TArray<uint32>(I)); }
 	Afterburner->SetMesh(MoveTemp(V), MoveTemp(I));
@@ -668,7 +705,7 @@ void UGTAircraftVisualComponent::UpdateAfterburner(float DeltaTime)
 	if (AfterburnerMaterial) { AfterburnerMaterial->SetScalarParameterValue(TEXT("Boost"), FMath::Lerp(1.25f * MilGlow, 2.2f + 1.4f * A * Flicker, BoostBlend)); }
 	if (AfterburnerLight)
 	{
-		AfterburnerLight->SetLightColor(FMath::Lerp(FLinearColor(1.0f, 0.52f, 0.18f), FLinearColor(1.0f, 0.68f, 0.38f), BoostBlend));
+		AfterburnerLight->SetLightColor(FMath::Lerp(FMath::Lerp(FLinearColor(1.0f, 0.52f, 0.18f), FLinearColor(1.0f, 0.68f, 0.38f), BoostBlend), FLinearColor(0.45f, 0.38f, 1.0f), M));
 		AfterburnerLight->SetIntensity((1200.0f * MilGlow + 9500.0f * A * Flicker) * (AfterburnerTwin ? 2.5f : 1.0f));
 	}
 }

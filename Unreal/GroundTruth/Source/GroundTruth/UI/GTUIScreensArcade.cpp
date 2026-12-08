@@ -468,6 +468,20 @@ void FGTUIScreenKit::FreeFlyHud()
 	DrawControlsCard(Aircraft, PromptFade);
 	EndEnter();
 
+	// The aircraft met the real terrain or a building (Arcade/GTArcadeFreeFlyCollision.h): the choice. RESTART flies again from the place's safe start; EXIT is the mode cards. Nothing is scored.
+	if (S.FreeFly.bCrashMenu)
+	{
+		constexpr float PanelW = 760.0f, PanelH = 300.0f;
+		const float Px0 = 0.5f * (kDesignWidth - PanelW), Py0 = 470.0f;
+		P.RoundRect(FVector2f(Px0, Py0), FVector2f(PanelW, PanelH), 18.0f, WithAlpha(Night, 0.82f), WithAlpha(Amber, 0.90f), 2.0f);
+		P.Text(TEXT("CRASHED"), EGTUIFont::Display, 84.0f, FVector2f(0.5f * kDesignWidth, Py0 + 22.0f), Amber, EGTUIAlign::Center, 0.02f, true);
+		P.Text(TEXT("NOTHING IS SCORED IN FREE FLY"), EGTUIFont::Mono, 24.0f, FVector2f(0.5f * kDesignWidth, Py0 + 128.0f), Mute, EGTUIAlign::Center, 0.06f);
+		FPrompt RestartPr = ActionPrompt("confirm");
+		FPrompt ExitPr = ActionPrompt("back");
+		const FVector2f RestartSize = PromptPill(RestartPr, TEXT("Restart"), FVector2f(Px0 + 60.0f, Py0 + PanelH - 100.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+		PromptPill(ExitPr, TEXT("Exit"), FVector2f(Px0 + 60.0f + RestartSize.X + 40.0f, Py0 + PanelH - 100.0f), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
+	}
+
 	// Nobody at the controls (or the flight's time limit): the last seconds before the cabinet returns to the Wall, as the post-mission screens show it.
 	if (S.FreeFly.ReturnSecondsRemaining >= 0.0)
 	{

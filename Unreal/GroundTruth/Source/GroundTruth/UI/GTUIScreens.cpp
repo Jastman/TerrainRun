@@ -1,4 +1,5 @@
 #include "UI/GTUIScreens.h"
+#include "Arcade/GTArcadeCreditFade.h"
 
 #include "UI/GTUIScreenKit.h"
 #include "Scoring/GTScoring.h"
@@ -153,10 +154,29 @@ void FGTUIScreenKit::Footer()
 	// (The baked Sentinel-2 basemap credit is drawn once, inside the map's bottom edge, not repeated here: map pass 2026-11-12.)
 	// Jake, 2026-11-29: no data-credit line during the mission or after it (takeoff beat to Recap). The menu screens keep it, as does the engine's band there.
 	// ARCADE Free Fly shows Google Photorealistic 3D Tiles: their data attribution is a condition of the terms, so a free flight keeps the credit line in Launch and Fly (2026-12-08).
-	const bool bNoCreditLine = ((S.State == EGTFlowState::Launch || S.State == EGTFlowState::Fly) && !S.Session.bFreeFly) || S.State == EGTFlowState::Acquire || S.State == EGTFlowState::Scan
-		|| S.State == EGTFlowState::Debrief || S.State == EGTFlowState::Recap
+	// 2026-12-08 (Jake): the credit is quiet in the flight screens (Arcade/GTArcadeCreditFade.h): very small, faint, bottom-right, no box; a free flight shows it for the first seconds, then
+	// 3 s every minute (a mission only that periodic show); it is always up on the Debrief and the Choose screens.
+	const bool bQuietCredit = S.State == EGTFlowState::Fly || S.State == EGTFlowState::Debrief || (S.State == EGTFlowState::Launch && S.Session.bFreeFly);
+	const bool bNoCreditLine = (S.State == EGTFlowState::Launch && !S.Session.bFreeFly) || S.State == EGTFlowState::Acquire || S.State == EGTFlowState::Scan
+		|| S.State == EGTFlowState::Recap || bQuietCredit
 		|| S.FreeFly.bAircraftActive;   // ARCADE aircraft select: the hangar picture covers the globe, so no Cesium data is on screen
 	const FString Credit = (S.Mission.bValid && !bNoCreditLine) ? U(S.Mission.Attribution) : FString();
+	if (bQuietCredit && S.Mission.bValid && !S.Mission.Attribution.empty() && !S.FreeFly.bAircraftActive)
+	{
+		const double Fade = S.State == EGTFlowState::Fly ? GTArcade::QuietCreditFade(S.StateSeconds, S.Session.bFreeFly) : 1.0;
+		if (Fade > 0.004)
+		{
+			P.SetSmallTextAllowed(true);
+			const TArray<FString> Lines = P.Wrap(U(S.Mission.Attribution), EGTUIFont::Sans, GTArcade::kCreditPx, 700.0f);
+			float Yq = kDesignHeight - 12.0f - 16.0f * static_cast<float>(Lines.Num());
+			for (const FString& Line : Lines)
+			{
+				P.Text(Line, EGTUIFont::Sans, GTArcade::kCreditPx, FVector2f(kDesignWidth - 14.0f, Yq), WithAlpha(White, GTArcade::kCreditOpacity * static_cast<float>(Fade)), EGTUIAlign::Right);
+				Yq += 16.0f;
+			}
+			P.SetSmallTextAllowed(false);
+		}
+	}
 	if (!Credit.IsEmpty())
 	{
 		P.SetSmallTextAllowed(true);
@@ -495,12 +515,23 @@ void FGTUIScreenKit::Wall()
 	// The hero render fills the frame when its file is present (the jet sits right, the headline on open terrain); without it the live
 	// flythrough shows through as before. Scrims for legibility: left for the headline, bottom for the prompt.
 	// The Wall loop movie (UI/GTWallMovie.h, WALL_LOOP.md section 4) replaces the hero still while its frames are arriving; the UI below stays live over it.
-	const FGTUILogo& Hero = C.Logos.WallHero;
+	// KEY ART (ArtSource/KeyArt, UI/Splash/terrain_run_key_art_4k.jpg) is the still when present, else the old hero render. Over the loop movie it is a title card: shown for the
+	// first kKeyArtHoldSeconds of every pass, fading out, and fading back in over the last kKeyArtLeadSeconds before the loop restarts (needs the movie's length; without it, the first pass only).
+	const FGTUILogo& Hero = C.Logos.KeyArt.IsValid() ? C.Logos.KeyArt : C.Logos.WallHero;
 	const bool bMovie = C.Logos.WallMovieBrush != nullptr;
 	const bool bHero = bMovie || Hero.IsValid();
 	if (bMovie)
 	{
 		P.ImageCover(C.Logos.WallMovieBrush, C.Logos.WallMovieAspect, White);
+		if (C.Logos.KeyArt.IsValid())
+		{
+			const float kKeyArtHoldSeconds = 5.0f, kKeyArtFadeSeconds = 1.2f, kKeyArtLeadSeconds = 1.5f;
+			const float T = C.Logos.WallMovieSeconds;
+			const float Len = C.Logos.WallMovieLoopSeconds;
+			float Card = 1.0f - SmoothStep(Clamp01((T - kKeyArtHoldSeconds) / kKeyArtFadeSeconds));
+			if (Len > kKeyArtHoldSeconds + 3.0f) { Card = FMath::Max(Card, SmoothStep(Clamp01((T - (Len - kKeyArtLeadSeconds)) / kKeyArtLeadSeconds))); }
+			if (Card > 0.004f) { P.ImageCover(C.Logos.KeyArt.Brush.Get(), C.Logos.KeyArt.Aspect, WithAlpha(White, Card)); }
+		}
 	}
 	else if (bHero)
 	{
@@ -1342,8 +1373,12 @@ void GTUIPaintScreen(FGTUIPainter& Painter, const FGTUIPaintContext& Context)
 		}
 	}
 	Kit.Loading();
-	Kit.Footer();
-	Kit.DevHints();
+	// ARCADE ghost intro: nothing but the SCORE TO BEAT line is on screen (no credit line, no settings chip).
+	if (!(Context.Snapshot.State == EGTFlowState::Launch && Context.Snapshot.Launch.bIntro))
+	{
+		Kit.Footer();
+		Kit.DevHints();
+	}
 	Kit.GalleryTag();
 	Kit.SettingsMenu();
 	if (Context.Snapshot.bQuitConfirmOpen)

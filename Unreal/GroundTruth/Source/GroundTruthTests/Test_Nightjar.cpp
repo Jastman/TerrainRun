@@ -154,11 +154,11 @@ GT_TEST(nightjar_is_a_supersonic_fixed_wing_faster_than_every_other_aircraft_wit
 	// No hover and no strafe: the fixed-wing rules (FLIGHT.md). The assist is off, as HALCYON's.
 	GT_CHECK(S.Assist.DefaultMode == EGTAssistMode::Off);
 	GT_CHECK(S.Params.OverspeedBrakeMps == S.MaxSpeedMps && S.Params.CruiseSpeedMps == S.CruiseSpeedMps);
-	// The screens: the jet's icon, never "EASY", and a chase camera that sits behind a 20 m airframe.
+	// The screens: the jet's icon, never "EASY", and a chase camera that sits behind a 20 m airframe (2026-12-08: 60% of the first framing, 21.6 m).
 	GT_CHECK(GTUI::AircraftGlyphOf("ANTIPODE") == GTUI::EAircraftGlyph::FixedWingJet);
 	GT_CHECK(std::string(GTUI::DifficultyOf("ANTIPODE")) == "HARD");
 	const FGTChaseCameraSettings Cam = GTChaseCameraSettingsFor(EGTAircraftId::Nightjar);
-	GT_CHECK(Cam.DistanceM > 20.73 && Cam.DistanceM > 2.0 * GTChaseCameraSettingsFor(EGTAircraftId::Halcyon).DistanceM && !Cam.bTrackHeadingOnly);
+	GT_CHECK(Cam.DistanceM > 20.73 && Cam.DistanceM > 1.2 * GTChaseCameraSettingsFor(EGTAircraftId::Halcyon).DistanceM && !Cam.bTrackHeadingOnly);
 	GT_CHECK(Cam.FullFovSpeedMps > S.CruiseSpeedMps && Cam.FovMinSpeedMps < S.CruiseSpeedMps);
 }
 

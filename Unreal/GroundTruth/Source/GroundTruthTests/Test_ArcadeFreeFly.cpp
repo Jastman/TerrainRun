@@ -1048,6 +1048,26 @@ GT_TEST(arcade_freefly_flight_core_flies_the_built_mission_without_a_goal_a_cloc
 	}
 }
 
+// The loading screen of a Free Fly place shows UI/Loading/<place id>.jpg (UI/GTUIScreensLoading.cpp strips "freefly_" from the mission id): every preset needs its picture.
+GT_TEST(arcade_freefly_every_place_has_a_loading_background_picture)
+{
+	std::string Root = __FILE__;
+	const size_t Slash = Root.find_last_of("/\\");
+	Root = (Slash == std::string::npos ? std::string(".") : Root.substr(0, Slash)) + "/../../Content/GroundTruthData/UI/Loading/";
+	const std::string LfsHead = "version https://git-lfs";
+	for (int I = 0; I < GTArcade::kLocationCount; ++I)
+	{
+		const std::string Name = std::string(GTArcade::Location(I).Id) + ".jpg";
+		std::ifstream In(Root + Name, std::ios::binary);
+		GT_CHECK_MSG(static_cast<bool>(In), "no loading picture Content/GroundTruthData/UI/Loading/%s", Name.c_str());
+		if (!In) { continue; }
+		const std::vector<char> Bytes((std::istreambuf_iterator<char>(In)), std::istreambuf_iterator<char>());
+		const bool bPointer = Bytes.size() >= LfsHead.size() && std::string(Bytes.begin(), Bytes.begin() + static_cast<std::ptrdiff_t>(LfsHead.size())) == LfsHead;
+		const bool bJpeg = Bytes.size() > 40000 && static_cast<unsigned char>(Bytes[0]) == 0xFF && static_cast<unsigned char>(Bytes[1]) == 0xD8;
+		GT_CHECK_MSG(bPointer || bJpeg, "%s is not a JPEG picture (%d bytes)", Name.c_str(), static_cast<int>(Bytes.size()));
+	}
+}
+
 // The aircraft select shows a hangar picture for every roster row and a second one, the black shape, for a locked row (UI/GTUIScreensArcade.cpp; Tools/hangar_art renders them).
 // A row added without its two pictures would show the line icon on a flat backdrop, so the pictures are checked here with the table.
 GT_TEST(arcade_freefly_every_roster_row_has_its_hangar_picture_and_its_locked_picture)

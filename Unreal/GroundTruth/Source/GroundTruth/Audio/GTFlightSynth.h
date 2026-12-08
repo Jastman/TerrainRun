@@ -18,6 +18,8 @@ namespace GTFlightAudio
 		Type, Delete, Toggle, Error, Saved,
 		// TARGET ACQUISITION (Flow/GTAcqFeedback.h): the pitch argument rises with the tile index for AcqReveal and AcqOk.
 		AcqReveal, AcqGo, AcqOk, AcqWrong, AcqTimeout, AcqSuccess, AcqWarn,
+		// ANTIPODE hypersonic (GTArcadeHypersonic.h): the dual-mode engine transition at Mach 3.5 (mechanical clunk and a deep roar) and the sonic boom at Mach 1.
+		Clunk, SonicBoom,
 		Count
 	};
 
@@ -36,6 +38,11 @@ namespace GTFlightAudio
 		// [Gemini GEM-AUDIO] High-G aerodynamic buffet roar (0..1) and low-AGL ground rush presence (0..1).
 		float GLoad = 0.f;
 		float GroundRush = 0.f;
+		// ANTIPODE hypersonic layers, 0..1 each (FHyperOutput): the eerie whistle around Mach 1, highs ducked while outrunning the sound, sub-bass rumble, airframe creaks.
+		float Whistle = 0.f;
+		float Duck = 0.f;
+		float SubBass = 0.f;
+		float Creak = 0.f;
 	};
 
 	class GROUNDTRUTH_API FSynth
@@ -123,5 +130,14 @@ namespace GTFlightAudio
 		float AeroLowCoef = 0.f;
 		float GroundCoef = 0.f;
 		float GroundNorm = 0.f;
+		// Hypersonic layers: whistle and sub-bass phases, the duck low-pass, the airframe creak voice.
+		double HyperPhase[3] = {};
+		double SubPhase = 0.0;
+		double CreakPhase = 0.0;
+		float DuckFilter = 0.f;
+		float DuckCoef = 1.f;
+		float CreakEnv = 0.f;
+		float CreakHz = 200.f;
+		float CreakAmp = 0.f;
 	};
 }

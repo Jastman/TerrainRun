@@ -67,6 +67,16 @@ The PC needs the Visual C++ 2015-2022 x64 runtime; the installer says so when it
 ```
 The tile cache is outside the install (`%LOCALAPPDATA%\TerrainRun\cesium-request-cache.sqlite`); a file of that name inside it is left alone too.
 
+### First install with the usage-stats key
+1. The key is NOT in the public release or the repo. The Mac session sets `STATS_KEY` in Netlify (the insights site, see `INSIGHTS_STATS_HANDOFF.md`); that same value is typed once on each cabinet.
+2. At install: `Install-Arcade.ps1 -PromptStatsKey` asks for it with hidden input (nothing is echoed or logged), or `-StatsKeyFile <path>` copies a file that holds it as opaque bytes.
+3. Either writes `%USERPROFILE%\.config\groundtruth\stats_key` (`-ConfigDir` for another folder in a test). The game also reads `<install>\Tokens\stats_key` and env `GT_STATS_KEY`.
+4. The updater never touches the `.config` file, and an update or rollback keeps `<install>\Tokens\stats_key` when the release brings its own Tokens folder (`Keep-ArcadeStatsKey`; tested).
+5. `Release-Arcade.ps1` has no key option: nothing about the key can enter the public bundle.
+6. Settings > Updates shows one line from `GroundTruth\Saved\arcade_stats_status.json` (state and last-sent time only, never the key): `STATS: ON`, `STATS: NO KEY`, `STATS: OFF`, or `STATS: OFFLINE (last sent <time>)`.
+7. `NO KEY` after an install means the key step was skipped: run the installer again with `-StatsKeyFile` (it only installs something newer, so it just writes the key).
+8. To change the key later, replace that one file; no restart of the updater is needed, the game reads it at its next upload.
+
 ## 3. "Never mid-play": the contract between the game and the launcher
 
 The game, started with `-GTArcadeStatus`:

@@ -48,9 +48,13 @@ public:
 	FGTUILogo CesiumWhite;
 	/** Full-frame Wall (welcome) backdrop from Content/GroundTruthData/UI/Hero/wall-hero.jpg: the HALCYON hero render, jet on the right so the headline sits on open terrain. Optional: with none, the Wall shows the live flythrough as before. */
 	FGTUILogo WallHero;
+	/** New key art (Content/GroundTruthData/UI/Splash/terrain_run_key_art_4k.jpg, ArtSource/KeyArt): the Wall's still and fallback, the Wall's title card over the loop movie, and the loading screen's picture when a mission has no still of its own. Optional: without it WallHero is used as before. */
+	FGTUILogo KeyArt;
 	/** The Wall loop movie's current frame (UI/GTWallMovie.h), set by FGTUIHost every tick; null when no movie is playing, and the Wall then draws WallHero. */
 	const FSlateBrush* WallMovieBrush = nullptr;
 	float WallMovieAspect = 16.0f / 9.0f;
+	float WallMovieSeconds = 0.0f;       // playback position in the current pass of the loop movie
+	float WallMovieLoopSeconds = 0.0f;   // the movie's length, 0 when unknown
 
 	/** Per-mission loading backdrops: Content/GroundTruthData/UI/Loading/<mission_id>.png (or .jpg), a still of the Cesium terrain the player is about to fly, rendered by
 	 *  the -GTLoadingStill capture mode (Look/GTLoadingStillSubsystem.h). Optional: a mission without one loads over the hero render. */

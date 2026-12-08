@@ -130,6 +130,10 @@ private:
 	std::string CachedAircraftUtf8;
 	FString CachedAircraftUpper;
 	uint8 CachedDefaultSynth = 0;
+	/** ANTIPODE hypersonic one-shots already played (GTGreyboxPawn::GetHyper counters). */
+	uint32 HyperBoomSeen = 0;
+	uint32 HyperModeSeen = 0;
+	bool bHyperSeen = false;
 	std::string CachedMissionIdUtf8;
 	FString CachedMissionIdUpper;
 	int32 DebriefTickStep = 0;

@@ -581,6 +581,18 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 				E.GroundRush = AglT * AglT * SpeedLevel;
 			}
 		}
+		// ANTIPODE (2026-12-08): the hypersonic layers and the two one-shots (the Mach 3.5 engine clunk, the Mach 1 sonic boom).
+		if (Pawn)
+		{
+			const GTArcade::FHyperOutput& Hy = Pawn->GetHyper();
+			E.Whistle = static_cast<float>(Hy.Whistle);
+			E.Duck = static_cast<float>(Hy.HighDuck);
+			E.SubBass = static_cast<float>(Hy.SubBass);
+			E.Creak = static_cast<float>(Hy.Creak);
+			if (!bHyperSeen || Hy.BoomCount < HyperBoomSeen || Hy.ModeSwitchCount < HyperModeSeen) { bHyperSeen = true; HyperBoomSeen = Hy.BoomCount; HyperModeSeen = Hy.ModeSwitchCount; }
+			if (Hy.BoomCount != HyperBoomSeen) { HyperBoomSeen = Hy.BoomCount; SynthWave->QueueCue(GTFlightAudio::ECue::SonicBoom, 1.f); }
+			if (Hy.ModeSwitchCount != HyperModeSeen) { HyperModeSeen = Hy.ModeSwitchCount; SynthWave->QueueCue(GTFlightAudio::ECue::Clunk, 1.f); }
+		}
 		E.Volume = EngineLevel;
 		SynthWave->SetEngine(E);
 	}

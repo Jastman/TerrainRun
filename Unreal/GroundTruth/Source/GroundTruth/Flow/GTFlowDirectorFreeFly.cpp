@@ -8,6 +8,7 @@
 
 #include "Arcade/GTArcadeFreeFly.h"
 #include "Arcade/GTArcadeFreeFlyMission.h"
+#include "Arcade/GTArcadeFreeFlyCollision.h"
 #include "Arcade/GTArcadeLocations.h"
 
 #include "Brief/GTBriefHoloActor.h"
@@ -229,18 +230,25 @@ void AGTFlowDirector::LoadFreeFlyMission()
 	RouteExtentM = MapExtentM;
 
 	Log.SetMission(Built->MissionId, GTAircraftName(Id), false);
-	SetFreeFlyBuildings(true);   // Google Photorealistic 3D Tiles everywhere in Free Fly (picture only); no OSM layer then
-	UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY flight loaded: %s with %s, start %.0f m (ellipsoid), flat safety floor %.0f m, heading %.0f, buildings %s. No goal, no clock, no score, no terrain collision."),
+	SetFreeFlyBuildings(true);   // Google Photorealistic 3D Tiles everywhere in Free Fly (picture only); the collision layers (World Terrain, OSM Buildings at a city) are loaded hidden
+	UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY flight loaded: %s with %s, start %.0f m (ellipsoid), flat safety floor %.0f m, heading %.0f, buildings %s. No goal, no clock, no score. Collision: Cesium World Terrain and OSM Buildings (hidden), swept per frame."),
 		UTF8_TO_TCHAR(Place.Name), UTF8_TO_TCHAR(GTAircraftName(Id)), Place.FloorM + Built->Spec.StartAglM, Place.FloorM, Place.HeadingDeg, TEXT("Google Photorealistic (picture only)"));
 }
 
 void AGTFlowDirector::UpdateFreeFly(const FGTFlowEvents& Events)
 {
+	if (Events.bFreeFlyRestart && Pawn.IsValid())
+	{
+		// RESTART after a crash: the place's safe start (the mission's own start: the table's height over the ground, the heading the place is known for), never the crash position.
+		Pawn->ResetRun();
+		Pawn->LaunchRun();
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY restart after a crash: back at the place's safe start, %.1f s grace before collisions count."), GTArcade::FFCollision::kGraceSeconds);
+	}
 	if (Events.bEndFreeFlight)
 	{
 		const double FlownSeconds = Pawn.IsValid() && Pawn->HasMission() ? Pawn->GetRun().GetElapsedSeconds() : 0.0;
 		if (Pawn.IsValid()) { Pawn->SetFlightActive(false); Pawn->SetAircraftVisible(false); }
-		UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY flight ended after %.0f s: back to %s. Nothing is scored or saved."), FlownSeconds, UTF8_TO_TCHAR(GTFlowStateName(Flow.GetState())));
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY flight ended after %.0f s (run outcome %d): back to %s. Nothing is scored or saved."), FlownSeconds, Pawn.IsValid() ? static_cast<int32>(Pawn->GetRun().GetOutcome()) : -1, UTF8_TO_TCHAR(GTFlowStateName(Flow.GetState())));
 	}
 	// The buildings belong to a Free Fly session at a city. Gone the moment the session is another mode's or the Wall's, well before any other mission loads: Manhattan's own
 	// scenery looks for an OSM tileset in the world and would adopt this one.
@@ -435,6 +443,8 @@ void AGTFlowDirector::SetFreeFlyBuildings(bool bWanted)
 	}
 	FreeFlyHiddenTerrain.Reset();
 	UWorld* World = GetWorld();
+	// The collision layers (Greybox/GTFreeFlyObstacles.h): Cesium World Terrain with its physics meshes (hidden) and, at a city, OSM Buildings (hidden): the aircraft cannot pass through them.
+	if (Pawn.IsValid()) { Pawn->SetFreeFlyCollision(bWanted, bWanted && Flow.GetFreeFly().Place().bOsmBuildings); }
 	if (!bWanted || !World || FParse::Param(FCommandLine::Get(), TEXT("GTNoScenery")) || FParse::Param(FCommandLine::Get(), TEXT("GTFreeFlyNoGoogle"))) { return; }
 	// Google Photorealistic 3D Tiles (ion asset 2275207), PICTURE ONLY: no physics meshes, never sampled, never part of the flight's ground or the radar floor (a Free Fly flight has a flat
 	// safety floor anyway). Set up as the missions' "google" scenery mode is (Look/GTMissionScenery.cpp SpawnTileset): the token and the ion server of the map's own Cesium World Terrain,

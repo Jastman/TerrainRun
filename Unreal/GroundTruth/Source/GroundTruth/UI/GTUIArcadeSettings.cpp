@@ -53,6 +53,8 @@ void FGTUIScreenKit::ArcadeSettingsMenu()
 		P.Text(Names[I], EGTUIFont::Mono, 28.0f, FVector2f(Pos.X + 0.5f * BtnW, Pos.Y + 16.0f), bSel ? WithAlpha(White, Dim) : WithAlpha(Label, Dim), EGTUIAlign::Center, 0.06f);
 	}
 
+	P.Text(U(V.StatsLine), EGTUIFont::Mono, 26.0f, FVector2f(Left, BoxY + 490.0f), Label, EGTUIAlign::Left, 0.04f);   // one fixed line between the buttons and the notes
+
 	// The release notes: a fixed panel of eight lines, scrolled with the stick (left and right).
 	const float NotesY = BoxY + 530.0f;
 	P.Text(TEXT("WHAT'S NEW"), EGTUIFont::Mono, 30.0f, FVector2f(Left, NotesY), Amber, EGTUIAlign::Left, 0.10f);

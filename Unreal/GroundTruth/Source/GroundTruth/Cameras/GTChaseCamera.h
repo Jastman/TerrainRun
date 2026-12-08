@@ -104,10 +104,11 @@ inline FGTChaseCameraSettings GTChaseCameraSettingsFor(EGTAircraftId Id)
 	case EGTAircraftId::Nightjar:
 		// TERRAIN RUN ARCADE (2026-12-07): the 20.7 m unlock jet. HALCYON's framing scaled by the airframe (1.75 body lengths back), the speed FOV over its own range
 		// (300 to 560 m/s). Not yet judged by eye in flight.
-		S.DistanceM = 36.0; S.HeightM = 7.6; S.LookAheadM = 110.0; S.DirectionLagSeconds = 0.22; S.BaseFovDegrees = 74.0; S.SpeedExtraFovDegrees = 16.0; S.FovMinSpeedMps = 300.0; S.FullFovSpeedMps = 560.0; S.MinGroundClearanceM = 10.0;
-		S.DistanceSpeedExtraM = 6.0; S.VerticalLagSeconds = 0.35; S.MaxVerticalLagM = 26.0;
+		// 2026-12-08 (Jake): the camera starts closer, 60% of the first framing (GTArcade::kHyperCameraDistanceScale): 36 m back and 7.6 m up became 21.6 m and 4.6 m.
+		S.DistanceM = 21.6; S.HeightM = 4.6; S.LookAheadM = 110.0; S.DirectionLagSeconds = 0.22; S.BaseFovDegrees = 74.0; S.SpeedExtraFovDegrees = 16.0; S.FovMinSpeedMps = 300.0; S.FullFovSpeedMps = 560.0; S.MinGroundClearanceM = 10.0;
+		S.DistanceSpeedExtraM = 3.6; S.VerticalLagSeconds = 0.35; S.MaxVerticalLagM = 16.0;
 		S.RollFollow = 0.35; S.VisualRollScale = 1.0; S.MaxVisualBankDegrees = 88.0;
-		S.AircraftBelowCentreDegrees = 5.5; S.GExtraDistanceM = 4.0; S.TurnSwingFraction = 0.14;
+		S.AircraftBelowCentreDegrees = 5.5; S.GExtraDistanceM = 2.4; S.TurnSwingFraction = 0.14;
 		break;
 	case EGTAircraftId::Petrel:
 	default:

@@ -634,6 +634,20 @@ function Invoke-ArcadeSwap {
   [IO.File]::Delete((Join-Path $InstallRoot "Updates\swap.journal.json"))
 }
 
+function Keep-ArcadeStatsKey {
+  <# The cabinet's usage-stats key (Tokens\stats_key, entered at install) is in no release. A swap that brings a Tokens folder of its own, or a rollback, must not lose it: copy
+     the live file as opaque bytes into <TreeDir>\Tokens unless that tree carries one itself. Never reads, prints or logs the content; returns $true when it copied. The key in the
+     user's .config\groundtruth is outside the install and is never touched by the updater at all. #>
+  param([Parameter(Mandatory = $true)][string]$InstallRoot, [Parameter(Mandatory = $true)][string]$TreeDir)
+  $src = Join-Path $InstallRoot "Tokens\stats_key"
+  if (-not (Test-Path -LiteralPath $src -PathType Leaf) -or -not (Test-Path -LiteralPath $TreeDir -PathType Container)) { return $false }
+  $dstDir = Join-Path $TreeDir "Tokens"; $dst = Join-Path $dstDir "stats_key"
+  if (Test-Path -LiteralPath $dst -PathType Leaf) { return $false }
+  [void][IO.Directory]::CreateDirectory($dstDir)
+  Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop
+  return $true
+}
+
 function Apply-Update {
   <# Swaps the staged, verified release <tag> in. Only for a caller that KNOWS nobody is playing: it insists on -GameIsIdle and still refuses while any
      process from this install runs. The old version goes to Previous\ (one step back is kept); GroundTruth\Saved, the tile cache, Updates\ stay put;
@@ -649,6 +663,7 @@ function Apply-Update {
   if ($old) { $oldRoots = @($old.roots | Where-Object { $_ -and (Test-ArcadeRootAllowed ([string]$_)) }); $oldTag = [string]$old.tag }
   $previous = Join-Path $InstallRoot "Previous"
   if (Test-Path -LiteralPath $previous) { Remove-Item -LiteralPath $previous -Recurse -Force -ErrorAction Stop }
+  [void](Keep-ArcadeStatsKey -InstallRoot $InstallRoot -TreeDir (Join-Path $dir "s"))   # the cabinet's stats key survives a release that brings its own Tokens folder
   Invoke-ArcadeSwap -InstallRoot $InstallRoot -SourceDir (Join-Path $dir "s") -BackupDir $previous -OldRoots $oldRoots -Kind "update" -Tag $Tag
   $st = Get-ArcadeUpdateState $InstallRoot
   $now = Get-ArcadeRealUnix
@@ -674,6 +689,7 @@ function Invoke-ArcadeRollback {
   if ($bad) { $badTag = [string]$bad.tag; $badRoots = @($bad.roots | Where-Object { $_ -and (Test-ArcadeRootAllowed ([string]$_)) }) }
   $reject = Join-Path $InstallRoot "Updates\rejected"
   if (Test-Path -LiteralPath $reject) { Remove-Item -LiteralPath $reject -Recurse -Force -ErrorAction Stop }
+  [void](Keep-ArcadeStatsKey -InstallRoot $InstallRoot -TreeDir $previous)
   Invoke-ArcadeSwap -InstallRoot $InstallRoot -SourceDir $previous -BackupDir $reject -OldRoots $badRoots -Kind "rollback" -Tag $badTag
   Remove-Item -LiteralPath $previous -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $reject -Recurse -Force -ErrorAction SilentlyContinue

@@ -32,6 +32,7 @@ int32 FGTUILogos::Load()
 	Count += LoadOne(TEXT("cesium-white.png"), TEXT("GTUI_Logo_CesiumWhite"), 800, CesiumWhite) ? 1 : 0;
 	// 2560 px wide: a full 1920x1080 design frame, with margin for 1440p. Missing file is not an error (warning only).
 	Count += LoadOne(TEXT("wall-hero.jpg"), TEXT("GTUI_WallHero"), 2560, WallHero, TEXT("Hero")) ? 1 : 0;
+	Count += LoadOne(TEXT("terrain_run_key_art_4k.jpg"), TEXT("GTUI_KeyArt"), 2560, KeyArt, TEXT("Splash")) ? 1 : 0;
 	LoadBasemaps();
 	LoadLoadingStills();
 	LoadAircraftImages();
@@ -49,6 +50,7 @@ void FGTUILogos::Release()
 	BentleyWhite = FGTUILogo();
 	CesiumWhite = FGTUILogo();
 	WallHero = FGTUILogo();
+	KeyArt = FGTUILogo();
 	LoadingStills.Reset();
 	AircraftImages.Reset();
 	XboxIcons.Reset();

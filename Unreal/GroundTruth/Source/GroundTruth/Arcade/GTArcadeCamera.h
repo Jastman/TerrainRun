@@ -147,16 +147,27 @@ namespace GTArcade
 		double BackLength = kGhostIntroBackSeconds;
 	};
 
+	/** How much of the screen width the aircraft fills in the ghost shot (up close, so the ghost is the picture). */
+	inline constexpr double kGhostIntroFillFraction = 0.70;
+	inline constexpr double kGhostIntroFovDegrees = 52.0;   // horizontal
+
+	/** The distance (metres) at which an object SizeM across fills Fill of the screen width at a horizontal field of view FovDegrees. Works for any airframe: it is only the size. */
+	inline double IntroDistanceM(double SizeM, double FovDegrees = kGhostIntroFovDegrees, double Fill = kGhostIntroFillFraction)
+	{
+		const double Half = std::tan(0.5 * FovDegrees * 3.14159265358979323846 / 180.0);
+		return std::max(0.05, SizeM) / (2.0 * Half * std::max(0.1, Fill));
+	}
+
 	/** The ghost camera in the flight core's ENU frame: a front three-quarter view of the aircraft at PositionM heading HeadingRadians (clockwise from north), drifting a few
-	 *  degrees round it over the hold. Looks at the aircraft's middle. */
-	inline FGTChaseCameraPose IntroShot(const FGTVec3& PositionM, double HeadingRadians, double HullRadiusM, double HoldSeconds)
+	 *  degrees round it over the hold, close enough that the aircraft (SizeM, its longest side) fills about kGhostIntroFillFraction of the screen width. Looks at the aircraft's middle. */
+	inline FGTChaseCameraPose IntroShot(const FGTVec3& PositionM, double HeadingRadians, double SizeM, double HoldSeconds)
 	{
 		const FGTVec3 Fwd(std::sin(HeadingRadians), std::cos(HeadingRadians), 0.0);
 		const FGTVec3 Right(std::cos(HeadingRadians), -std::sin(HeadingRadians), 0.0);
-		const double D = std::max(11.0, 9.0 * HullRadiusM);
+		const double D = IntroDistanceM(SizeM);
 		const double Swing = (0.62 + 0.05 * HoldSeconds);   // radians from the nose towards the right wing: drifts slowly
-		const FGTVec3 Offset = Fwd * (D * std::cos(Swing)) + Right * (D * std::sin(Swing)) + FGTVec3(0.0, 0.0, 0.28 * D);
-		return GTShots::LookAt(PositionM + Offset, PositionM + FGTVec3(0.0, 0.0, 0.05 * D), 52.0);
+		const FGTVec3 Offset = Fwd * (D * std::cos(Swing)) + Right * (D * std::sin(Swing)) + FGTVec3(0.0, 0.0, 0.18 * D);
+		return GTShots::LookAt(PositionM + Offset, PositionM, kGhostIntroFovDegrees);
 	}
 
 	/** The best stored score for a mission and aircraft: Rows are one board's rows (best first); the first one flown by Aircraft (GTAircraftName), or -1 when none. */

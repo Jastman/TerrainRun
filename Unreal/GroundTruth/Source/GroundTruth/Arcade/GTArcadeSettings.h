@@ -242,6 +242,40 @@ namespace GTArcade
 		return Iso.substr(0, 24);
 	}
 
+	// ---- the stats line (2026-12-08): the game writes arcade_stats_status.json in the Saved folder (state only, NEVER the key), the Updates page shows one line from it.
+	inline constexpr const char* kStatsStatusFileName = "arcade_stats_status.json";
+	struct FStatsStatus
+	{
+		bool bValid = false;
+		std::string State;         // "on" (a key is there and the last upload worked or none is due yet), "no_key", "offline" (the last upload failed), "off" (the upload is switched off)
+		std::string LastSentUtc;   // ISO 8601, "" = never
+	};
+	inline std::string FormatStatsStatus(const std::string& State, const std::string& LastSentUtc)
+	{
+		const auto Clean = [](const std::string& T) { std::string R; for (const char C : T) { if (C != '"' && C != '\\' && C != '\n' && C != '\r') { R += C; } } return R; };
+		return "{\"state\":\"" + Clean(State) + "\",\"lastSentUtc\":\"" + Clean(LastSentUtc) + "\"}\n";
+	}
+	inline FStatsStatus ParseStatsStatus(const std::string& Text)
+	{
+		FStatsStatus S;
+		std::vector<std::pair<std::string, std::string>> Kv;
+		if (!SettingsDetail::ParseFlat(Text, Kv) || Kv.empty()) { return S; }
+		S.State = SettingsDetail::Get(Kv, "state");
+		S.LastSentUtc = SettingsDetail::Get(Kv, "lastSentUtc");
+		S.bValid = !S.State.empty();
+		return S;
+	}
+	/** "STATS: ON", "STATS: NO KEY", "STATS: OFF", "STATS: OFFLINE (last sent 2026-12-08 03:15 UTC)"; a missing or unreadable file is "STATS: UNKNOWN". */
+	inline std::string StatsLine(const FStatsStatus& S)
+	{
+		if (!S.bValid) { return "STATS: UNKNOWN"; }
+		if (S.State == "on") { return "STATS: ON"; }
+		if (S.State == "no_key") { return "STATS: NO KEY"; }
+		if (S.State == "off") { return "STATS: OFF"; }
+		if (S.State == "offline") { return "STATS: OFFLINE (last sent " + (S.LastSentUtc.empty() ? std::string("never") : FormatStamp(S.LastSentUtc)) + ")"; }
+		return "STATS: UNKNOWN";
+	}
+
 	/** The one-line answer under the buttons. Waiting: a request was written and the updater has not answered yet. */
 	inline std::string StatusLine(const FUpdateState& S, bool bWaiting, bool bUpdaterSilent)
 	{
@@ -330,6 +364,7 @@ namespace GTArcade
 	{
 		bool bActive = false;            // the cabinet's Settings screen is open on its Updates page
 		std::string Version, LastUpdated, LastChecked, Latest, Status;
+		std::string StatsLine;           // "STATS: ON / NO KEY / OFFLINE (last sent ...)"
 		bool bCheckEnabled = true;
 		bool bInstallEnabled = false;
 		int Cursor = 0;                  // 0 CHECK FOR UPDATES, 1 INSTALL UPDATE, 2 MORE SETTINGS
@@ -354,6 +389,7 @@ namespace GTArcade
 		double IdleSeconds = 0.0;
 		FSettingsCombo Combo;
 		FUpdateState State;
+		std::string StatsLine = "STATS: UNKNOWN";   // from the Saved folder, arcade_stats_status.json, read while the screen is open
 		std::string LocalTag;        // the version.json beside the exe ("" = a development build)
 		std::string LocalUpdatedUtc; // fallback for LAST UPDATED when the updater has not written its state yet
 		std::vector<std::string> Notes;
@@ -419,6 +455,7 @@ namespace GTArcade
 			V.LastChecked = State.bValid ? FormatStamp(State.LastCheckedUtc) : std::string("NEVER");
 			V.Latest = State.bValid ? State.LatestTag : std::string();
 			V.Status = StatusLine(State, IsWaiting(), UpdaterSilent());
+			V.StatsLine = StatsLine;
 			V.bCheckEnabled = CheckEnabled();
 			V.bInstallEnabled = InstallEnabled();
 			V.Cursor = Cursor;

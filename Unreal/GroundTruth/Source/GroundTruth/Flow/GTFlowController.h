@@ -189,6 +189,7 @@ struct FGTFlowEvents
 	bool bAbortRun = false;         // Fly hit the hard cap: the host must end the run (timed out)
 	bool bEndFreeFlight = false;    // ARCADE Free Fly: the flight ended (Back, its time limit, or the run stopped): the host stops the aircraft and records nothing (no score, no board row)
 	bool bFlyAgain = false;         // Debrief after a crash, confirm: back to the Brief with the same mission; the host resets the run
+	bool bFreeFlyRestart = false;   // ARCADE Free Fly: crashed and the player chose RESTART: the host puts the aircraft back at the place's safe start (the state stays Fly)
 	bool bInstantRetry = false;     // with bFlyAgain, ARCADE: the state is already Fly; the host resets the run and starts it in the same tick (no Brief, no Launch)
 	bool bBeginAcquire = false;     // enter Acquire: time dilation, rail camera, rings (v2); the sequence is in GetAcquisitionResult()
 	bool bBeginScan = false;        // enter Scan
@@ -755,6 +756,7 @@ private:
 		if (To != EGTFlowState::Choose) { FreeFly.Leave(); }   // ARCADE Free Fly: its globe and aircraft select are stages of Choose; the chosen place and aircraft stay
 		if (To == EGTFlowState::Wall) { FreeFly.ResetSession(); }
 		FreeFlightIdleSeconds = 0.0;
+		bFreeFlyCrashMenu = false;
 		StageStartSeconds = 0.0;
 		DebriefIdleSeconds = 0.0;
 		RecapIdleElapsed = 0.0;
@@ -905,7 +907,29 @@ private:
 		const bool bPilot = Host.bPilotActive || Input.bConfirm || Input.bAnyButton || Input.bStartPress || Input.MoveX != 0 || Input.MoveY != 0 || Input.bToggleCamera || Input.bCycleLens || Input.bToggleFloor;
 		if (bPilot) { FreeFlightIdleSeconds = 0.0; } else { FreeFlightIdleSeconds += Dt; }
 		if (Host.bRunFinished) { FlyEndedSeconds += Dt; } else { FlyEndedSeconds = 0.0; }
-		if (Input.bBack || (Host.bRunFinished && FlyEndedSeconds >= Config.CrashBeatSeconds))
+		// ARCADE Free Fly crash (the aircraft met the real terrain or a building): after the crash beat the flight offers two things, RESTART (button 1: the host puts the aircraft back at the
+		// place's safe start) and EXIT (Back: the mode cards). Nothing is scored. A cabinet left alone here returns to the Wall by the idle rule below like any free flight.
+		const bool bCrashEnd = Host.bRunFinished && Host.Outcome == EGTRunOutcome::Crashed;
+		bFreeFlyCrashMenu = bCrashEnd && FlyEndedSeconds >= Config.CrashBeatSeconds;
+		if (bFreeFlyCrashMenu && FlyEndedSeconds >= Config.CrashBeatSeconds + Config.DebriefGuardSeconds)
+		{
+			if (Input.bConfirm)
+			{
+				Events.bFreeFlyRestart = true;
+				bFreeFlyCrashMenu = false;
+				FlyEndedSeconds = 0.0;
+				FreeFlightIdleSeconds = 0.0;
+				return;
+			}
+			if (Input.bBack)
+			{
+				Events.bEndFreeFlight = true;
+				bFreeFlyCrashMenu = false;
+				Move(EGTFlowState::Choose, Events);   // the mode cards (EnterModeStage): the session is no longer a free flight
+				return;
+			}
+		}
+		if (Input.bBack || (Host.bRunFinished && !bCrashEnd && FlyEndedSeconds >= Config.CrashBeatSeconds))
 		{
 			Events.bEndFreeFlight = true;
 			Move(EGTFlowState::Choose, Events);   // Choose opens on the mode cards (EnterModeStage) ...
@@ -965,6 +989,7 @@ private:
 			F.bRosterLocked[I] = FreeFly.IsLocked(I);
 		}
 		F.LockedShakeAgeSeconds = FreeFly.ShakeAge;
+		F.bCrashMenu = bFreeFlyCrashMenu && State == EGTFlowState::Fly;
 		const double ReturnLeft = GetFreeFlightReturnSeconds();
 		F.ReturnSecondsRemaining = (ReturnLeft >= 0.0 && ReturnLeft <= GTArcade::kFreeFlyWarnSeconds) ? ReturnLeft : -1.0;
 	}
@@ -1147,6 +1172,7 @@ private:
 	std::array<double, GTArcade::kModeCount> ModeFocus = {1.0, 0.0, 0.0};
 	double ModeShakeAge = -1.0;   // seconds since a press on a locked card; -1 = not shaking
 	GTArcade::FFreeFlyStage FreeFly;       // ARCADE Free Fly: the globe and aircraft-select stages of Choose, the chosen place and aircraft, the roster's locks
+	bool bFreeFlyCrashMenu = false;        // ARCADE Free Fly: the crashed flight's RESTART or EXIT choice is up (TickFreeFlight)
 	double FreeFlightIdleSeconds = 0.0;    // ARCADE Free Fly: seconds of the flight with nobody at the controls (TickFreeFlight)
 	bool bHostGlobeView = false;           // ARCADE Free Fly: where the host's globe is centred (last tick), so the globe stage starts its turn from there
 	double HostGlobeLatDeg = 0.0, HostGlobeLonDeg = 0.0;

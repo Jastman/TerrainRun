@@ -131,6 +131,8 @@ void FGTUIHost::Tick(float DeltaSeconds)
 		WallMovie.Tick(DeltaSeconds, Snap.State == EGTFlowState::Wall);
 		Logos.WallMovieBrush = WallMovie.GetBrush();
 		Logos.WallMovieAspect = WallMovie.GetAspect();
+		Logos.WallMovieSeconds = WallMovie.GetPlaySeconds();
+		Logos.WallMovieLoopSeconds = WallMovie.GetLoopSeconds();
 	}
 	else
 	{

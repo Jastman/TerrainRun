@@ -587,6 +587,8 @@ struct FGTFreeFlyState
 	double LockedShakeAgeSeconds = -1.0;            // seconds since a confirm on a locked tile; -1 = not shaking
 	/** In a free flight, seconds until it returns to the Wall by itself (nobody at the controls, or its time limit), only inside the last GTArcade::kFreeFlyWarnSeconds; else -1. */
 	double ReturnSecondsRemaining = -1.0;
+	/** The aircraft crashed into the real terrain or a building: the flight offers RESTART (confirm) and EXIT (back). */
+	bool bCrashMenu = false;
 	/** The globe stage: each place's pin on screen, 0..1 from the top left, through the camera that renders the frame (the director fills them, Flow/GTFlowDirectorFreeFly.cpp).
 	 *  X and Y are valid only where bPinVisible; PinFacing is 0 at the limb and about 0.7 at the centre of the globe. */
 	float PinX[kGTMaxFreeFlyPins] = {};
