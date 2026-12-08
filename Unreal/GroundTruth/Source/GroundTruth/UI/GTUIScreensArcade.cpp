@@ -2,7 +2,9 @@
 
 #include "UI/GTUIScreenKit.h"
 #include "Arcade/GTArcadeFreeFly.h"
+#include "Arcade/GTArcadeMach.h"
 #include "Arcade/GTArcadeLocations.h"
+#include "Arcade/GTArcadeUnlocks.h"
 #include "Flight/GTAircraft.h"
 
 // TERRAIN RUN ARCADE, the Free Fly screens (Jake, 2026-12-07: "Free Fly > whole Cesium globe, user spins trackball to choose from a list of pre-set locations > then aircraft selection
@@ -187,7 +189,7 @@ void FGTUIScreenKit::FreeFlyGlobe()
 			OutSecond = U(KioskSecondLine(Sc, X.bKeyboardActive, X.bHideSecondaryHints));
 		};
 		const FString SpinLab = TEXT("Spin"), GoLab = TEXT("Select"), BackLab = TEXT("Back");
-		const FString SpinSecond = U(KioskSecondLine(X.bKeyboardActive ? "Mouse or arrows" : "Trackball or stick", X.bKeyboardActive, X.bHideSecondaryHints));
+		const FString SpinSecond = U(KioskSecondLine(CabinetPrompts() ? "Stick" : (X.bKeyboardActive ? "Mouse or arrows" : "Trackball or stick"), X.bKeyboardActive, X.bHideSecondaryHints));
 		FString GoGlyph, GoSecond, BackGlyph, BackSecond;
 		Faces(GoPr, GoGlyph, GoSecond);
 		Faces(BackPr, BackGlyph, BackSecond);
@@ -302,6 +304,15 @@ void FGTUIScreenKit::AircraftSelect()
 			P.Text(Class, EGTUIFont::Mono, ClassPx, FVector2f(Ix, Pos.Y + 116.0f), Label, EGTUIAlign::Left, 0.04f);
 		}
 		P.Rect(FVector2f(Ix, Pos.Y + 162.0f), FVector2f(InnerW, 2.0f), WithAlpha(White, 0.14f));
+		if (bLocked)
+		{
+			// The unlock rule, wrapped inside the panel's own box (no resizing): the empty bars give way to it. Lines are 40 px apart, at most four, then the one-line note.
+			const TArray<FString> Rule = P.Wrap(U(GTArcade::kLockedRuleText), EGTUIFont::Sans, 32.0f, InnerW);
+			for (int32 L = 0; L < FMath::Min(Rule.Num(), 4); ++L) { P.Text(Rule[L], EGTUIFont::Sans, 32.0f, FVector2f(Ix, Pos.Y + 176.0f + 40.0f * static_cast<float>(L)), White); }
+			P.Rect(FVector2f(Ix, Pos.Y + 342.0f), FVector2f(InnerW, 2.0f), WithAlpha(White, 0.14f));
+			P.Text(U(GTArcade::kLockedRuleNote), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Pos.Y + 352.0f), Amber, EGTUIAlign::Left, 0.04f);
+			return;
+		}
 		auto Bar = [&](float Y, const TCHAR* Word, float Fraction)
 		{
 			P.Label(Word, FVector2f(Ix, Y + 1.0f), Label, EGTUIAlign::Left, 24.0f);
@@ -430,16 +441,25 @@ void FGTUIScreenKit::FreeFlyHud()
 		const FString Alt = FString::Printf(TEXT("ALT %d M"), FMath::RoundToInt(static_cast<float>(L.AltitudeM)));
 		const FString Speed = bMulti ? FString::Printf(TEXT("%d M/S"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps))))
 			: FString::Printf(TEXT("%d KTS"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps * 1.94384449))));
+		// Jets (HALCYON, ANTIPODE) also show the Mach number, amber, from M0.45 (ISA speed of sound at the aircraft's altitude, Arcade/GTArcadeMach.h).
+		const double Mach = GTArcade::MachNumber(L.SpeedMps, L.AltitudeM);
+		const FString MachText = ((Aircraft == EGTAircraftId::Halcyon || Aircraft == EGTAircraftId::Nightjar) && Mach >= 0.45) ? FString::Printf(TEXT("M%.2f"), Mach) : FString();
 		constexpr float Px = 28.0f, Tracking = 0.06f, PadX = 20.0f, SepW = 38.0f, PillH = 46.0f;
 		const float AltW = P.MeasureText(Alt, EGTUIFont::Mono, Px, Tracking).X;
 		const float SpdW = P.MeasureText(Speed, EGTUIFont::Mono, Px, Tracking).X;
-		const float PillW = PadX + AltW + SepW + SpdW + PadX;
+		const float MachW = MachText.IsEmpty() ? 0.0f : SepW + P.MeasureText(MachText, EGTUIFont::Mono, Px, Tracking).X;
+		const float PillW = PadX + AltW + SepW + SpdW + MachW + PadX;
 		const FVector2f PillPos(kDesignWidth - kMargin - PillW, kContentBottom - PillH);
 		P.Glass(PillPos, FVector2f(PillW, PillH));
 		const float Ty = PillPos.Y + 0.5f * (PillH - Px * 1.16f);
 		P.Text(Alt, EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX, Ty), White, EGTUIAlign::Left, Tracking);
 		P.Text(U(kMiddleDot), EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + 0.5f * SepW, Ty), Mute, EGTUIAlign::Center);
 		P.Text(Speed, EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + SepW, Ty), White, EGTUIAlign::Left, Tracking);
+		if (!MachText.IsEmpty())
+		{
+			P.Text(U(kMiddleDot), EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + SepW + SpdW + 0.5f * SepW, Ty), Mute, EGTUIAlign::Center);
+			P.Text(MachText, EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + SepW + SpdW + SepW, Ty), Amber, EGTUIAlign::Left, Tracking);
+		}
 	}
 
 	// The controls card, bottom left, for the first seconds (as on a mission).

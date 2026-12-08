@@ -92,28 +92,15 @@ static std::string GTBoardDifficulty()
 	return GTArcade::kDefaultDifficulty;
 }
 
-// The leaderboard file inside Saved/GroundTruth/Leaderboard. ARCADE checks only: -GTScoresFile=<name> (letters, digits, '_' and '-') reads and writes <name>.tsv there instead of
-// leaderboard.tsv, and lets a scripted run save its row, so a check can prove the whole path (rank, save, reload, the Wall's board) without touching the cabinet's real scores.
+// The arcade's score file inside Saved/GroundTruth/Arcade (GTArcade::kScoresFolder / kScoresFile: scores_arcade.tsv, never the booth's Leaderboard/leaderboard.tsv). ARCADE checks only:
+// -GTScoresFile=<name> (letters, digits, '_' and '-') reads and writes <name>.tsv there instead of scores_arcade.tsv, and lets a scripted run save its row, so a check can prove the whole path (rank, save, reload, the Wall's board) without touching the cabinet's real scores.
 static FString GTBoardFileName(bool& bOutScratch)
 {
 	FString Name, Clean;
 	FParse::Value(FCommandLine::Get(), TEXT("GTScoresFile="), Name);
 	for (const TCHAR C : Name) { if (FChar::IsAlnum(C) || C == TEXT('_') || C == TEXT('-')) { Clean.AppendChar(C); } }
 	bOutScratch = !Clean.IsEmpty();
-	return bOutScratch ? Clean + TEXT(".tsv") : FString(TEXT("leaderboard.tsv"));
-}
-
-// The aircraft whose rows from before the mission column existed belong on a mission's board: the first offered mission of each aircraft claims them, as on the Wall's boards.
-static std::string GTBoardLegacyAircraft(const std::vector<FGTAircraftChoice>& Cards, const std::string& MissionId)
-{
-	std::vector<std::string> Seen;
-	for (const FGTAircraftChoice& Card : Cards)
-	{
-		if (Card.MissionId.empty()) { continue; }
-		if (Card.MissionId == MissionId) { return std::find(Seen.begin(), Seen.end(), Card.Name) == Seen.end() ? Card.Name : std::string(); }
-		Seen.push_back(Card.Name);
-	}
-	return std::string();
+	return bOutScratch ? Clean + TEXT(".tsv") : FString(UTF8_TO_TCHAR(GTArcade::kScoresFile));
 }
 
 namespace
@@ -178,7 +165,7 @@ void AGTFlowDirector::BeginPlay()
 	OfferedMissionIds.clear();
 	TArray<FString> Tokens;
 	Settings.FinishedAircraft.ParseIntoArray(Tokens, TEXT(","), true);
-	for (const EGTAircraftId Id : {EGTAircraftId::Lantern, EGTAircraftId::Petrel, EGTAircraftId::Halcyon, EGTAircraftId::Moth, EGTAircraftId::Wren, EGTAircraftId::Nightjar})   // ARCADE: WREN, then the unlock jet NIGHTJAR last, so the rows before them keep their order
+	for (const EGTAircraftId Id : {EGTAircraftId::Lantern, EGTAircraftId::Petrel, EGTAircraftId::Halcyon, EGTAircraftId::Moth, EGTAircraftId::Wren, EGTAircraftId::Nightjar})   // ARCADE: WREN, then the unlock jet ANTIPODE last, so the rows before them keep their order
 	{
 		for (FString Token : Tokens)
 		{
@@ -281,7 +268,7 @@ void AGTFlowDirector::BeginPlay()
 	Flow.SetFinishedAircraft(Finished);
 	Flow.Reset();
 	BeginFreeFly();   // ARCADE Free Fly and the Versus preview (Flow/GTFlowDirectorFreeFly.cpp): their launch switches, after the reset
-	BeginUnlocks();   // ARCADE: the session unlock of NIGHTJAR (Flow/GTFlowDirectorUnlocks.cpp), after the reset and before the mission list is built
+	BeginUnlocks();   // ARCADE: the session unlock of ANTIPODE (Flow/GTFlowDirectorUnlocks.cpp), after the reset and before the mission list is built
 	bLoadGateDisabled = FParse::Param(FCommandLine::Get(), TEXT("GTNoLoadGate"));
 	BeginInputScript();
 	LoadBoard();
@@ -639,6 +626,7 @@ void AGTFlowDirector::PushUiExtras(bool bKeyboardActive)
 		if (UGTUISubsystem* Ui = World->GetSubsystem<UGTUISubsystem>())
 		{
 			FGTUIExtras Extras;
+			GTUI::SetCabinetPrompts(GTArcadeCabinetProfileOn());   // ARCADE: the prompts name the cabinet's buttons while its input profile is on (-GTInputProfile=booth: the booth's keys)
 			Extras.bKeyboardActive = bKeyboardActive;
 			Extras.bShowQuitHint = !Settings.bKiosk;
 			Extras.bShowSettingsHint = !Settings.bKiosk && !Settings.bFlowAutopilot;
@@ -668,10 +656,11 @@ void AGTFlowDirector::LoadBoard()
 {
 	FString Text;
 	bool bScratchBoard = false;
-	const FString File = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("GroundTruth"), TEXT("Leaderboard"), GTBoardFileName(bScratchBoard));
+	const FString File = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("GroundTruth"), UTF8_TO_TCHAR(GTArcade::kScoresFolder), GTBoardFileName(bScratchBoard));
 	if (FFileHelper::LoadFileToString(Text, *File))
 	{
 		const size_t N = Board.Parse(std::string(TCHAR_TO_UTF8(*Text)));
+		Board.Trim();
 		UE_LOG(LogGroundTruth, Log, TEXT("Flow: leaderboard loaded, %d rows (%s)."), static_cast<int32>(N), *File);
 	}
 	else { UE_LOG(LogGroundTruth, Log, TEXT("Flow: no leaderboard file yet (%s): the boards start empty."), *File); }
@@ -697,14 +686,13 @@ void AGTFlowDirector::LoadBoard()
 
 void AGTFlowDirector::FillBoardExtras(FGTUIExtras& Extras) const
 {
-	// The Wall rotates through one top-10 board per offered mission (Jake, 2026-12-02: a hard mission must not rank beside an easy one), real rows only.
-	// Per mission: while today is inside the show's dates, "<show> Top 10, <place>, <difficulty>" (rows from the show's days), then always
-	// "All Time Top 10, <place>, <difficulty>". Outside the show's dates only the all-time boards. A board with no rows is left out.
-	const bool bShowOn = BoardEvent.Contains(BoardToday());
-	auto Board10 = [this](const FGTAircraftChoice& Card, const std::string& Legacy, int32 First, int32 Last, const std::string& Scope, const std::string& Place, const std::string& Hardness)
+	// ARCADE: the Wall rotates through one page per offered mission (a hard mission must not rank beside an easy one), real rows only. A page is the mission's two boards side by side,
+	// THIS WEEK (left) and ALL TIME (right), from the cabinet's own scores (Arcade/GTArcadeBoards.h). Every mission has a page even with no rows yet, so the panel is a fixed size
+	// and does not appear, vanish or change shape as scores come in; an empty column shows dashes.
+	auto Fill = [](const std::vector<FGTLeaderRow>& Rows)
 	{
-		FGTUILeaderPage Page;
-		for (const FGTLeaderRow& Row : Board.TopForBoard(Card.MissionId, Legacy, GTBoardDifficulty(), First, Last, 10))   // ARCADE: one board per mission and per difficulty
+		std::vector<FGTUILeaderEntry> Out;
+		for (const FGTLeaderRow& Row : Rows)
 		{
 			FGTUILeaderEntry E;
 			for (int32 I = 0; I < static_cast<int32>(EGTAircraftId::Count); ++I)
@@ -715,32 +703,23 @@ void AGTFlowDirector::FillBoardExtras(FGTUIExtras& Extras) const
 			E.FlightSeconds = Row.FlightSeconds;
 			E.SeenSeconds = Row.SeenSeconds;
 			E.Points = Row.Points;
-			Page.Rows.push_back(E);
+			Out.push_back(E);
 		}
-		Page.Title = Scope + " Top 10, " + Place + ", " + Hardness;
-		return Page;
+		return Out;
 	};
-	TArray<FString> SeenAircraft;   // rows saved before the mission column existed (no mission id) belong to the first mission of their aircraft
 	for (const FGTAircraftChoice& Card : Snapshot.Aircraft)
 	{
 		if (Card.MissionId.empty()) { continue; }
 		if (GTArcade::IsRepeatMission(Snapshot.Aircraft, static_cast<size_t>(&Card - Snapshot.Aircraft.data()))) { continue; }   // ARCADE guest aircraft: two cards, one mission, one board (Arcade/GTArcadeGuest.h)
-		const FString AircraftKey = UTF8_TO_TCHAR(Card.Name.c_str());
-		const std::string Legacy = SeenAircraft.Contains(AircraftKey) ? std::string() : Card.Name;
-		SeenAircraft.Add(AircraftKey);
 		// "New York City", "Waimea Canyon": the place name up to its first comma (the display names carry a region after it).
 		std::string Place = Card.PlaceName.empty() ? Card.MissionName : Card.PlaceName;
 		const size_t Comma = Place.find(',');
 		if (Comma != std::string::npos) { Place.resize(Comma); }
-		std::string Hardness = GTUI::DifficultyOf(Card.Name);   // "EASY", "MEDIUM", "HARD"
-		for (size_t K = 1; K < Hardness.size(); ++K) { if (Hardness[K] >= 'A' && Hardness[K] <= 'Z') { Hardness[K] = static_cast<char>(Hardness[K] - 'A' + 'a'); } }
-		if (bShowOn)
-		{
-			FGTUILeaderPage Show = Board10(Card, Legacy, BoardEvent.StartDay, BoardEvent.EndDay, BoardEvent.Name, Place, Hardness);
-			if (!Show.Rows.empty()) { Extras.LeaderPages.push_back(std::move(Show)); }
-		}
-		FGTUILeaderPage All = Board10(Card, Legacy, std::numeric_limits<int32>::min(), std::numeric_limits<int32>::max(), "All Time", Place, Hardness);
-		if (!All.Rows.empty()) { Extras.LeaderPages.push_back(std::move(All)); }
+		FGTUILeaderPage Page;
+		Page.Title = Place + ", " + GTUI::DifficultyOf(Card.Name);   // "Waimea Canyon, MEDIUM"
+		Page.Rows = Fill(Board.TopWeek(Card.MissionId, GTBoardDifficulty(), GTArcade::kBoardShown));
+		Page.Rows2 = Fill(Board.TopAllTime(Card.MissionId, GTBoardDifficulty(), GTArcade::kBoardShown));
+		Extras.LeaderPages.push_back(std::move(Page));
 	}
 }
 
@@ -760,7 +739,7 @@ void AGTFlowDirector::RecordBoardRow()
 	// The mission is what a board is keyed on (a hard mission must not rank beside an easy one): the run's own id, else the loaded mission's.
 	Row.Mission = !CachedSummary.MissionId.empty() ? CachedSummary.MissionId : ((Pawn.IsValid() && Pawn->HasMission()) ? Pawn->GetMission()->MissionId : std::string());
 	Row.Difficulty = GTBoardDifficulty();   // ARCADE: the other half of the board's key
-	const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("GroundTruth"), TEXT("Leaderboard"));
+	const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("GroundTruth"), UTF8_TO_TCHAR(GTArcade::kScoresFolder));
 	IFileManager::Get().MakeDirectory(*Directory, true);
 	// 2026-11-19 (Jake: crashed flights get a QR too): every flight with a valid debrief, crashed or not, is appended to flights.tsv, which the booth
 	// follow-up uploader reads so its /f/<code> page exists. Only a completed flight is ranked: the leaderboard file and the board stay as before.
@@ -796,8 +775,8 @@ void AGTFlowDirector::RecordBoardRow()
 	const FString TempFile = File + TEXT(".tmp");
 	if (FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Board.Serialize().c_str())), *TempFile) && IFileManager::Get().Move(*File, *TempFile, true, true))
 	{
-		UE_LOG(LogGroundTruth, Log, TEXT("Flow: leaderboard row added (%s %s, %d points, mission %s, difficulty %s) and saved to %s"), UTF8_TO_TCHAR(Row.Aircraft.c_str()), UTF8_TO_TCHAR(Board.GetRows().back().Initials.c_str()),
-			Row.Points, UTF8_TO_TCHAR(Row.Mission.c_str()), UTF8_TO_TCHAR(Board.GetRows().back().Difficulty.c_str()), *File);
+		UE_LOG(LogGroundTruth, Log, TEXT("Flow: leaderboard row added (%s %s, %d points, mission %s, difficulty %s) and saved to %s"), UTF8_TO_TCHAR(Row.Aircraft.c_str()), UTF8_TO_TCHAR(Row.Initials.c_str()),
+			Row.Points, UTF8_TO_TCHAR(Row.Mission.c_str()), UTF8_TO_TCHAR(Row.Difficulty.c_str()), *File);
 	}
 	else { UE_LOG(LogGroundTruth, Warning, TEXT("Flow: the leaderboard could not be saved to %s (the row stays on the board until the game closes)."), *File); }
 	PushUiExtras(bKeyboardActiveLast);
@@ -1034,7 +1013,7 @@ void AGTFlowDirector::RefreshChoices()
 		// ARCADE guest aircraft (Arcade/GTArcadeGuest.h): WREN's card flies another aircraft's mission, so it is a second row of that site, named for the aircraft on the card.
 		const bool bGuest = !bLocked && AircraftIndex >= 0 && static_cast<size_t>(AircraftIndex) < Snapshot.Aircraft.size() && GTArcade::IsGuestOf(Snapshot.Aircraft[static_cast<size_t>(AircraftIndex)].Id, L.MissionId);
 		for (const FGTGlobePin& Have : GlobePins) { if (!bGuest && Have.MissionId == L.MissionId) { return; } }
-		// ARCADE unlock: NIGHTJAR's mission starts 3 km from HALCYON's (the same valley); it is a row of its own all the same.
+		// ARCADE unlock: ANTIPODE's mission starts 3 km from HALCYON's (the same valley); it is a row of its own all the same.
 		const bool bOwnRow = GTArcade::IsUnlockAircraft(L.AircraftId);
 		// Two sites within 30 km (a placeholder next to the real mission of the same place) would draw one on top of the other: keep the first.
 		for (const std::pair<double, double>& P : GlobePinLatLon)
@@ -1054,7 +1033,7 @@ void AGTFlowDirector::RefreshChoices()
 	};
 	for (size_t I = 0; I < Snapshot.Aircraft.size(); ++I)
 	{
-		for (const FGTMissionListing& L : Listing) { if (L.MissionId == Snapshot.Aircraft[I].MissionId) { Push(L, static_cast<int>(I), IsCardLocked(Snapshot.Aircraft[I].Id)); } }   // ARCADE unlock: NIGHTJAR's row is listed LOCKED until the session earns it
+		for (const FGTMissionListing& L : Listing) { if (L.MissionId == Snapshot.Aircraft[I].MissionId) { Push(L, static_cast<int>(I), IsCardLocked(Snapshot.Aircraft[I].Id)); } }   // ARCADE unlock: ANTIPODE's row is listed LOCKED until the session earns it
 	}
 	auto IsFinished = [&](const std::string& Aircraft)
 	{
@@ -1191,8 +1170,8 @@ void AGTFlowDirector::CaptureResult(bool bAborted)
 		// (The booth showed the rank among today's flights of the aircraft.)
 		const std::string BoardMission = !CachedSummary.MissionId.empty() ? CachedSummary.MissionId : (Pawn->HasMission() ? Pawn->GetMission()->MissionId : std::string());
 		Snapshot.Debrief.bRankKnown = true;
-		Snapshot.Debrief.Rank = Board.RankOnBoard(BoardMission, GTBoardLegacyAircraft(Snapshot.Aircraft, BoardMission), GTBoardDifficulty(), std::numeric_limits<int32>::min(), std::numeric_limits<int32>::max(),
-			Snapshot.Debrief.ScorePoints, Snapshot.Debrief.FlightSeconds);
+		Snapshot.Debrief.Rank = Board.RankAllTime(BoardMission, GTBoardDifficulty(), Snapshot.Debrief.ScorePoints, Snapshot.Debrief.FlightSeconds);
+		Snapshot.Debrief.RankWeek = Board.RankWeek(BoardMission, GTBoardDifficulty(), Snapshot.Debrief.ScorePoints, Snapshot.Debrief.FlightSeconds);
 	}
 	if (Run.GetCrash().bCrashed)
 	{
@@ -2073,6 +2052,12 @@ void AGTFlowDirector::FillLive()
 	L.bClockRunning = bRunning;
 	L.ClockSeconds = R.GetElapsedSeconds();
 	L.ParSeconds = M.Spec.ParSeconds;
+	L.bHasClock = R.HasClock();
+	L.ClockRemainingSeconds = R.GetClockRemainingSeconds();
+	L.CheckpointsTotal = R.GetCheckpointCount();
+	L.CheckpointsPassed = R.GetCheckpointsPassed();
+	L.LastCheckpointBonusSeconds = R.GetLastCheckpointBonusSeconds();
+	L.LastCheckpointAgeSeconds = R.GetLastCheckpointSeconds() >= 0.0 ? R.GetElapsedSeconds() - R.GetLastCheckpointSeconds() : -1.0;
 	L.SpeedMps = R.GetSpeedMps();
 	L.SpeedFraction = R.GetSpeedFraction();
 	{ const FGTBoostState B = R.GetBoost(); L.bBoostEnabled = B.bEnabled; L.BoostEnergy = B.Energy; L.bBoostLocked = B.bLocked; L.bBoostActive = B.bActive; }   // boost bar (2026-11-28, boost session)
@@ -2473,7 +2458,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 			PilotConfig.Ceiling = Pawn->GetFloorQuery();          // and under the radar ceiling it reads from the mission floor
 			if (FParse::Param(FCommandLine::Get(), TEXT("GTAutopilotSeen"))) { PilotConfig.Ceiling = nullptr; }
 			if (FParse::Param(FCommandLine::Get(), TEXT("GTAutopilotNoGates"))) { PilotConfig.bFlyGates = false; }   // capture only (gt-radar 2026-11-12): the gate line-up holds gate height and overrides -GTAutopilotHug; this lets the hug height fly so a SEEN frame can be captured   // review runs (gt-hud 2026-11-10): ignore the ceiling so the scripted pilot is SEEN and the radar warning, lock ring and cues appear (use with -GTAutopilotHug=<m above ground>)
-			GTArcade::TuneRoutePilotFor(Spec.Aircraft, PilotConfig);   // ARCADE: NIGHTJAR's route is flown at its designed height, at cruise at most (Arcade/GTArcadeNightjar.h)
+			GTArcade::TuneRoutePilotFor(Spec.Aircraft, PilotConfig);   // ARCADE: ANTIPODE's route is flown at its designed height, at cruise at most (Arcade/GTArcadeNightjar.h)
 			AutoPilotPilot = MakeUnique<FGTRoutePilot>(Spec.Route, PilotConfig);
 			Pawn->SetInputSource(AutoPilotPilot.Get());
 			StartGoalDistanceM = std::max(1.0, std::hypot(Spec.GoalEastM - Spec.StartEastM, Spec.GoalNorthM - Spec.StartNorthM));
@@ -2554,7 +2539,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		bAttractSession = false;
 		++AutopilotVisitsDone;
 	}
-	UpdateUnlocks(Events);   // ARCADE: the session unlock of NIGHTJAR (Flow/GTFlowDirectorUnlocks.cpp), after the result is captured and the row recorded
+	UpdateUnlocks(Events);   // ARCADE: the session unlock of ANTIPODE (Flow/GTFlowDirectorUnlocks.cpp), after the result is captured and the row recorded
 	if (Events.bStateChanged)
 	{
 		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW state %s -> %s (serial %u, elapsed %.1f s, session %s, mission %s)"), UTF8_TO_TCHAR(GTFlowStateName(Events.From)), UTF8_TO_TCHAR(GTFlowStateName(Events.To)),

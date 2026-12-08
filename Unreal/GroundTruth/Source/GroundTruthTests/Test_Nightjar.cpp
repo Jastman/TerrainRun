@@ -1,4 +1,4 @@
-// TERRAIN RUN ARCADE (Jake, 2026-12-07): NIGHTJAR, the fifth aircraft, a supersonic high-altitude jet that a play session unlocks (Arcade/GTArcadeUnlocks.h).
+// TERRAIN RUN ARCADE (Jake, 2026-12-07): ANTIPODE, the fifth aircraft, a supersonic high-altitude jet that a play session unlocks (Arcade/GTArcadeUnlocks.h).
 // Its flight model (Flight/GTAircraft.cpp MakeNightjar), its own mission (Config/missions.json real_nightjar_lauterbrunnen) flown by the scripted pilot, the places that
 // show it locked, and the flow's seam that lets a session go on after the run that earned it. Test_Wren.cpp checks every aircraft id against the plain registries.
 #include <algorithm>
@@ -47,8 +47,8 @@ namespace
 		const std::string Root = GTNJRoot();
 		const FGTReadProjectFile Reader = [Root](const std::string& Relative, std::vector<uint8_t>& Out) { return GTNJReadBytes(Root + "/" + Relative, Out); };
 		std::string Error;
-		const bool bOk = GTLoadGreyboxMission(std::string(Bytes.begin(), Bytes.end()), Reader, "NIGHTJAR", GTArcade::kNightjarMissionId, M, Error);
-		if (!bOk) { std::printf("  NIGHTJAR mission load: %s\n", Error.c_str()); }
+		const bool bOk = GTLoadGreyboxMission(std::string(Bytes.begin(), Bytes.end()), Reader, "ANTIPODE", GTArcade::kNightjarMissionId, M, Error);
+		if (!bOk) { std::printf("  ANTIPODE mission load: %s\n", Error.c_str()); }
 		return bOk;
 	}
 
@@ -81,7 +81,7 @@ namespace
 		Config.SpeedFraction = SpeedFraction;
 		Config.bFlyGates = true;
 		Config.Ceiling = &Floor;
-		if (bTuned) { GTArcade::TuneRoutePilotFor(M.Spec.Aircraft, Config); }   // ... and what NIGHTJAR makes of them
+		if (bTuned) { GTArcade::TuneRoutePilotFor(M.Spec.Aircraft, Config); }   // ... and what ANTIPODE makes of them
 		FGTRoutePilot Pilot(M.Spec.Route, Config);
 		FGTNJFlight F;
 		while (Run.IsRunning())
@@ -135,7 +135,7 @@ namespace
 GT_TEST(nightjar_is_a_supersonic_fixed_wing_faster_than_every_other_aircraft_with_turns_measured_in_kilometres)
 {
 	const FGTAircraftSpec& S = GTGetAircraftSpec(EGTAircraftId::Nightjar);
-	GT_CHECK(S.Id == EGTAircraftId::Nightjar && std::string(S.Name) == "NIGHTJAR");
+	GT_CHECK(S.Id == EGTAircraftId::Nightjar && std::string(S.Name) == "ANTIPODE");
 	GT_CHECK(std::string(S.Name) == GTArcade::kUnlockAircraftName);           // the name the lock knows it by
 	GT_CHECK(S.IsFixedWing());
 	// Supersonic at cruise, well past it on the boost; the stall is far below the slowest speed the throttle gives.
@@ -146,7 +146,7 @@ GT_TEST(nightjar_is_a_supersonic_fixed_wing_faster_than_every_other_aircraft_wit
 	{
 		const EGTAircraftId Id = static_cast<EGTAircraftId>(I);
 		if (Id == EGTAircraftId::Nightjar) { continue; }
-		GT_CHECK_MSG(GTGetAircraftSpec(Id).MaxSpeedMps < S.CruiseSpeedMps, "%s is as fast as NIGHTJAR's cruise", GTGetAircraftSpec(Id).Name);
+		GT_CHECK_MSG(GTGetAircraftSpec(Id).MaxSpeedMps < S.CruiseSpeedMps, "%s is as fast as ANTIPODE's cruise", GTGetAircraftSpec(Id).Name);
 	}
 	// A long turn: kilometres, where HALCYON's is a few hundred metres. The mission's tightest arc (3.4 km) is wider than the turn it has at cruise.
 	GT_CHECK_RANGE(S.EstimatedTurnRadiusM(), 1500.0, 3300.0);
@@ -155,8 +155,8 @@ GT_TEST(nightjar_is_a_supersonic_fixed_wing_faster_than_every_other_aircraft_wit
 	GT_CHECK(S.Assist.DefaultMode == EGTAssistMode::Off);
 	GT_CHECK(S.Params.OverspeedBrakeMps == S.MaxSpeedMps && S.Params.CruiseSpeedMps == S.CruiseSpeedMps);
 	// The screens: the jet's icon, never "EASY", and a chase camera that sits behind a 20 m airframe.
-	GT_CHECK(GTUI::AircraftGlyphOf("NIGHTJAR") == GTUI::EAircraftGlyph::FixedWingJet);
-	GT_CHECK(std::string(GTUI::DifficultyOf("NIGHTJAR")) == "HARD");
+	GT_CHECK(GTUI::AircraftGlyphOf("ANTIPODE") == GTUI::EAircraftGlyph::FixedWingJet);
+	GT_CHECK(std::string(GTUI::DifficultyOf("ANTIPODE")) == "HARD");
 	const FGTChaseCameraSettings Cam = GTChaseCameraSettingsFor(EGTAircraftId::Nightjar);
 	GT_CHECK(Cam.DistanceM > 20.73 && Cam.DistanceM > 2.0 * GTChaseCameraSettingsFor(EGTAircraftId::Halcyon).DistanceM && !Cam.bTrackHeadingOnly);
 	GT_CHECK(Cam.FullFovSpeedMps > S.CruiseSpeedMps && Cam.FovMinSpeedMps < S.CruiseSpeedMps);
@@ -356,7 +356,7 @@ GT_TEST(nightjar_starts_locked_on_the_aircraft_select_with_a_short_word_on_how_i
 	GT_CHECK(E.bLockedAtStart);
 	GT_CHECK(std::string(E.LockedHint) == GTArcade::kLockedHint);              // one wording for the locked tile ...
 	GT_CHECK(std::string(GTArcade::kLockedHint).rfind(GTArcade::kLockedRowHint, 0) == 0 && std::string(GTArcade::kLockedRowHint).size() <= 8);   // ... and its first two words on the mission list's row
-	GT_CHECK(std::string(E.ArtKey) == "nightjar");
+	GT_CHECK(std::string(E.ArtKey) == "antipode");
 	GT_CHECK_NEAR(GTArcade::RosterSpeedBar(GTGetAircraftSpec(EGTAircraftId::Nightjar).MaxSpeedMps), 1.0, 1.0e-6);   // the Speed bar is full for it
 	for (int I = 0; I < GTArcade::RosterCount(); ++I) { GT_CHECK(GTArcade::RosterEntry(I).bLockedAtStart == (I == Index)); }   // and nothing else is locked
 	// The flow: locked after a reset, open when the host unlocks it, locked again by the next reset (a new cabinet day, a test).
@@ -457,7 +457,7 @@ GT_TEST(nightjar_flight_is_not_cut_at_the_booths_fly_cap_because_the_cap_follows
 	GT_CHECK(GTNJLoadMission(M));
 	if (M.Spec.Route.size() < 2) { return; }
 	const double Booth = FGTFlowConfig().FlyHardCapSeconds;
-	// The rule: the booth's missions (a 150 s clock) and a flight without a clock (Free Fly) keep the flow's own cap; NIGHTJAR's longer clock moves the cap above it.
+	// The rule: the booth's missions (a 150 s clock) and a flight without a clock (Free Fly) keep the flow's own cap; ANTIPODE's longer clock moves the cap above it.
 	GT_CHECK_NEAR(GTArcade::FlyHardCapFor(Booth, 150.0), Booth, 1e-9);
 	GT_CHECK_NEAR(GTArcade::FlyHardCapFor(Booth, 0.0), Booth, 1e-9);
 	const double Cap = GTArcade::FlyHardCapFor(Booth, M.Spec.RunLimitSeconds);

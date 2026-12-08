@@ -211,6 +211,8 @@ void UGTAircraftVisualComponent::ClearModel()
 		if (Part) { Part->DestroyComponent(); }
 	}
 	if (Afterburner) { Afterburner->DestroyComponent(); }
+	if (AfterburnerTwin) { AfterburnerTwin->DestroyComponent(); }
+	AfterburnerTwin = nullptr;
 	if (AfterburnerLight) { AfterburnerLight->DestroyComponent(); }
 	if (NavCue) { NavCue->DestroyComponent(); }
 	Afterburner = nullptr;
@@ -393,7 +395,7 @@ void UGTAircraftVisualComponent::Rebuild()
 	}
 	SurfaceSeconds = Spec->SurfaceSeconds;
 
-	if (AircraftId == EGTAircraftId::Halcyon) { MakeAfterburner(); }
+	if (AircraftId == EGTAircraftId::Halcyon || AircraftId == EGTAircraftId::Nightjar) { MakeAfterburner(); }
 	if (AircraftId == EGTAircraftId::Lantern || AircraftId == EGTAircraftId::Moth) { MakeNavCue(); }
 
 	bAuthored = true;
@@ -571,6 +573,14 @@ void UGTAircraftVisualComponent::MakeAfterburner()
 		UE_LOG(LogGTAircraftVisual, Warning, TEXT("GTAVIS HALCYON: no afterburner (%s)"), Owner ? TEXT("cue material missing") : TEXT("no owner"));
 		return;
 	}
+	// ANTIPODE (2026-12-07): twin nozzles 0.6 m either side of the centreline, 9.2 m aft of the origin (ArtSource/Aircraft/Nightjar nightjar_meshes.json sockets), a bigger and longer flame.
+	if (AircraftId == EGTAircraftId::Nightjar)
+	{
+		NozzleCm = FVector(-917.0, 60.0, -30.0);
+		NozzleRadiusCm = 30.0f;
+		FlameLengthCm = 1500.0f;
+		AfterburnerTwin = NewObject<UGTCueMeshComponent>(Owner, NAME_None, RF_Transient);
+	}
 	Afterburner = NewObject<UGTCueMeshComponent>(Owner, NAME_None, RF_Transient);
 	AfterburnerMaterial = UMaterialInstanceDynamic::Create(Base, this);
 	AfterburnerMaterial->SetScalarParameterValue(TEXT("GridStrength"), 0.0f);
@@ -578,10 +588,19 @@ void UGTAircraftVisualComponent::MakeAfterburner()
 	AfterburnerMaterial->SetScalarParameterValue(TEXT("Boost"), 2.5f);
 	Afterburner->SetCueMaterial(AfterburnerMaterial);
 	Afterburner->SetupAttachment(this);
-	Afterburner->SetRelativeLocation(GTJetNozzleCm);
+	Afterburner->SetRelativeLocation(NozzleCm);
 	Afterburner->SetVisibility(false, false);
 	Owner->AddInstanceComponent(Afterburner);
 	Afterburner->RegisterComponent();
+	if (AfterburnerTwin)
+	{
+		AfterburnerTwin->SetCueMaterial(AfterburnerMaterial);
+		AfterburnerTwin->SetupAttachment(this);
+		AfterburnerTwin->SetRelativeLocation(FVector(NozzleCm.X, -NozzleCm.Y, NozzleCm.Z));
+		AfterburnerTwin->SetVisibility(false, false);
+		Owner->AddInstanceComponent(AfterburnerTwin);
+		AfterburnerTwin->RegisterComponent();
+	}
 
 	AfterburnerLight = NewObject<UPointLightComponent>(Owner, NAME_None, RF_Transient);
 	AfterburnerLight->SetMobility(EComponentMobility::Movable);
@@ -591,7 +610,7 @@ void UGTAircraftVisualComponent::MakeAfterburner()
 	AfterburnerLight->SetLightColor(FLinearColor(1.0f, 0.55f, 0.2f));
 	AfterburnerLight->SetAttenuationRadius(1500.0f);
 	AfterburnerLight->SetupAttachment(this);
-	AfterburnerLight->SetRelativeLocation(GTJetNozzleCm + FVector(-120.0, 0.0, 0.0));
+	AfterburnerLight->SetRelativeLocation(FVector(NozzleCm.X - 120.0, 0.0, NozzleCm.Z));
 	AfterburnerLight->SetVisibility(false, false);
 	Owner->AddInstanceComponent(AfterburnerLight);
 	AfterburnerLight->RegisterComponent();
@@ -615,6 +634,7 @@ void UGTAircraftVisualComponent::UpdateAfterburner(float DeltaTime)
 	const float MilGlow = (bModelVisible && SpeedFraction > 0.1) ? FMath::Clamp(static_cast<float>((SpeedFraction - 0.1) / 0.6), 0.0f, 1.0f) : 0.0f;
 	const bool bShow = bModelVisible && (AfterburnerAmount > 0.0f || MilGlow > 0.0f);
 	Afterburner->SetVisibility(bShow, false);
+	if (AfterburnerTwin) { AfterburnerTwin->SetVisibility(bShow, false); }
 	if (AfterburnerLight) { AfterburnerLight->SetVisibility(bShow, false); }
 	if (!bShow)
 	{
@@ -629,26 +649,27 @@ void UGTAircraftVisualComponent::UpdateAfterburner(float DeltaTime)
 	V.Reserve(600);
 	I.Reserve(3200);
 	const float DiscAlpha = FMath::Max(0.45f * MilGlow, 0.95f * A);
-	GTAddNozzleDisc(V, I, GTJetNozzleRadiusCm * (A > 0.01f ? 0.95f : 0.88f), DiscAlpha);
+	GTAddNozzleDisc(V, I, NozzleRadiusCm * (A > 0.01f ? 0.95f : 0.88f), DiscAlpha);
 	if (A > 0.0f)
 	{
-		const float Length = GTJetFlameLengthCm * (0.45f + 0.55f * A) * Flicker;
-		GTAddFlameCone(V, I, Length, GTJetNozzleRadiusCm * 1.04f, 0.18f, FLinearColor(1.0f, 0.62f, 0.22f), FLinearColor(0.85f, 0.22f, 0.08f), 0.58f * A, 1.4f, T * 31.0f);
-		GTAddShockCore(V, I, Length * 0.58f, GTJetNozzleRadiusCm * 0.56f, 0.95f * A, T * 43.0f);
-		GTAddFlameCone(V, I, Length * 0.26f, GTJetNozzleRadiusCm * 0.42f, 0.08f, FLinearColor(0.95f, 0.98f, 1.0f), FLinearColor(0.85f, 0.95f, 1.0f), 0.90f * A, 1.0f, T * 61.0f + 1.5f);
+		const float Length = FlameLengthCm * (0.45f + 0.55f * A) * Flicker;
+		GTAddFlameCone(V, I, Length, NozzleRadiusCm * 1.04f, 0.18f, FLinearColor(1.0f, 0.62f, 0.22f), FLinearColor(0.85f, 0.22f, 0.08f), 0.58f * A, 1.4f, T * 31.0f);
+		GTAddShockCore(V, I, Length * 0.58f, NozzleRadiusCm * 0.56f, 0.95f * A, T * 43.0f);
+		GTAddFlameCone(V, I, Length * 0.26f, NozzleRadiusCm * 0.42f, 0.08f, FLinearColor(0.95f, 0.98f, 1.0f), FLinearColor(0.85f, 0.95f, 1.0f), 0.90f * A, 1.0f, T * 61.0f + 1.5f);
 	}
 	else if (MilGlow > 0.0f)
 	{
-		const float MilLength = GTJetFlameLengthCm * 0.14f * (0.85f + 0.15f * MilGlow) * (0.97f + 0.03f * FMath::Sin(T * 37.0f));
-		GTAddFlameCone(V, I, MilLength, GTJetNozzleRadiusCm * 0.78f, 0.06f, FLinearColor(1.0f, 0.68f, 0.30f), FLinearColor(0.75f, 0.32f, 0.12f), 0.28f * MilGlow, 1.6f, T * 23.0f);
+		const float MilLength = FlameLengthCm * 0.14f * (0.85f + 0.15f * MilGlow) * (0.97f + 0.03f * FMath::Sin(T * 37.0f));
+		GTAddFlameCone(V, I, MilLength, NozzleRadiusCm * 0.78f, 0.06f, FLinearColor(1.0f, 0.68f, 0.30f), FLinearColor(0.75f, 0.32f, 0.12f), 0.28f * MilGlow, 1.6f, T * 23.0f);
 	}
+	if (AfterburnerTwin) { AfterburnerTwin->SetMesh(TArray<FGTCueVertex>(V), TArray<uint32>(I)); }
 	Afterburner->SetMesh(MoveTemp(V), MoveTemp(I));
 	const float BoostBlend = FMath::Clamp(A * 2.0f, 0.0f, 1.0f);
 	if (AfterburnerMaterial) { AfterburnerMaterial->SetScalarParameterValue(TEXT("Boost"), FMath::Lerp(1.25f * MilGlow, 2.2f + 1.4f * A * Flicker, BoostBlend)); }
 	if (AfterburnerLight)
 	{
 		AfterburnerLight->SetLightColor(FMath::Lerp(FLinearColor(1.0f, 0.52f, 0.18f), FLinearColor(1.0f, 0.68f, 0.38f), BoostBlend));
-		AfterburnerLight->SetIntensity(1200.0f * MilGlow + 9500.0f * A * Flicker);
+		AfterburnerLight->SetIntensity((1200.0f * MilGlow + 9500.0f * A * Flicker) * (AfterburnerTwin ? 2.5f : 1.0f));
 	}
 }
 

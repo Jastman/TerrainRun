@@ -1,8 +1,8 @@
 {
  "mission_id": "real_nightjar_lauterbrunnen",
- "aircraft_id": "NIGHTJAR",
+ "aircraft_id": "ANTIPODE",
  "illustrative": true,
- "description": "NIGHTJAR ARCADE high run, Jungfrau, Swiss Alps: east at 3,000 m over the Lauterbrunnen trough and Wengen, along the Eiger north wall, a wide left turn round the Grindelwald basin, west along the north rim, a second wide left turn over the valley mouth, then the run-in over the Wengernalp through the Jungfraujoch between the Moench and the Jungfrau and down the Jungfraufirn to Konkordiaplatz.",
+ "description": "ANTIPODE ARCADE high run, Jungfrau, Swiss Alps: east at 3,000 m over the Lauterbrunnen trough and Wengen, along the Eiger north wall, a wide left turn round the Grindelwald basin, west along the north rim, a second wide left turn over the valley mouth, then the run-in over the Wengernalp through the Jungfraujoch between the Moench and the Jungfrau and down the Jungfraufirn to Konkordiaplatz.",
  "terrain": {
   "kind": "fobhgt1",
   "path": "../../../Content/GroundTruthData/RadarFloor/real/lauterbrunnen_cwt_20000m_20m.fobhgt"

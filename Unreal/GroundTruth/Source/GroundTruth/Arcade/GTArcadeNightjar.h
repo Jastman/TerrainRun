@@ -1,6 +1,6 @@
 #pragma once
 
-// TERRAIN RUN ARCADE: NIGHTJAR, the fifth aircraft: the supersonic high-altitude jet behind the session unlock (Flight/GTAircraft.cpp MakeNightjar; the lock is
+// TERRAIN RUN ARCADE: ANTIPODE, the fifth aircraft: the supersonic high-altitude jet behind the session unlock (Flight/GTAircraft.cpp MakeNightjar; the lock is
 // Arcade/GTArcadeUnlocks.h). The few rules that are its own and not the registry's. Plain C++ and header-only, tested in GroundTruthTests/Test_Nightjar.cpp.
 
 #include "Flight/GTAircraft.h"
@@ -17,13 +17,13 @@
 
 namespace GTArcade
 {
-	/** NIGHTJAR's mission (Config/missions.json; laid by Tools/radar_floor/arcade_nightjar_route.py, entered by Scripts/arcade_gen_nightjar_mission.py): 53 km over the
+	/** ANTIPODE's mission (Config/missions.json; laid by Tools/radar_floor/arcade_nightjar_route.py, entered by Scripts/arcade_gen_nightjar_mission.py): 53 km over the
 	 *  Jungfrau region, flown at a designed height (3,000 to 3,850 m), not a terrain hug. The id carries "lauterbrunnen" so the look subsystem picks its alpine site profile
 	 *  (the snow's exposure, the fog) for it. */
 	inline constexpr const char* kNightjarMissionId = "real_nightjar_lauterbrunnen";
 
 	/** The scripted route pilot's settings for an aircraft (the unattended autopilot and the attract flight). Every other aircraft keeps the caller's: the booth's pilot hugs
-	 *  the ground 20 m up, under the radar floor, at 1.5 x cruise. NIGHTJAR's route is laid at flight height with the gates on it, so its pilot holds the gates' heights (no hug),
+	 *  the ground 20 m up, under the radar floor, at 1.5 x cruise. ANTIPODE's route is laid at flight height with the gates on it, so its pilot holds the gates' heights (no hug),
 	 *  ignores the radar ceiling (it would push a 400 m/s aircraft down at the valley floor) and flies at cruise at most (1.5 x would be the 600 m/s limit: the route's 3.4 km
 	 *  arcs need the turn the aircraft has at 400). Flight lab, 2026-12-07: with these the pilot completes the route through all 17 gates in 131.6 s (par 139.7 s); with the
 	 *  booth's own settings it hit the ground. */
@@ -36,7 +36,7 @@ namespace GTArcade
 	}
 
 	/** The flow's own Fly cap for a mission (FGTFlowConfig::FlyHardCapSeconds): a safety net a little above the mission's own clock. The booth's missions end by 150 s and the
-	 *  net sits at 160. A mission with a longer clock moves the net up with it (NIGHTJAR's is 300 s: its 53 km take 133 s at cruise and 177 s at its slow speed), or the flow would
+	 *  net sits at 160. A mission with a longer clock moves the net up with it (ANTIPODE's is 300 s: its 53 km take 133 s at cruise and 177 s at its slow speed), or the flow would
 	 *  abort the flight at 160 s with the mission's clock still running. Never below the flow's own figure; a flight without a clock (Free Fly, 0) keeps it. */
 	inline constexpr double kFlyCapMarginSeconds = 10.0;
 	inline double FlyHardCapFor(double FlowCapSeconds, double RunLimitSeconds)

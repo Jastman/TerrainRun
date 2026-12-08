@@ -23,7 +23,7 @@
     "PETREL":  { "synth": "Prop",       "layers": [ { "file": "engine/petrel_loop.wav",  "gain": [0.35, 0.9], "pitch": [0.8, 1.3],   "speed_weight": 0.2 } ] },
     "LANTERN": { "synth": "LargeRotor", "layers": [ { "file": "engine/lantern_loop.wav", "gain": [0.4, 0.9],  "pitch": [0.9, 1.15],  "speed_weight": 0.0 } ] },
     "WREN":    { "synth": "SmallRotor", "layers": [ { "file": "engine/wren_loop.wav",    "gain": [0.4, 0.9],  "pitch": [0.9, 1.3],   "speed_weight": 0.0 } ] },
-    "NIGHTJAR": { "synth": "Jet",       "layers": [ { "file": "engine/nightjar_loop.wav", "gain": [0.35, 0.9], "pitch": [0.75, 1.2],  "speed_weight": 0.35 } ] },
+    "ANTIPODE": { "synth": "Jet",       "layers": [ { "file": "engine/nightjar_loop.wav", "gain": [0.35, 0.9], "pitch": [0.75, 1.2],  "speed_weight": 0.35 } ] },
     "MOTH":    { "synth": "SmallRotor", "layers": [ { "file": "engine/moth_loop.wav",    "gain": [0.4, 0.9],  "pitch": [0.9, 1.3],   "speed_weight": 0.0 } ] }
   },
   "wind": { "file": "wind/wind_loop.wav", "gain": 0.5, "pitch": [0.85, 1.3] },

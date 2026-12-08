@@ -522,42 +522,45 @@ void FGTUIScreenKit::Wall()
 		GTArcade::DrawPressStart(P, FString(UTF8_TO_TCHAR(GTArcade::kWallPrompt)), EGTUIFont::Mono, S.StateSeconds, FVector2f(58.0f, kContentBottom - 112.0f), false);
 	}
 
-	// Leaderboard (Jake, 2026-12-02): one board per mission, because a hard mission's score should not rank beside an easy one's. The panel shows one
-	// board at a time, titled "<show> Top 10, <place>, <difficulty>" or "All Time Top 10, <place>, <difficulty>", and rotates every kLeaderPageSeconds
-	// (the director supplies the show's boards only while the show's dates include today). Columns: rank, initials, score, aircraft, flight time.
-	// Real rows only; no boards, no panel. The panel keeps the height of the longest board so it does not jump between pages.
+	// Leaderboard (Jake, 2026-12-02; ARCADE 2026-12-07): one page per mission, because a hard mission's score should not rank beside an easy one's. The page is the mission's two boards
+	// side by side, THIS WEEK (left) and ALL TIME (right), top 10 each (rank, initials, score), from the cabinet's own scores. The pages rotate every kLeaderPageSeconds. The panel is
+	// ALWAYS the same size (ten rows, two columns), so nothing moves when scores come in; an empty board says NO SCORES YET.
 	if (!X.LeaderPages.empty())
 	{
 		Enter(2);
 		const int32 PageCount = static_cast<int32>(X.LeaderPages.size());
-		const FGTUILeaderPage& Page = X.LeaderPages[static_cast<size_t>(LeaderPageIndex(S.StateSeconds, PageCount))];
-		int32 MaxRows = 1;
-		for (const FGTUILeaderPage& Pg : X.LeaderPages) { MaxRows = FMath::Max<int32>(MaxRows, FMath::Min<int32>(static_cast<int32>(Pg.Rows.size()), 10)); }
-		const int32 Rows = FMath::Min<int32>(static_cast<int32>(Page.Rows.size()), 10);
-		const float RowH = 44.0f;
-		const float Pw = 640.0f;
-		const float Ph = 100.0f + RowH * static_cast<float>(MaxRows);
+		const int32 Cur = LeaderPageIndex(S.StateSeconds, PageCount);
+		const FGTUILeaderPage& Page = X.LeaderPages[static_cast<size_t>(Cur)];
+		const float RowH = 40.0f;
+		const float ColW = 344.0f;
+		const float Pw = 2.0f * ColW + 56.0f;
+		const float Ph = 172.0f + RowH * 10.0f + 36.0f;
 		const float Px0 = RightX(Pw);
 		P.Glass(FVector2f(Px0, 54.0f), FVector2f(Pw, Ph));
 		P.Label(U(Page.Title), FVector2f(Px0 + 28.0f, 78.0f));
-		float Yr = 124.0f;
-		for (int32 I = 0; I < Rows; ++I)
+		for (int32 Col = 0; Col < 2; ++Col)
 		{
-			const FGTUILeaderEntry& E = Page.Rows[static_cast<size_t>(I)];
-			P.Text(FString::FromInt(I + 1), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 60.0f, Yr), I == 0 ? Amber : Label, EGTUIAlign::Right);
-			P.Text(U(E.Initials), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 84.0f, Yr), White);
-			P.Text(U(FormatCount(E.Points)), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 322.0f, Yr), White, EGTUIAlign::Right);
-			P.Text(U(GTAircraftName(E.Aircraft)), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + 352.0f, Yr), Amber);
-			P.Text(U(FormatClockTenths(E.FlightSeconds)), EGTUIFont::Mono, 26.0f, FVector2f(Px0 + Pw - 28.0f, Yr), Label, EGTUIAlign::Right);
-			Yr += RowH;
+			const std::vector<FGTUILeaderEntry>& Rows = Col == 0 ? Page.Rows : Page.Rows2;
+			const float X0 = Px0 + 28.0f + ColW * static_cast<float>(Col);
+			P.Label(Col == 0 ? TEXT("THIS WEEK") : TEXT("ALL TIME"), FVector2f(X0, 124.0f), Amber);
+			float Yr = 172.0f;
+			const int32 N = FMath::Min<int32>(static_cast<int32>(Rows.size()), 10);
+			if (N == 0) { P.Label(TEXT("NO SCORES YET"), FVector2f(X0, Yr + 6.0f), Label); }
+			for (int32 I = 0; I < N; ++I)
+			{
+				const FGTUILeaderEntry& E = Rows[static_cast<size_t>(I)];
+				P.Text(FString::FromInt(I + 1), EGTUIFont::Mono, 26.0f, FVector2f(X0 + 36.0f, Yr), I == 0 ? Amber : Label, EGTUIAlign::Right);
+				P.Text(U(E.Initials), EGTUIFont::Mono, 26.0f, FVector2f(X0 + 58.0f, Yr), White);
+				P.Text(U(FormatCount(E.Points)), EGTUIFont::Mono, 26.0f, FVector2f(X0 + ColW - 40.0f, Yr), White, EGTUIAlign::Right);
+				Yr += RowH;
+			}
 		}
 		if (PageCount > 1)
 		{
-			// One dot per board, the current one amber, centred along the panel's bottom edge.
+			// One dot per mission, the current one amber, centred along the panel's bottom edge.
 			const float DotD = 8.0f, DotGap = 10.0f;
 			float Dx = Px0 + (Pw - (DotD * PageCount + DotGap * (PageCount - 1))) * 0.5f;
 			const float Dy = 54.0f + Ph - 22.0f;
-			const int32 Cur = LeaderPageIndex(S.StateSeconds, PageCount);
 			for (int32 I = 0; I < PageCount; ++I)
 			{
 				const FRgba DotInk = I == Cur ? Amber : WithAlpha(Label, 0.45f);
@@ -839,7 +842,7 @@ void FGTUIScreenKit::Choose()
 			P.Text(U(Pin.AircraftName).ToUpper(), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kColAircraftName, Cy2 - 13.0f), AirInk, EGTUIAlign::Left, 0.04f);
 			// Column 3: how hard it is (by aircraft: multirotors easy, the propeller wing medium, the jet hard).
 			const FRgba Hard = Hex(0xFF7A59);
-			const FRgba DiffInk = (NameIs(Pin.AircraftName, "HALCYON") || NameIs(Pin.AircraftName, "NIGHTJAR")) ? Hard : (NameIs(Pin.AircraftName, "PETREL") ? Yellow : Green);
+			const FRgba DiffInk = (NameIs(Pin.AircraftName, "HALCYON") || NameIs(Pin.AircraftName, "ANTIPODE")) ? Hard : (NameIs(Pin.AircraftName, "PETREL") ? Yellow : Green);
 			// ARCADE unlock: the locked jet's row says what opens it (two words, in the difficulty's own place) instead of how hard it is.
 			P.Text(U((Pin.bLocked && GTArcade::IsUnlockAircraft(Pin.AircraftName)) ? GTArcade::kLockedRowHint : DifficultyOf(Pin.AircraftName)), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kStripW - 20.0f, Cy2 - 13.0f),
 				Pin.bLocked ? WithAlpha(DiffInk, bCur ? 0.7f : 0.4f) : DiffInk, EGTUIAlign::Right, 0.06f);

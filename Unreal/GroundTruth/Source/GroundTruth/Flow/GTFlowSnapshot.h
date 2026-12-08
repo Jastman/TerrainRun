@@ -219,6 +219,14 @@ struct FGTLiveFlight
 	/** False while the clock is stopped (the Scan). */
 	bool bClockRunning = false;
 	double ParSeconds = 0.0;
+	/** TERRAIN RUN ARCADE, a longer mission with a countdown clock (FGTMissionSpec::ClockSeconds): bHasClock false = the booth (nothing below is drawn). ClockRemainingSeconds counts down to 0;
+	 *  CheckpointsTotal / CheckpointsPassed are the pips; LastCheckpointBonusSeconds and LastCheckpointAgeSeconds (-1 = none yet) drive the "+N S" flash. */
+	bool bHasClock = false;
+	double ClockRemainingSeconds = 0.0;
+	int CheckpointsTotal = 0;
+	int CheckpointsPassed = 0;
+	double LastCheckpointBonusSeconds = 0.0;
+	double LastCheckpointAgeSeconds = -1.0;
 	double SpeedMps = 0.0;
 	/** 0..1 across the aircraft's speed range (fixed wing: slow 0, cruise about 0.5, boost 1; 2026-11-10, gt-input): for a speed readout or cue. */
 	double SpeedFraction = 0.0;
@@ -458,6 +466,8 @@ struct FGTDebriefData
 	/** Rank per aircraft comes from the leaderboard (WS10); until then bRankKnown is false and nothing may be shown as a rank. */
 	bool bRankKnown = false;
 	int Rank = 0;
+	/** ARCADE: the rank on THIS WEEK's board of the mission (Rank is the all-time one). Shown with it when bRankKnown. */
+	int RankWeek = 0;
 	/** Track downsampled for the top-down map (at most 400 points), coloured cyan hidden and red seen by bSeen. */
 	std::vector<FGTTrackPoint> Track;
 	std::vector<FGTSeenSegment> SeenSegments;
@@ -583,7 +593,7 @@ struct FGTUnlockState
 {
 	bool bUnlocked = false;        // this session has earned the locked aircraft
 	bool bJustUnlocked = false;    // the result on screen is the run that earned it
-	std::string AircraftName;      // "NIGHTJAR"; empty when the build offers no locked aircraft
+	std::string AircraftName;      // "ANTIPODE"; empty when the build offers no locked aircraft
 };
 
 struct FGTFlowSnapshot

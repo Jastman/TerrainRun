@@ -90,6 +90,11 @@ struct FGTFlightModel
 		 *  over the 8 percent of cruise speed under cruise. */
 		double OverspeedBrakeMps = 0.0;
 		double MaxRudderYawRateRps = 0.0;
+		/** 2026-12-07 (ANTIPODE, Mach 10.1): above HyperSpeedMps (m/s, 0 = off) the air is treated as thin: drag fades by 1 / (1 + ((speed - HyperSpeedMps) / HyperFadeMps)^2), and a boost
+		 *  that is above this speed has its peak thrust scaled by HyperThrustScale, so a held afterburner keeps accelerating for tens of seconds. Nothing changes at or below HyperSpeedMps. */
+		double HyperSpeedMps = 0.0;
+		double HyperFadeMps = 900.0;
+		double HyperThrustScale = 1.0;
 	};
 
 	static constexpr double StepSeconds = 1.0 / 120.0;

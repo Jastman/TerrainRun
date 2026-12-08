@@ -155,6 +155,7 @@ void UGTArcadeGhostSubsystem::Deinitialize()
 	GhostActor = nullptr;
 	GhostVisual = nullptr;
 	GhostFallback = nullptr;
+	GhostMarker = nullptr;
 	GhostMaterial = nullptr;
 	Playback.Clear();
 	Pawn.Reset();
@@ -381,6 +382,19 @@ void UGTArcadeGhostSubsystem::UpdateGhost(AGTGreyboxPawn& P, bool bWanted)
 			const double MaxSpeed = Run.GetSpec().MaxSpeedMps;
 			GhostVisual->SetSpeedFraction(MaxSpeed > 0.0 && !Pose.bFinished ? static_cast<float>(FMath::Clamp(Pose.SpeedMps / MaxSpeed, 0.0, 1.0)) : 0.0f);
 		}
+		if (GhostMarker)
+		{
+			// A bright diamond above the ghost once it is far: constant angular size, so it never vanishes into the terrain's glare.
+			const bool bFar = GhostToCameraM > GTArcade::kGhostMarkerMinM;
+			GhostMarker->SetHiddenInGame(!bFar);
+			if (bFar)
+			{
+				const double DistCm = GhostToCameraM * 100.0;
+				const double Size = DistCm * GTArcade::kGhostMarkerAngle;   // the diamond's radius in cm on screen terms
+				GhostMarker->SetWorldLocationAndRotation(Location + FVector(0.0, 0.0, 300.0 + 2.0 * Size), FQuat::Identity);
+				GhostMarker->SetWorldScale3D(FVector(Size / 50.0));
+			}
+		}
 	}
 	SetGhostHidden(!bShow);
 	Status.bVisible = bShow;
@@ -445,7 +459,7 @@ void UGTArcadeGhostSubsystem::ApplyGhostLook()
 		// The cue material (translucent, unlit, colour and opacity from the vertex colour) without its world grid lines, which would stripe the aircraft.
 		UMaterialInterface* Cue = UGTCueMeshComponent::LoadCueMaterial();
 		UMaterialInstanceDynamic* Plain = Cue ? UMaterialInstanceDynamic::Create(Cue, this) : nullptr;
-		if (Plain) { Plain->SetScalarParameterValue(TEXT("GridStrength"), 0.0f); }
+		if (Plain) { Plain->SetScalarParameterValue(TEXT("GridStrength"), 0.0f); Plain->SetScalarParameterValue(TEXT("Boost"), GTArcade::kGhostGlowBoost); }
 		GhostMaterial = Plain ? static_cast<UMaterialInterface*>(Plain) : Cue;
 	}
 	const bool bAuthored = GhostVisual && GhostVisual->IsAuthoredModelActive();
@@ -474,7 +488,7 @@ void UGTArcadeGhostSubsystem::ApplyGhostLook()
 	TInlineComponentArray<UGTCueMeshComponent*> Cues(GhostActor);
 	for (UGTCueMeshComponent* Cue : Cues)
 	{
-		if (Cue && Cue != GhostFallback) { Cue->SetHiddenInGame(true); }
+		if (Cue && Cue != GhostFallback && Cue != GhostMarker) { Cue->SetHiddenInGame(true); }
 	}
 
 	const FVector Size = bAuthored ? GhostVisual->GetBodySizeMeters() : FVector::ZeroVector;
@@ -516,6 +530,28 @@ void UGTArcadeGhostSubsystem::ApplyGhostLook()
 	{
 		GhostFallback->ClearMesh();
 		GhostFallback->SetHiddenInGame(true);
+	}
+	if (GhostMaterial && !GhostMarker)
+	{
+		// A unit octahedron (radius 50 cm), cyan, scaled each frame to a constant angular size (UpdateGhostMarker).
+		GhostMarker = NewObject<UGTCueMeshComponent>(GhostActor, TEXT("GhostMarker"), RF_Transient);
+		GhostMarker->SetupAttachment(GhostActor->GetRootComponent());
+		GhostMarker->RegisterComponent();
+		GhostMarker->SetCueMaterial(GhostMaterial);
+		const FColor Colour(GTGhostByte(GTArcade::kGhostColorR), GTGhostByte(GTArcade::kGhostColorG), GTGhostByte(GTArcade::kGhostColorB), 235);
+		TArray<FGTCueVertex> Vertices;
+		for (const FVector3f& Corner : {FVector3f(50, 0, 0), FVector3f(-50, 0, 0), FVector3f(0, 50, 0), FVector3f(0, -50, 0), FVector3f(0, 0, 50), FVector3f(0, 0, -50)})
+		{
+			FGTCueVertex V;
+			V.Position = Corner;
+			V.Color = Colour;
+			Vertices.Add(V);
+		}
+		// Both windings, so it shows from any side whatever the material's culling.
+		TArray<uint32> Indices = {4, 0, 2, 4, 2, 1, 4, 1, 3, 4, 3, 0, 5, 2, 0, 5, 1, 2, 5, 3, 1, 5, 0, 3,
+			4, 2, 0, 4, 1, 2, 4, 3, 1, 4, 0, 3, 5, 0, 2, 5, 2, 1, 5, 1, 3, 5, 3, 0};
+		GhostMarker->SetMesh(MoveTemp(Vertices), MoveTemp(Indices));
+		GhostMarker->SetHiddenInGame(true);
 	}
 	bGhostDrawable = GhostMaterial != nullptr;
 	UE_LOG(LogGroundTruth, Display, TEXT("GTGHOST ghost aircraft %s: %s, %d mesh part(s), %s, body %.1f m."), UTF8_TO_TCHAR(GTAircraftName(GhostAircraft)),

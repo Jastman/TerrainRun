@@ -34,7 +34,8 @@ struct FGTUILeaderEntry
 struct FGTUILeaderPage
 {
 	std::string Title;
-	std::vector<FGTUILeaderEntry> Rows;
+	std::vector<FGTUILeaderEntry> Rows;    // ARCADE: the THIS WEEK column (left)
+	std::vector<FGTUILeaderEntry> Rows2;   // ARCADE: the ALL TIME column (right)
 };
 
 /** What the screens need that FGTFlowSnapshot does not carry. Every field is optional; an empty or false field hides its element
@@ -110,7 +111,7 @@ namespace GTUI
 	inline EAircraftGlyph AircraftGlyphOf(const std::string& Name)
 	{
 		if (NameIs(Name, "PETREL")) { return EAircraftGlyph::FixedWingProp; }
-		if (NameIs(Name, "HALCYON") || NameIs(Name, "NIGHTJAR")) { return EAircraftGlyph::FixedWingJet; }   // ARCADE: NIGHTJAR, the unlock jet, shares the jet icon
+		if (NameIs(Name, "HALCYON") || NameIs(Name, "ANTIPODE")) { return EAircraftGlyph::FixedWingJet; }   // ARCADE: ANTIPODE, the unlock jet, shares the jet icon
 		if (NameIs(Name, "WREN")) { return EAircraftGlyph::Quadcopter; }   // ARCADE: the camera quad has its own four-rotor icon
 		return EAircraftGlyph::Hexacopter;
 	}
@@ -118,7 +119,7 @@ namespace GTUI
 	 *  hovers) is medium, the fast jet is hard. */
 	inline const char* DifficultyOf(const std::string& Name)
 	{
-		if (NameIs(Name, "HALCYON") || NameIs(Name, "NIGHTJAR")) { return "HARD"; }
+		if (NameIs(Name, "HALCYON") || NameIs(Name, "ANTIPODE")) { return "HARD"; }
 		if (NameIs(Name, "PETREL")) { return "MEDIUM"; }
 		return "EASY";
 	}
@@ -174,6 +175,12 @@ namespace GTUI
 	/** The three always-visible Fly prompts. Fixed wing banks and never hovers; the multirotor adds hover and strafe. LiveLabels is
 	 *  accepted for source compatibility and ignored. */
 	std::vector<FPrompt> FlyPrompts(EGTAircraftId Aircraft, const std::vector<std::string>& LiveLabels);
+	/** ARCADE: while the cabinet input profile is on (the director sets this from GTArcadeCabinetProfileOn()), every prompt names the cabinet's controls (STICK, BUTTON 1, BUTTON 2 ...)
+	 *  from the profile's button table (Arcade/GTArcadeProfile.h) instead of the booth's keys and pad buttons; the small second line is empty. False (-GTInputProfile=booth): unchanged. */
+	bool CabinetPrompts();
+	void SetCabinetPrompts(bool bOn);
+	/** The cabinet's word for a pad glyph ("A" -> "BUTTON 1", "LS" -> "STICK"); the glyph itself when the cabinet has no control for it. */
+	std::string CabinetFace(const std::string& PadGlyph);
 	/** A fixed action prompt (label empty): "confirm" (A), "lens" (X), "floor" (Y), "back" (B), "choose" (LS), "letters" (LS). */
 	FPrompt ActionPrompt(const std::string& Action);
 	/** What a pill shows: the glyph and the small second line for the device in use. With the gamepad active the glyph is the pad button

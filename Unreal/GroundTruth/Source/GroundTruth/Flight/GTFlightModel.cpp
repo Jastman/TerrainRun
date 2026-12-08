@@ -121,7 +121,9 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 			Lift = std::min(Lift, (Params.MaxLoadFactor + PullShare * std::max(0.0, Params.PullMaxLoadFactor - Params.MaxLoadFactor)) * Mass * GT::Gravity);
 		}
 		const double ParasiticCoefficient = Params.DragAreaM2 / std::max(0.01, Params.WingAreaM2);
-		const double BaseDrag = DynamicPressureArea * (ParasiticCoefficient + 0.065 * LiftCoefficient * LiftCoefficient
+		const double HyperExcess = Params.HyperSpeedMps > 0.0 ? std::max(0.0, Speed - Params.HyperSpeedMps) / std::max(1.0, Params.HyperFadeMps) : 0.0;
+		const double DragFade = 1.0 / (1.0 + HyperExcess * HyperExcess);   // 1 at and below HyperSpeedMps
+		const double BaseDrag = DragFade * DynamicPressureArea * (ParasiticCoefficient + 0.065 * LiftCoefficient * LiftCoefficient
 			+ Stall + 0.5 * Sideslip * Sideslip);
 		// [Gemini GEM-FLIGHT] Real speedbrake drag on LT/brake (smoothly feathered over 1.5..3.0 m/s excess speed; excluded from trim thrust so engines never fight the brake).
 		// 2026-12-07: with OverspeedBrakeMps, gravity may buy speed. The brake still holds the commanded speed in level flight and in a climb (so a boost that ends is still pulled back to
@@ -138,7 +140,7 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 		const double AirbrakeBlend = Params.AirbrakeDragScale > 0.0
 			? GT::Clamp((ForwardSpeed - BrakeFromSpeed - 1.5) / 1.5, 0.0, 1.0)
 			: 0.0;
-		const double AirbrakeDrag = AirbrakeBlend * Params.AirbrakeDragScale * DynamicPressureArea * ParasiticCoefficient;
+		const double AirbrakeDrag = DragFade * AirbrakeBlend * Params.AirbrakeDragScale * DynamicPressureArea * ParasiticCoefficient;
 		const double Drag = BaseDrag + AirbrakeDrag;
 		const FGTVec3 LiftDirection = (BodyUp - AirDirection * BodyUp.Dot(AirDirection)).GetSafeNormal(1.e-8, Up);
 		const FGTVec3 SideDirection = (BodySide - AirDirection * BodySide.Dot(AirDirection)).GetSafeNormal();
@@ -208,7 +210,7 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 		// [Gemini GEM-FLIGHT] Punchy boost thrust: raise velocity P-gain (0.8 -> 2.0) and scale peak thrust by BoostThrustScale when boosting above cruise.
 		const bool bBoostThrust = Params.CruiseSpeedMps > 0.0 && TargetSpeed > Params.CruiseSpeedMps + 2.0 && TargetSpeed > ForwardSpeed;
 		const double SpeedGain = bBoostThrust ? 2.0 : 0.8;
-		const double PeakThrust = Mass * GT::Gravity * Params.MaxThrustToWeight * (bBoostThrust ? std::max(1.0, Params.BoostThrustScale) : 1.0);
+		const double PeakThrust = Mass * GT::Gravity * Params.MaxThrustToWeight * (bBoostThrust ? std::max(1.0, Params.BoostThrustScale) * ((Params.HyperSpeedMps > 0.0 && ForwardSpeed > Params.HyperSpeedMps) ? std::max(1.0, Params.HyperThrustScale) : 1.0) : 1.0);
 		DesiredThrust = GT::Clamp(BaseDrag + Mass * GT::Gravity * std::sin(FlightPath) + (TargetSpeed - ForwardSpeed) * Mass * SpeedGain,
 			0.0, PeakThrust);
 		DesiredThrust = GT::Lerp(Mass * GT::Gravity * Params.MaxThrustToWeight, DesiredThrust, Flying);

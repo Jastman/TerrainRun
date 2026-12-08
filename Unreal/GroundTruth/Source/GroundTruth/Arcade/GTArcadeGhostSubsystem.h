@@ -67,6 +67,9 @@ private:
 	/** A plain dart drawn when the authored aircraft model is not available. */
 	UPROPERTY(Transient)
 	TObjectPtr<UGTCueMeshComponent> GhostFallback;
+	/** The floating diamond that keeps a far ghost visible (GTArcade::kGhostMarker*). */
+	UPROPERTY(Transient)
+	TObjectPtr<UGTCueMeshComponent> GhostMarker;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> GhostMaterial;
 

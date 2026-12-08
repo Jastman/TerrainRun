@@ -7410,8 +7410,8 @@
     },
     {
       "mission_id": "real_nightjar_lauterbrunnen",
-      "aircraft_id": "NIGHTJAR",
-      "name": "NIGHTJAR: Jungfrau high run (Swiss Alps, real terrain)",
+      "aircraft_id": "ANTIPODE",
+      "name": "ANTIPODE: Jungfrau high run (Swiss Alps, real terrain)",
       "synthetic": false,
       "status": "real_first_pass",
       "pin_label": "Jungfrau, Switzerland",

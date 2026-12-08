@@ -131,6 +131,12 @@ private:
 	TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY(Transient)
 	TObjectPtr<UGTCueMeshComponent> Afterburner;
+	/** ANTIPODE (2026-12-07): the second of its twin nozzles (the same flame mesh, mirrored across the centreline); null for HALCYON. */
+	UPROPERTY(Transient)
+	TObjectPtr<UGTCueMeshComponent> AfterburnerTwin;
+	FVector NozzleCm = FVector(-490.2, 0.0, -4.5);
+	float NozzleRadiusCm = 25.0f;
+	float FlameLengthCm = 600.0f;
 	UPROPERTY(Transient)
 	TObjectPtr<UPointLightComponent> AfterburnerLight;
 	UPROPERTY(Transient)

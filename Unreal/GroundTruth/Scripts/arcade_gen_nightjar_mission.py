@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The missions.json entry of NIGHTJAR's arcade mission (real_nightjar_lauterbrunnen), built from its bake by world_gen_missions.build_real_mission.
+"""The missions.json entry of ANTIPODE's arcade mission (real_nightjar_lauterbrunnen), built from its bake by world_gen_missions.build_real_mission.
 
   python -B arcade_gen_nightjar_mission.py --print                 # the entry, to stdout
   python -B arcade_gen_nightjar_mission.py --standalone <path>     # a whole groundtruth.missions/1 document holding only this mission (tools, tests)
@@ -9,7 +9,7 @@
 The bake comes from Tools/radar_floor/arcade_nightjar_route.py (design, bake, gates). Run this again after every new bake: the entry carries the bake's
 content hash and the route.
 
-NIGHTJAR is the fifth aircraft of Terrain Run Arcade: locked until an ACE RUN in the same play session (Source/GroundTruth/Arcade/GTArcadeUnlocks.h).
+ANTIPODE is the fifth aircraft of Terrain Run Arcade: locked until an ACE RUN in the same play session (Source/GroundTruth/Arcade/GTArcadeUnlocks.h).
 The entry is an ordinary mission; the lock is the game's, not the file's. It goes LAST in the file so no other aircraft's default mission changes.
 """
 import argparse
@@ -36,10 +36,10 @@ def spec():
     cruise = float(cfg["route"]["cruise_speed_mps"])
     return dict(
         W._NEW_BASE,
-        mission_id=MISSION_ID, aircraft_id="NIGHTJAR", map_name="GT_Halcyon_WadiRum",       # the shell map HALCYON uses (the georeference snaps per mission)
+        mission_id=MISSION_ID, aircraft_id="ANTIPODE", map_name="GT_Halcyon_WadiRum",       # the shell map HALCYON uses (the georeference snaps per mission)
         floor_name=MISSION_ID, floor_dir="Content/GroundTruthData/RadarFloor/arcade/" + MISSION_ID,
         mission_file=os.path.join("..", "missions_arcade", MISSION_ID + ".json"),
-        name="NIGHTJAR: Jungfrau high run (Swiss Alps, real terrain)", display_name="Jungfrau, Switzerland", pin_label="Jungfrau, Switzerland",
+        name="ANTIPODE: Jungfrau high run (Swiss Alps, real terrain)", display_name="Jungfrau, Switzerland", pin_label="Jungfrau, Switzerland",
         terrain_type="high alpine run (Cesium World Terrain)",
         place_note="The Lauterbrunnen / Jungfrau raster Jake chose for HALCYON on 2026-11-28, flown high: east over the Lauterbrunnen trough and Wengen, along the "
                    "Eiger north wall, round the Grindelwald basin, west along the north rim, then the run-in over the Wengernalp through the Jungfraujoch "
@@ -113,7 +113,7 @@ def main(argv=None):
     group.add_argument("--standalone", metavar="PATH")
     group.add_argument("--append", action="store_true")
     parser.add_argument("--config", default=None, help="--append only: another missions file than Config/missions.json (a copy, an overlay)")
-    parser.add_argument("--aircraft-id", default=None, help="--standalone only: write this aircraft id instead of NIGHTJAR (a tool that predates the aircraft)")
+    parser.add_argument("--aircraft-id", default=None, help="--standalone only: write this aircraft id instead of ANTIPODE (a tool that predates the aircraft)")
     args = parser.parse_args(argv)
     if args.append:
         append(build(), args.config)

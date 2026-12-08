@@ -1,6 +1,6 @@
 #pragma once
 
-// TERRAIN RUN ARCADE: the session unlock of the fifth aircraft, NIGHTJAR. Plain C++ and header-only like GTArcadeFlow.h, no Unreal types, tested in
+// TERRAIN RUN ARCADE: the session unlock of the fifth aircraft, ANTIPODE. Plain C++ and header-only like GTArcadeFlow.h, no Unreal types, tested in
 // GroundTruthTests/Test_ArcadeUnlocks.cpp.
 //
 // Jake, 2026-12-07: the fifth aircraft "needs to be unlocked in a play session". Nothing is saved: the cabinet has no accounts, so the next player starts from a locked jet again.
@@ -8,7 +8,7 @@
 // THE RULE (every number is a constant below, so it can be tuned in one place):
 //   A play SESSION runs from the Wall's Start press until the flow is back at the Wall (the result screen left, a walk-away, the idle return: anything).
 //   An ACE RUN is a mission flown to its end (not crashed, not timed out, not locked by the radar) with every gate passed, the par time met or beaten and, where the mission has a
-//   target scan, the scan fully acquired. ONE ACE RUN, on ANY mission, by EITHER player, unlocks NIGHTJAR for the rest of that session. The end of the session locks it again.
+//   target scan, the scan fully acquired. ONE ACE RUN, on ANY mission, by EITHER player, unlocks ANTIPODE for the rest of that session. The end of the session locks it again.
 //   Free Fly has no par, so a Free Fly flight is never an ACE RUN. The attract flight (nobody at the controls) never counts.
 //
 // The session has to outlive the run that earned the jet, or the prize could never be flown: while the jet is unlocked the result screen leads back to the mission list instead of the
@@ -28,7 +28,7 @@
 namespace GTArcade
 {
 	/** The aircraft behind the lock: its registry name (Flight/GTAircraft.h FGTAircraftSpec::Name). */
-	inline constexpr const char* kUnlockAircraftName = "NIGHTJAR";
+	inline constexpr const char* kUnlockAircraftName = "ANTIPODE";
 
 	/** Par met or beaten: the flight time may be at most the mission's par time times this. 1.0 = par itself (the point where the score's time bonus starts to grow). */
 	inline constexpr double kAceParFraction = 1.0;
@@ -47,7 +47,10 @@ namespace GTArcade
 	inline constexpr const char* kUnlockedLine = "AIRCRAFT UNLOCKED";
 	inline constexpr const char* kLockedHint = "ACE RUN UNLOCKS";
 	inline constexpr const char* kLockedRowHint = "ACE RUN";   // the mission list's locked row has room for two words beside the padlock
-	inline constexpr const char* kLockedCardLine = "One ACE RUN unlocks NIGHTJAR.";   // the mission list's card for that row (kAceRunsToUnlock is 1), with kAceRuleLine under it
+	inline constexpr const char* kLockedCardLine = "One ACE RUN unlocks ANTIPODE.";   // the mission list's card for that row (kAceRunsToUnlock is 1), with kAceRuleLine under it
+	/** The aircraft-select stats panel of the locked jet states the whole rule (Jake, 2026-12-07: unlock hint on hover). */
+	inline constexpr const char* kLockedRuleText = "FINISH ANY MISSION WITH ALL GATES, UNDER PAR AND THE FULL SCAN";
+	inline constexpr const char* kLockedRuleNote = "ONE ACE RUN UNLOCKS IT THIS SESSION";
 	inline constexpr const char* kAceRuleLine = "ALL GATES  /  UNDER PAR  /  FULL SCAN";
 
 	/** The thresholds of an ACE RUN; the defaults are the constants above (a difficulty level could pass its own). */

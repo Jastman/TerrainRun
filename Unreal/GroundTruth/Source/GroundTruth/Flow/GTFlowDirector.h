@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 
+#include "Arcade/GTArcadeBoards.h"
 #include "Arcade/GTArcadeUnlocks.h"
 #include "Audio/GTFlightAudio.h"
 #include "Cameras/GTCinematicShots.h"
@@ -197,7 +198,7 @@ private:
 	bool bRunAborted = false;
 	FGTRunSummary CachedSummary;
 	FGTTrack CachedTrack;
-	FGTLeaderboard Board;
+	GTArcade::FGTArcadeBoards Board{ [] { return AGTFlowDirector::BoardToday(); } };   // ARCADE: the cabinet's own scores (Arcade/GTArcadeBoards.h), never the booth's leaderboard.tsv
 	int32 AutopilotVisitsDone = 0;
 	bool bBoardRowAdded = false;   // this session's row is added once, when the initials are confirmed
 	FGTBoardEvent BoardEvent;      // the show whose dates add its own boards to the Wall (DefaultGame.ini GTBooth BoardEventName/Start/End); invalid = all time only
@@ -341,7 +342,7 @@ private:
 	/** -GTArcadeBallTest: a ball rolled by the command line (design pixels a second, from Start seconds into the globe stage, for Seconds), for the packaged checks. */
 	double BallTestX = 0.0, BallTestY = 0.0, BallTestStart = 0.0, BallTestSeconds = 0.0;
 
-	// ---- TERRAIN RUN ARCADE: the session unlock of the fifth aircraft, NIGHTJAR (all of it in Flow/GTFlowDirectorUnlocks.cpp; the hooks in GTFlowDirector.cpp are one line each) ----
+	// ---- TERRAIN RUN ARCADE: the session unlock of the fifth aircraft, ANTIPODE (all of it in Flow/GTFlowDirectorUnlocks.cpp; the hooks in GTFlowDirector.cpp are one line each) ----
 	/** The unlock's launch switch (-GTArcadeUnlocked) and its starting state, after the reset and before the mission list is built. */
 	void BeginUnlocks();
 	/** The flow's events against the rule (Arcade/GTArcadeUnlocks.h): a session starts, a flight's result is known, the result screen is left for the cards, the session ends.

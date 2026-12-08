@@ -1,4 +1,5 @@
 #include "UI/GTUIScreenKit.h"
+#include "Arcade/GTArcadeMach.h"
 #include "Arcade/GTArcadeScores.h"
 #include "Arcade/GTArcadeUnlocks.h"
 #include "Scoring/GTScoring.h"
@@ -273,6 +274,33 @@ void FGTUIScreenKit::DrawClockPanel()
 	const FGTLiveFlight& L = S.Live;
 	const FPanelRect R = ClockPanelRect();
 	P.Glass(FVector2f(R.X, R.Y), FVector2f(R.W, R.H));
+	if (L.bHasClock)
+	{
+		// A mission with a countdown (ARCADE long missions): the time LEFT, big; amber under 30 s, red under 10 s and blinking; the checkpoints as pips under it, with "+NN S" when one
+		// has just added time. Fixed layout: the pips and the flash sit where the par line sits on a booth mission.
+		const double Left = L.ClockRemainingSeconds;
+		const bool bRed = Left < 10.0 && L.bClockRunning;
+		const bool bAmber = !bRed && Left < 30.0 && L.bClockRunning;
+		const bool bBlinkOff = bRed && FMath::Fmod(static_cast<float>(A.TimeSeconds), 0.5f) >= 0.3f;
+		const FRgba Ink = bRed ? Red : (bAmber ? Amber : White);
+		P.Label(TEXT("Time left"), FVector2f(R.X + 16.0f, R.Y + 12.0f), bRed ? Red : (bAmber ? Amber : Label));
+		P.Text(U(FormatClockTenths(Left)), EGTUIFont::Display, 68.0f, FVector2f(R.X + 16.0f, R.Y + 30.0f), bBlinkOff ? WithAlpha(Ink, 0.25f) : Ink, EGTUIAlign::Left, 0.0f, true);
+		const float PipW = 26.0f, PipH = 20.0f, PipGap = 8.0f;
+		float PipX = R.X + 16.0f;
+		const float PipY = R.Y + 122.0f;
+		for (int32 I = 0; I < L.CheckpointsTotal; ++I)
+		{
+			if (I < L.CheckpointsPassed) { P.RoundRect(FVector2f(PipX, PipY), FVector2f(PipW, PipH), 5.0f, Cyan, WithAlpha(Cyan, 0.0f), 0.0f); }
+			else { P.RoundRect(FVector2f(PipX, PipY), FVector2f(PipW, PipH), 5.0f, WithAlpha(White, 0.05f), WithAlpha(White, 0.55f), 2.0f); }
+			PipX += PipW + PipGap;
+		}
+		if (L.CheckpointsTotal > 0 && L.LastCheckpointAgeSeconds >= 0.0 && L.LastCheckpointAgeSeconds < 3.0 && L.LastCheckpointBonusSeconds > 0.0)
+		{
+			const float Fade = 1.0f - SmoothStep(Clamp01(static_cast<float>((L.LastCheckpointAgeSeconds - 2.0) / 1.0)));
+			P.Text(FString::Printf(TEXT("+%d S"), FMath::RoundToInt(static_cast<float>(L.LastCheckpointBonusSeconds))), EGTUIFont::Display, 46.0f, FVector2f(R.X + R.W - 16.0f, R.Y + 98.0f), WithAlpha(Cyan, Fade), EGTUIAlign::Right, 0.0f, true);
+		}
+		return;
+	}
 	P.Label(TEXT("Time"), FVector2f(R.X + 16.0f, R.Y + 12.0f));
 	P.Text(U(FormatClockTenths(L.ClockSeconds)), EGTUIFont::Display, 68.0f, FVector2f(R.X + 16.0f, R.Y + 30.0f), White, EGTUIAlign::Left, 0.0f, true);
 	const double Par = L.ParSeconds > 0.0 ? L.ParSeconds : S.Mission.ParSeconds;
@@ -607,7 +635,7 @@ void FGTUIScreenKit::DrawNavPod(EGTAircraftId Aircraft, bool bSeen)
 		const FString Speed = bMulti ? FString::Printf(TEXT("%d M/S"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps))))
 			: FString::Printf(TEXT("%d KTS"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps * 1.94384449))));
 		// The Halcyon also shows its Mach number from M0.45 (amber), as the old speed card did.
-		const double Mach = L.SpeedMps / 340.29;
+		const double Mach = GTArcade::MachNumber(L.SpeedMps, L.AltitudeM);
 		const FString MachText = ((Aircraft == EGTAircraftId::Halcyon || Aircraft == EGTAircraftId::Nightjar) && Mach >= 0.45) ? FString::Printf(TEXT("M%.2f"), Mach) : FString();
 		constexpr float Px = 24.0f, Tracking = 0.06f, PadX = 16.0f, SepW = 34.0f, PillH = 34.0f;
 		const float AltW = P.MeasureText(Alt, EGTUIFont::Mono, Px, Tracking).X;
@@ -750,7 +778,7 @@ void FGTUIScreenKit::DrawControlsCard(EGTAircraftId Aircraft, float Fade)
 	using namespace GTUI;
 	if (Fade <= 0.005f) { return; }
 	if (Fade < 0.999f) { P.SetGroup(P.GetGroupAlpha() * Fade, 0.0f); }
-	if (!X.bKeyboardActive)
+	if (!X.bKeyboardActive && !CabinetPrompts())   // ARCADE cabinet: the cap list with the cabinet's words, whichever device spoke last
 	{
 		const FPanelRect R = ControlsCardRect(true);
 		DrawGamepadCard(FVector2f(R.X, R.Y), Aircraft);
@@ -781,7 +809,7 @@ void FGTUIScreenKit::DrawControlsCard(EGTAircraftId Aircraft, float Fade)
 	const FVector2f CardPos(kMargin, GTUIFlightBottom - CardH);
 	P.Glass(CardPos, FVector2f(CardW, CardH));
 	P.Label(TEXT("Controls"), FVector2f(CardPos.X + Pad, CardPos.Y + 12.0f));
-	P.Label(TEXT("Keyboard"), FVector2f(CardPos.X + CardW - Pad, CardPos.Y + 12.0f), Label, EGTUIAlign::Right);
+	P.Label(CabinetPrompts() ? TEXT("Cabinet") : TEXT("Keyboard"), FVector2f(CardPos.X + CardW - Pad, CardPos.Y + 12.0f), Label, EGTUIAlign::Right);
 	const FRgba CapInk = Hex(0x10161C);
 	for (int32 I = 0; I < Rows.Num(); ++I)
 	{
@@ -1330,7 +1358,8 @@ void FGTUIScreenKit::Debrief()
 	if (bHasRank)
 	{
 		// ARCADE: the rank on this mission's all-time board (the one the Wall lists), so the label is "Rank", not the booth's "Rank today".
-		DrawStatBlock(FVector2f(Rx0 + ColW, Gy + Row2), U(GTArcade::kRankLabel), FString::Printf(TEXT("#%d"), D.Rank), Amber, StatPx);
+		// ARCADE (2026-12-07): the rank on both of the mission's boards, "WEEK #n / ALL TIME #m" (the cabinet's own scores, Arcade/GTArcadeBoards.h).
+		DrawStatBlock(FVector2f(Rx0 + ColW, Gy + Row2), TEXT("Week / all time"), FString::Printf(TEXT("#%d / #%d"), D.RankWeek > 0 ? D.RankWeek : D.Rank, D.Rank), Amber, FMath::Min(StatPx, 44.0f));
 	}
 	else if (GTRadarRules() && bScoreLines)
 	{

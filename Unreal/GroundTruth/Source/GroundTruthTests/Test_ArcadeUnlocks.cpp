@@ -98,7 +98,7 @@ GT_TEST(arcade_unlock_the_rule_is_one_ace_run_all_gates_par_and_the_full_scan)
 	GT_CHECK_EQ(GTArcade::kAceRunsToUnlock, 1);
 	GT_CHECK(GTArcade::kUnlockContinuesSession);
 	GT_CHECK_EQ(GTArcade::kUnlockMaxPlayers, 2);
-	GT_CHECK(std::string(GTArcade::kUnlockAircraftName) == "NIGHTJAR");
+	GT_CHECK(std::string(GTArcade::kUnlockAircraftName) == "ANTIPODE");
 	GT_CHECK(std::string(GTArcade::kUnlockedLine) == "AIRCRAFT UNLOCKED");
 	// The words stay short (the arcade screens carry little text), and none of them is empty.
 	GT_CHECK(std::string(GTArcade::kUnlockedLine).size() <= 20);
@@ -234,7 +234,7 @@ GT_TEST(arcade_unlock_one_ace_run_unlocks_the_jet_for_the_session)
 {
 	GTArcade::FUnlockSession S = GTAUFlying();
 	GT_CHECK(!S.IsUnlocked());
-	GT_CHECK(!GTArcade::IsAircraftAvailable("NIGHTJAR", S));
+	GT_CHECK(!GTArcade::IsAircraftAvailable("ANTIPODE", S));
 	GT_CHECK_EQ(S.AceRunsToGo(), 1);
 	GT_CHECK(S.RecordRun(GTAUAce()));                                 // this run unlocked it
 	GT_CHECK(S.IsUnlocked());
@@ -243,7 +243,7 @@ GT_TEST(arcade_unlock_one_ace_run_unlocks_the_jet_for_the_session)
 	GT_CHECK_EQ(S.Runs, 1);
 	GT_CHECK_EQ(S.AceRuns, 1);
 	GT_CHECK_EQ(S.AceRunsToGo(), 0);
-	GT_CHECK(GTArcade::IsAircraftAvailable("NIGHTJAR", S));
+	GT_CHECK(GTArcade::IsAircraftAvailable("ANTIPODE", S));
 }
 
 GT_TEST(arcade_unlock_any_mission_counts_and_a_flight_that_is_not_an_ace_run_does_not)
@@ -332,7 +332,7 @@ GT_TEST(arcade_unlock_the_end_of_the_session_locks_it_again)
 	GT_CHECK_EQ(S.AceRuns, 0);
 	GT_CHECK_EQ(S.Runs, 0);
 	GT_CHECK_EQ(S.UnlockedByPlayer, -1);
-	GT_CHECK(!GTArcade::IsAircraftAvailable("NIGHTJAR", S));
+	GT_CHECK(!GTArcade::IsAircraftAvailable("ANTIPODE", S));
 	S.Begin();                                                        // the next player starts from a locked jet
 	GT_CHECK(S.bActive);
 	GT_CHECK(!S.IsUnlocked());

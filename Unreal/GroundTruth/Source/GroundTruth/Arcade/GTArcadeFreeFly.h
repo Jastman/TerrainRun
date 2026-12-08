@@ -53,7 +53,7 @@ namespace GTArcade
 				{EGTAircraftId::Wren,       "wren",     0.92f,   "Hovers and strafes. Quick.",       false, ""},
 				{EGTAircraftId::Petrel,     "petrel",   0.55f,   "Banks to turn. Never hovers.",     false, ""},
 				{EGTAircraftId::Halcyon,    "halcyon",  0.80f,   "Fast jet. Banks hard to turn.",    false, ""},
-				{EGTAircraftId::Nightjar,   "nightjar", 0.30f,   "Supersonic. Wide, fast turns.",    true,  "ACE RUN UNLOCKS"},   // the session unlock (Arcade/GTArcadeUnlocks.h)
+				{EGTAircraftId::Nightjar,   "antipode", 0.30f,   "Supersonic. Wide, fast turns.",    true,  "ACE RUN UNLOCKS"},   // the session unlock (Arcade/GTArcadeUnlocks.h)
 			};
 			OutCount = static_cast<int>(sizeof(Table) / sizeof(Table[0]));
 			return Table;

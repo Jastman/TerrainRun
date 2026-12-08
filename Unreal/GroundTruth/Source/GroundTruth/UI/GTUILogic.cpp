@@ -1,4 +1,5 @@
 #include "UI/GTUILogic.h"
+#include "Arcade/GTArcadeProfile.h"
 #include "Scoring/GTScoring.h"
 
 #include <algorithm>
@@ -193,9 +194,49 @@ namespace GTUI
 		return EGTAircraftId::Petrel;
 	}
 
+	namespace
+	{
+		bool GCabinetPrompts = false;
+		std::string CabinetButton(int Index0) { return Index0 < 0 ? std::string() : "BUTTON " + std::to_string(Index0 + 1); }
+	}
+
+	bool CabinetPrompts() { return GCabinetPrompts; }
+	void SetCabinetPrompts(bool bOn) { GCabinetPrompts = bOn; }
+
+	std::string CabinetFace(const std::string& PadGlyph)
+	{
+		const FGTArcadeProfile& Pr = GTArcade::Profile();
+		if (PadGlyph == "LS") { return "STICK"; }
+		static const struct { const char* Glyph; EGTArcadePad Pad; } Pads[] = {
+			{ "A", EGTArcadePad::A }, { "B", EGTArcadePad::B }, { "X", EGTArcadePad::X }, { "Y", EGTArcadePad::Y },
+			{ "LB", EGTArcadePad::LB }, { "RB", EGTArcadePad::RB }, { "LT", EGTArcadePad::LT }, { "RT", EGTArcadePad::RT } };
+		for (const auto& E : Pads) { if (PadGlyph == E.Glyph) { const std::string B = CabinetButton(GTArcade::ButtonForPad(Pr, E.Pad)); return B.empty() ? PadGlyph : B; } }
+		return PadGlyph;
+	}
+
 	std::vector<FPrompt> FlyPrompts(EGTAircraftId Aircraft, const std::vector<std::string>& LiveLabels)
 	{
 		(void)LiveLabels;
+		if (GCabinetPrompts)
+		{
+			// ARCADE cabinet: the stick and the flight buttons of the profile (button 1 faster, 2 slower, 5 and 6 left and right, 4 the view). One row per button, so every cap says its own word.
+			const FGTArcadeProfile& Pr = GTArcade::Profile();
+			const std::string Faster = CabinetButton(GTArcade::ButtonForFlight(Pr, EGTArcadeFlight::Faster));
+			const std::string Slower = CabinetButton(GTArcade::ButtonForFlight(Pr, EGTArcadeFlight::Slower));
+			const std::string Left = CabinetButton(GTArcade::ButtonForFlight(Pr, EGTArcadeFlight::Left));
+			const std::string Right = CabinetButton(GTArcade::ButtonForFlight(Pr, EGTArcadeFlight::Right));
+			const std::string View = CabinetFace("Y");
+			const bool bMulti = IsMultirotor(Aircraft);
+			std::vector<FPrompt> Out;
+			auto Add = [&Out](const std::string& Cap, const char* Words) { if (!Cap.empty()) { Out.push_back({ Cap, Cap, Words, "", "" }); } };
+			Add("STICK", bMulti ? (Pr.bMultirotorStickTurns ? "Turn" : "Move & strafe") : "Steer & pitch");
+			Add(Faster, bMulti ? "Up" : "Boost");
+			Add(Slower, bMulti ? "Down" : "Brake");
+			Add(Left, bMulti ? (Pr.bMultirotorStickTurns ? "Strafe left" : "Turn left") : "Rudder left");
+			Add(Right, bMulti ? (Pr.bMultirotorStickTurns ? "Strafe right" : "Turn right") : "Rudder right");
+			Add(View, "Camera view");
+			return Out;
+		}
 		// [Gemini GEM-UI] Synced to new Ace Combat / Xbox control scheme (LS flies/moves, RS looks/turns, LB/RB rudder or glance, RT/LT boost/brake or up/down).
 		if (IsMultirotor(Aircraft))
 		{
@@ -229,6 +270,7 @@ namespace GTUI
 
 	void PromptFaces(const FPrompt& Prompt, bool bKeyboardActive, std::string& OutGlyph, std::string& OutSecondLine)
 	{
+		if (GCabinetPrompts && !Prompt.Glyph.empty()) { OutGlyph = CabinetFace(Prompt.Glyph); OutSecondLine.clear(); return; }   // ARCADE cabinet: its own words, nothing under them
 		if (bKeyboardActive && !Prompt.KeyGlyph.empty())
 		{
 			OutGlyph = Prompt.KeyGlyph;

@@ -1,7 +1,7 @@
 {
  "schema": "groundtruth.gates/1",
  "mission_id": "real_nightjar_lauterbrunnen",
- "aircraft_id": "NIGHTJAR",
+ "aircraft_id": "ANTIPODE",
  "count": 17,
  "radius_m": 220.0,
  "cruise_speed_mps": 400.0,

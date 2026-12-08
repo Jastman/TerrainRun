@@ -1,4 +1,4 @@
-"""TERRAIN RUN ARCADE: import NIGHTJAR (the supersonic high-altitude jet, the fifth aircraft) into /Game/GroundTruth/Aircraft. Editor Python.
+"""TERRAIN RUN ARCADE: import ANTIPODE (the supersonic high-altitude jet, the fifth aircraft) into /Game/GroundTruth/Aircraft. Editor Python.
 
 Windows:  powershell -NoProfile -ExecutionPolicy Bypass -File windows\\With-ArcadeLock.ps1 -Name build -File windows\\Run-EditorScript.ps1 -Cmd -NoStylus
               -TimeoutMinutes 30 -Script Unreal\\GroundTruth\\Scripts\\aircraft_import_nightjar.py
@@ -13,7 +13,7 @@ The other material slots of the two meshes (MI_Glass_Dark, MI_LED_Red / Green / 
 own instances, made by Scripts/aircraft_import.py: they are used as they are and never written.
 
 Log lines start with [GT-AIRCRAFT]; the last is RESULT OK or RESULT FAIL. A report is written to Saved/GroundTruth/AircraftImport/report_nightjar.json. The script FAILS
-when a mesh's object path is not the one Content/GroundTruthData/Aircraft/aircraft_visuals.json ("NIGHTJAR") names, when its material slots are not the ones the build
+when a mesh's object path is not the one Content/GroundTruthData/Aircraft/aircraft_visuals.json ("ANTIPODE") names, when its material slots are not the ones the build
 wrote, or when an imported size is not the size the build wrote (X forward, Y right, Z up, centimetres). Run-EditorScript.ps1 refuses to start while a compiler runs.
 """
 import json
@@ -214,9 +214,9 @@ def main():
     built = load_json(os.path.join(ART, "nightjar_meshes.json"))["meshes"]
     materials = load_json(os.path.join(ART, "nightjar_materials.json"))["materials"]
     visuals = load_json(VISUALS)
-    if "NIGHTJAR" not in visuals.get("aircraft", {}):
-        raise RuntimeError("aircraft_visuals.json has no NIGHTJAR entry")
-    visual = visuals["aircraft"]["NIGHTJAR"]
+    if "ANTIPODE" not in visuals.get("aircraft", {}):
+        raise RuntimeError("aircraft_visuals.json has no ANTIPODE entry")
+    visual = visuals["aircraft"]["ANTIPODE"]
     slots_used = set()
     for mesh in built.values():
         slots_used.update(mesh["slots"])

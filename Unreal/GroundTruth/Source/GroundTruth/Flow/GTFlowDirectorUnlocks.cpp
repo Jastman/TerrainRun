@@ -2,7 +2,7 @@
 // (Arcade/GTArcadeUnlocks.h, tested in GroundTruthTests/Test_ArcadeUnlocks.cpp and Test_Nightjar.cpp); this file feeds it the flow's events and applies what it decides:
 // the Free Fly roster's lock, the mission list's LOCKED row, the flow's "the session goes on" flag, the attract flight's skip and the result screen's one line.
 // Every function here is called from one line in GTFlowDirector.cpp (as Flow/GTFlowDirectorFreeFly.cpp does), so the booth loop's code stays as it is.
-// Two more things live here because they came with NIGHTJAR and need the director: the flow's Fly cap following the mission's own clock (GTArcade::FlyHardCapFor), and
+// Two more things live here because they came with ANTIPODE and need the director: the flow's Fly cap following the mission's own clock (GTArcade::FlyHardCapFor), and
 // -GTTileLog, the in-flight terrain streaming measurement its speed was chosen with.
 
 #include "Flow/GTFlowDirector.h"
@@ -22,7 +22,7 @@ namespace
 	constexpr EGTAircraftId GTULAircraft = EGTAircraftId::Nightjar;   // the aircraft behind the lock (GTArcade::kUnlockAircraftName)
 
 	/** -GTTileLog (a measurement, not a game feature): once a second of a flight, how much of the view the terrain has loaded (ACesium3DTileset::GetLoadProgress, 0..100, the lowest
-	 *  over the visible tilesets) beside the aircraft's speed, and a summary line when the flight ends. It answers "how fast can NIGHTJAR fly before the terrain cannot keep up". */
+	 *  over the visible tilesets) beside the aircraft's speed, and a summary line when the flight ends. It answers "how fast can ANTIPODE fly before the terrain cannot keep up". */
 	struct FGTULTileLog
 	{
 		bool bOn = false;
@@ -137,7 +137,7 @@ void AGTFlowDirector::UpdateUnlocks(const FGTFlowEvents& Events)
 		// The unattended autopilot gets one flight with the jet open, whatever it flies (the jet when it has a card; nothing else if gt.Flow.Finished leaves the jet out), so a
 		// soak run can never loop on "the session goes on". Seen 2026-12-07: a finished list without the jet flew PETREL's ACE RUN again and again.
 		if (bWasOpen && !Flow.IsFreeFly() && (Flow.GetSelectedAircraft() == GTULAircraft || Settings.bFlowAutopilot)) { bUnlockJetFlown = true; }
-		// The flow's Fly cap follows the mission's own clock (GTArcade::FlyHardCapFor): NIGHTJAR's run may last 300 s, the booth's missions 150 (their cap stays the flow's 160).
+		// The flow's Fly cap follows the mission's own clock (GTArcade::FlyHardCapFor): ANTIPODE's run may last 300 s, the booth's missions 150 (their cap stays the flow's 160).
 		const AGTGreyboxPawn* RunPawn = Pawn.Get();
 		const double RunLimitSeconds = (RunPawn && RunPawn->HasMission() && !Flow.IsFreeFly()) ? RunPawn->GetMission()->Spec.RunLimitSeconds : 0.0;
 		Flow.Config.FlyHardCapSeconds = GTArcade::FlyHardCapFor(FGTFlowConfig().FlyHardCapSeconds, RunLimitSeconds);

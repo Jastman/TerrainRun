@@ -10,7 +10,7 @@ What a picture must be (the screen relies on it; Arcade/GTArcadeFreeFly.h names 
   third and the roster tiles the bottom; a roster tile shows the picture cropped around that centre. <art key>_locked.jpg is the same view with the aircraft as a black
   shape. The camera is solved for each aircraft so that its outline fills FRAME below, whatever its size.
 
-The hangar is the one of the NIGHTJAR pictures (ArtSource/Aircraft/Nightjar/render_nightjar.py, rig_hangar): the same bay, lights and view direction, so the pictures
+The hangar is the one of the ANTIPODE pictures (ArtSource/Aircraft/Nightjar/render_nightjar.py, rig_hangar): the same bay, lights and view direction, so the pictures
 cross-fade as one place. Every aircraft is at its true size: the big ones stand on their gear on the floor, the small ones on a flight case.
 
 To add an aircraft: one row in AIRCRAFT (its entry in Content/GroundTruthData/Aircraft/aircraft_visuals.json, where it stands, the view). The parts, the rotor

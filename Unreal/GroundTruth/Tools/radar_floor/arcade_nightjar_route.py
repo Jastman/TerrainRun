@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ARCADE mission of NIGHTJAR, the fifth aircraft (the supersonic high-altitude jet unlocked inside a play session), 2026-12-07.
+"""ARCADE mission of ANTIPODE, the fifth aircraft (the supersonic high-altitude jet unlocked inside a play session), 2026-12-07.
 
   python -B arcade_nightjar_route.py design     # the route -> missions_arcade/real_nightjar_lauterbrunnen.json (prints the numbers)
   python -B arcade_nightjar_route.py bake       # generate.py build of that config into Content/.../RadarFloor/arcade/real_nightjar_lauterbrunnen
@@ -48,7 +48,7 @@ import trench_assess as T  # noqa: E402
 from rfloor import fobhgt, geo, mission, route_tools  # noqa: E402
 
 MISSION_ID = "real_nightjar_lauterbrunnen"
-AIRCRAFT_ID = "NIGHTJAR"
+AIRCRAFT_ID = "ANTIPODE"
 ARCADE_CFG = HERE / "missions_arcade" / (MISSION_ID + ".json")
 REAL = HERE.parents[1] / "Content" / "GroundTruthData" / "RadarFloor" / "real"
 ARCADE_DIR = HERE.parents[1] / "Content" / "GroundTruthData" / "RadarFloor" / "arcade" / MISSION_ID
@@ -297,7 +297,7 @@ def cmd_design(args):
         print("  %5.1f | %6.0f | %6.0f | %6.0f | %5.0f%s" % (s[k] / 1000.0, alt[k], ground[k], wall[k], clear[k], "  <" if clear[k] < CLEARANCE_M else ""))
     cfg = {
         "mission_id": MISSION_ID, "aircraft_id": AIRCRAFT_ID, "illustrative": True,
-        "description": ("NIGHTJAR ARCADE high run, Jungfrau, Swiss Alps: east at 3,000 m over the Lauterbrunnen trough and Wengen, along the Eiger north wall, a "
+        "description": ("ANTIPODE ARCADE high run, Jungfrau, Swiss Alps: east at 3,000 m over the Lauterbrunnen trough and Wengen, along the Eiger north wall, a "
                         "wide left turn round the Grindelwald basin, west along the north rim, a second wide left turn over the valley mouth, then the "
                         "run-in over the Wengernalp through the Jungfraujoch between the Moench and the Jungfrau and down the Jungfraufirn to Konkordiaplatz."),
         "terrain": {"kind": "fobhgt1", "path": "../../../Content/GroundTruthData/RadarFloor/real/" + RASTER.name},

@@ -586,9 +586,9 @@
     "exponent": 1.0
    }
   },
-  "NIGHTJAR": {
+  "ANTIPODE": {
    "source_model": "SM_Jet_Nightjar",
-   "note": "TERRAIN RUN ARCADE: NIGHTJAR, the session-unlock jet (Arcade/GTArcadeUnlocks.h): a 20.7 m supersonic high-altitude aircraft, twin engines, no propellers. An original design built procedurally in Blender by ArtSource/Aircraft/Nightjar/build_nightjar.py; not an FOB model and not written by aircraft_gen_visuals.py. Scripts/aircraft_import_nightjar.py imported it (bounds and material slots checked against ArtSource/Aircraft/Nightjar/nightjar_meshes.json). No moving surfaces yet.",
+   "note": "TERRAIN RUN ARCADE: ANTIPODE, the session-unlock jet (Arcade/GTArcadeUnlocks.h): a 20.7 m supersonic high-altitude aircraft, twin engines, no propellers. An original design built procedurally in Blender by ArtSource/Aircraft/Nightjar/build_nightjar.py; not an FOB model and not written by aircraft_gen_visuals.py. Scripts/aircraft_import_nightjar.py imported it (bounds and material slots checked against ArtSource/Aircraft/Nightjar/nightjar_meshes.json). No moving surfaces yet.",
    "visual_scale": 1.0,
    "length_m": 20.73,
    "span_m": 9.2,

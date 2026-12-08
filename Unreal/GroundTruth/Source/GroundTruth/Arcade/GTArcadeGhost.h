@@ -27,7 +27,12 @@ namespace GTArcade
 	/** The ghost aircraft: one flat colour (linear 0..1) and its opacity. Cool cyan, well away from the amber and coral of the gates and warnings. The cue
 	 *  material it is drawn with scales the opacity by 1 to 2.55 across the model's texture coordinates, so this is its faintest part. */
 	inline constexpr float kGhostColorR = 0.45f, kGhostColorG = 0.92f, kGhostColorB = 1.0f;
-	inline constexpr float kGhostOpacity = 0.26f;
+	inline constexpr float kGhostOpacity = 0.5f;   // 2026-12-07 (Jake: it was faint beyond about 20 m): 0.26 before
+	/** The cue material's glow multiplier for the ghost's body, and the floating marker above it (2026-12-07): a small diamond that keeps a constant angular size (kGhostMarkerAngle of the
+	 *  distance to the camera) and shows once the ghost is farther than kGhostMarkerMinM from the camera, so a far ghost is still a bright point. */
+	inline constexpr float kGhostGlowBoost = 3.0f;
+	inline constexpr double kGhostMarkerMinM = 25.0;
+	inline constexpr double kGhostMarkerAngle = 0.016;
 	/** When the flying ghost is not drawn (FGhostVeil below), in aircraft body lengths with a floor in metres:
 	 *  - on top of the player's own aircraft (the start, where both sit on the same spot): closer to it than kGhostHidePlayerBodyLengths;
 	 *  - at the camera, where it would fill the screen: closer to the camera than kGhostHideCameraBodyLengths, or than kGhostHideCameraShare of the

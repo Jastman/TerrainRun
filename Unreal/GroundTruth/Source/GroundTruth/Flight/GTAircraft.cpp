@@ -320,7 +320,7 @@ namespace
 		return S;
 	}
 
-	/** NIGHTJAR (TERRAIN RUN ARCADE, 2026-12-07): the fifth aircraft, a supersonic high-altitude jet, locked until an ACE RUN in the play session
+	/** ANTIPODE (TERRAIN RUN ARCADE, 2026-12-07): the fifth aircraft, a supersonic high-altitude jet, locked until an ACE RUN in the play session
 	 *  (Arcade/GTArcadeUnlocks.h). HALCYON's control laws (banks to turn, never hovers, no strafe) scaled for 400 m/s: Mach 1.18 at cruise, 1.65 on the boost,
 	 *  1.76 at the limit. What the numbers give in the open-air flight lab (2026-12-07, the real flight core): a level turn at cruise of about 2.3 km radius at
 	 *  the 7.5 G cap (HALCYON: 0.33 km), so a turn is planned kilometres ahead; 45 degrees of bank in 0.34 s; the stick's path range is 30 degrees up or down
@@ -330,7 +330,7 @@ namespace
 	{
 		FGTAircraftSpec S = MakeHalcyon();
 		S.Id = EGTAircraftId::Nightjar;
-		S.Name = "NIGHTJAR";
+		S.Name = "ANTIPODE";
 		S.ClassText = "SUPERSONIC JET  /  14,000 KG";
 		S.Description = "Supersonic high-altitude jet. Wide, fast turns; never hovers.";
 		FParams& P = S.Params;
@@ -353,11 +353,17 @@ namespace
 		S.MinSpeedMps = 240.0;
 		S.SlowSpeedMps = 300.0;
 		S.CruiseSpeedMps = 400.0;
-		S.BoostSpeedMps = 560.0;
-		S.MaxSpeedMps = 600.0;
-		S.BoostSeconds = 8.0;
-		S.BoostRefillSeconds = 8.0;
+		// 2026-12-07 (Jake): top speed Mach 10.1 (GTArcade::MachCapMps holds it by altitude, 2980 m/s above 11 km, 3437 at sea level). A held full trigger asks for the top speed; the thin-air
+		// drag fade and the afterburner's extra thrust (Params.Hyper*) take it there in about 30 to 40 s; the bar is 50 s. Cruise and the mission are unchanged below 600 m/s.
+		S.BoostSpeedMps = 3440.0;
+		S.MaxSpeedMps = 3440.0;
+		S.TopMach = 10.1;
+		S.BoostSeconds = 50.0;
+		S.BoostRefillSeconds = 20.0;
 		S.BoostThrustScale = 2.6;
+		P.HyperSpeedMps = 600.0;
+		P.HyperFadeMps = 900.0;
+		P.HyperThrustScale = 5.0;
 		S.MaxClimbMps = 160.0;
 		S.TurnRateDegPerSec = 14.0;
 		S.StickRollInSeconds = 0.35;

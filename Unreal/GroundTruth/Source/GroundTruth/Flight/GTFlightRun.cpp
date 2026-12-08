@@ -1,4 +1,5 @@
 #include "Flight/GTFlightRun.h"
+#include "Arcade/GTArcadeMach.h"
 
 #include <limits>
 
@@ -205,6 +206,12 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 	// [Gemini GEM-FLIGHT] Pass structured flight demand carrying bounded rudder yaw alongside velocity command.
 	const FGTFlightDemand Demand = Pilot.MakeDemand(ScaledCommand);
 	const bool bOk = Model.Step(Demand, Up, true);
+	if (Spec->TopMach > 0.0)
+	{
+		const double Cap = GTArcade::MachCapMps(Spec->TopMach, Model.PositionM.Z);
+		const double V = Model.VelocityMps.Size();
+		if (V > Cap) { Model.VelocityMps = Model.VelocityMps * (Cap / V); }
+	}
 	++TickIndex;
 	if (!bOk) { Finish(EGTRunOutcome::Faulted); return; }
 	DistanceFlownM += (Model.PositionM - PreviousPosition).Size();

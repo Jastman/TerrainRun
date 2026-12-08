@@ -9,7 +9,7 @@
  * AIRCRAFT_CHOICE.md, "HALCYON retune") and the tuning notes in docs/GroundTruth/FLIGHT.md.
  */
 // TERRAIN RUN ARCADE (2026-12-07): WREN is the Cesium camera quad (a small, easy multirotor), added after Moth so the older ids keep their values.
-// NIGHTJAR is the supersonic high-altitude jet behind the ARCADE session unlock (Arcade/GTArcadeUnlocks.h), added after Wren for the same reason.
+// ANTIPODE is the supersonic high-altitude jet behind the ARCADE session unlock (Arcade/GTArcadeUnlocks.h), added after Wren for the same reason.
 enum class EGTAircraftId : uint8_t { Lantern, Petrel, Halcyon, Moth, Wren, Nightjar, Count };
 
 /**
@@ -79,6 +79,8 @@ struct FGTAircraftSpec
 	double BoostRefillSeconds = 0.0;
 	/** [Gemini GEM-FLIGHT] Fixed-wing boost peak thrust multiplier (1.25 PETREL, 1.35 HALCYON), speedbrake parasitic drag scale (2.2), and bounded rudder yaw rate (rad/s; 0 for multirotors). */
 	double BoostThrustScale = 1.0;
+	/** Jets with a Mach cap (ANTIPODE, 2026-12-07; 0 = none): the flight run holds the speed under TopMach x the speed of sound at the aircraft's altitude (Arcade/GTArcadeMach.h). */
+	double TopMach = 0.0;
 	double AirbrakeDragScale = 0.0;
 	double MaxRudderYawRateRps = 0.0;
 	double MaxClimbMps = 0.0;

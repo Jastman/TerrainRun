@@ -4,7 +4,7 @@
 
 Reads what render_hangar.py wrote (<art key>.png and <art key>_locked.png; default Saved/HangarArt/raw) and writes
 Content/GroundTruthData/UI/Hangar/<art key>.jpg and <art key>_locked.jpg: the glow around what is bright in the picture (the dawn in the doors, the lamps), darker
-corners, JPEG. The numbers are those of the NIGHTJAR pictures (ArtSource/Aircraft/Nightjar/post_nightjar.py, scene()), so the hangar looks the same in all of them.
+corners, JPEG. The numbers are those of the ANTIPODE pictures (ArtSource/Aircraft/Nightjar/post_nightjar.py, scene()), so the hangar looks the same in all of them.
 The game loads every .jpg in that folder by its name (UI/GTUILogos.cpp, LoadHangarArt); nothing is imported in the editor.
 """
 import os
