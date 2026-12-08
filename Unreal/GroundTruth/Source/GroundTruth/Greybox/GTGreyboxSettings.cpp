@@ -45,7 +45,7 @@ namespace
 		TEXT("Ground Truth greybox: move the level's Cesium georeference origin to the mission anchor when it is farther than this many km."), ECVF_Default);
 	TAutoConsoleVariable<int32> GTGBCVarFlow(TEXT("gt.Flow.Enabled"), 1, TEXT("Ground Truth: 1 = run the booth loop, 0 = the bare greybox."), ECVF_Default);
 	// Default LANTERN,PETREL,HALCYON (2026-11-17, first complete draft): one real mission per aircraft (Zion, Waimea, Wadi Rum; HALCYON moved to Lauterbrunnen 2026-11-28).
-	TAutoConsoleVariable<FString> GTGBCVarFinished(TEXT("gt.Flow.Finished"), TEXT("LANTERN,PETREL,HALCYON"),
+	TAutoConsoleVariable<FString> GTGBCVarFinished(TEXT("gt.Flow.Finished"), TEXT("LANTERN,PETREL,HALCYON,WREN,NIGHTJAR"),
 		TEXT("Ground Truth: comma list of finished aircraft offered on Choose your aircraft (LANTERN,PETREL,HALCYON). One entry skips the Choose screen."), ECVF_Default);
 	TAutoConsoleVariable<int32> GTGBCVarFloorInFlight(TEXT("gt.Flow.FloorInFlight"), 0,
 		TEXT("Ground Truth: 1 = keep the translucent radar-floor mesh visible while flying (also -GTFloorInFlight). Default 0: the floor is shown on the Brief only (Y toggles it), where it is explained; in flight the HUD margin says hidden or seen."), ECVF_Default);
@@ -118,7 +118,7 @@ FGTGreyboxSettings GTGreyboxReadSettings()
 	// -GTFinished=<AIRCRAFT[,..]>, -GTAutopilotHug=<m>, -GTAutopilotSpeed=<fraction of cruise>. They override the console variables.
 	FString Text;
 	if (FParse::Value(FCommandLine::Get(), TEXT("GTMission="), Text) && !Text.IsEmpty()) { Settings.MissionId = Text; }
-	if (FParse::Value(FCommandLine::Get(), TEXT("GTFinished="), Text) && !Text.IsEmpty()) { Settings.FinishedAircraft = Text; }
+	if (FParse::Value(FCommandLine::Get(), TEXT("GTFinished="), Text, false) && !Text.IsEmpty()) { Settings.FinishedAircraft = Text; }   // false: keep the commas of a list (the default stops the value at the first one, so "PETREL,NIGHTJAR" read as PETREL)
 	{
 		int32 Visits = 1;
 		if (FParse::Value(FCommandLine::Get(), TEXT("GTFlowVisits="), Visits)) { Settings.FlowVisits = FMath::Clamp(Visits, 1, 12); }

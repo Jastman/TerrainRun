@@ -107,5 +107,7 @@ GT_TEST(leaderboard_mission_column_round_trips_and_flights_stay_seven_columns)
 	GT_CHECK_EQ(B.Parse("PETREL\tABC\t10\t1.0\t0.0\tQ\t3\n"), 1);   // an older seven-column row still loads, with no mission
 	GT_CHECK(B.GetRows()[0].Mission.empty());
 	GT_CHECK(A.Serialize(false).find("lauterbrunnen") == std::string::npos);   // flights.tsv appends its own outcome column; the uploader reads by position
-	GT_CHECK_EQ(B.Parse("PETREL\tABC\t10\t1.0\t0.0\tQ\t3\tm\textra\n"), 0);   // nine columns: not a row
+	GT_CHECK_EQ(B.Parse("PETREL\tABC\t10\t1.0\t0.0\tQ\t3\tm\textra\n"), 1);   // nine columns: the ninth is the difficulty (ARCADE, 2026-12-07; Test_ArcadeScores.cpp)
+	GT_CHECK(B.GetRows()[0].Mission == "m" && B.GetRows()[0].Difficulty == "extra");
+	GT_CHECK_EQ(B.Parse("PETREL\tABC\t10\t1.0\t0.0\tQ\t3\tm\thard\textra\n"), 0);   // ten columns: not a row
 }

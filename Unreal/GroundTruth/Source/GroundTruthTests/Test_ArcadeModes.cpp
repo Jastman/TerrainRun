@@ -48,7 +48,7 @@ namespace
 	}
 }
 
-GT_TEST(arcade_modes_table_has_three_modes_and_only_single_player_is_built)
+GT_TEST(arcade_modes_table_has_three_modes_and_versus_battle_is_not_built_yet)
 {
 	GT_CHECK(GTArcade::kModeCount == 3);
 	GT_CHECK(std::string(GTArcade::ModeInfo(0).Name) == "SINGLE PLAYER");
@@ -58,8 +58,8 @@ GT_TEST(arcade_modes_table_has_three_modes_and_only_single_player_is_built)
 	GT_CHECK(GTArcade::ModeInfo(1).Mode == EGTPlayMode::VersusBattle);
 	GT_CHECK(GTArcade::ModeInfo(2).Mode == EGTPlayMode::FreeFly);
 	GT_CHECK(GTArcade::ModeAvailable(0));
-	GT_CHECK(!GTArcade::ModeAvailable(1));    // flips when the 2P split screen lands (ARCADE.md Task 6)
-	GT_CHECK(!GTArcade::ModeAvailable(2));    // flips when free flight lands (Task 8)
+	GT_CHECK(!GTArcade::ModeAvailable(1));    // flips when the 2P split screen lands (ARCADE.md Task 6); FGTFlowConfig::bVersusPreview opens its path before that (Test_ArcadeFreeFly.cpp)
+	GT_CHECK(GTArcade::ModeAvailable(2));     // Free Fly: the globe, the aircraft select and a flight at the chosen place (Arcade/GTArcadeFreeFly.h)
 	GT_CHECK(!GTArcade::ModeAvailable(-1) && !GTArcade::ModeAvailable(3));
 	for (int I = 0; I < GTArcade::kModeCount; ++I)
 	{
@@ -190,10 +190,9 @@ GT_TEST(arcade_modes_a_mode_not_built_yet_only_shakes)
 	GT_CHECK(GTAMSnap(C).Mode.ShakeAgeSeconds >= 0.0);                     // the card shakes ...
 	for (int I = 0; I < 40; ++I) { GTAMTick(C); }
 	GT_CHECK(GTAMSnap(C).Mode.ShakeAgeSeconds < 0.0);                      // ... for half a second
-	GTAMTick(C, GTAMRight());                                              // Free Fly: the same
-	GTAMTick(C, GTAMConfirm());
-	GT_CHECK(C.IsModeStage());
 	GT_CHECK(C.GetPlayMode() == EGTPlayMode::SinglePlayer);                // nothing was chosen
+	GT_CHECK(!GTAMSnap(C).Mode.bAvailable[1]);                             // the screen reads COMING SOON from here
+	GT_CHECK(GTAMSnap(C).Mode.bAvailable[0] && GTAMSnap(C).Mode.bAvailable[2]);
 }
 
 GT_TEST(arcade_modes_confirm_needs_the_guard_so_the_wall_press_cannot_skip_the_cards)
@@ -210,12 +209,12 @@ GT_TEST(arcade_modes_pointer_highlights_on_hover_and_confirms_on_click)
 {
 	FGTFlowController C = GTAMMake(true);
 	GTAMToCards(C);
-	const FGTUIActionResult Hover = GTUITargetToAction(GTUIMakeTarget(EGTUITargetKind::ChooseMode, 2), false);
-	GT_CHECK(Hover.Input.ModeSelect == 2 && !Hover.Input.bConfirm);
+	const FGTUIActionResult Hover = GTUITargetToAction(GTUIMakeTarget(EGTUITargetKind::ChooseMode, 1), false);
+	GT_CHECK(Hover.Input.ModeSelect == 1 && !Hover.Input.bConfirm);
 	GTAMTick(C, Hover.Input);
-	GT_CHECK(C.GetModeIndex() == 2 && C.IsModeStage());
-	const FGTUIActionResult ClickLocked = GTUITargetToAction(GTUIMakeTarget(EGTUITargetKind::ChooseMode, 2), true);
-	GT_CHECK(ClickLocked.Input.ModeSelect == 2 && ClickLocked.Input.bConfirm);
+	GT_CHECK(C.GetModeIndex() == 1 && C.IsModeStage());
+	const FGTUIActionResult ClickLocked = GTUITargetToAction(GTUIMakeTarget(EGTUITargetKind::ChooseMode, 1), true);   // Versus Battle: not built yet
+	GT_CHECK(ClickLocked.Input.ModeSelect == 1 && ClickLocked.Input.bConfirm);
 	GTAMTick(C, ClickLocked.Input);
 	GT_CHECK(C.IsModeStage());                                             // locked: a shake
 	const FGTUIActionResult ClickSingle = GTUITargetToAction(GTUIMakeTarget(EGTUITargetKind::ChooseMode, 0), true);

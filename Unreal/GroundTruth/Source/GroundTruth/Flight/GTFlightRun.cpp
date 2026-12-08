@@ -32,6 +32,10 @@ void FGTFlightRun::Start(const FGTMissionSpec& InMission, const IGTGroundQuery* 
 	Accumulator = 0.0;
 	Contacts = 0;
 	DistanceFlownM = 0.0;
+	CheckpointsPassed = 0;
+	ClockLimitSeconds = Mission.ClockSeconds;
+	LastCheckpointSeconds = -1.0;
+	LastCheckpointBonusSeconds = 0.0;
 	LastVerticalCommandMps = std::numeric_limits<double>::quiet_NaN();
 	bContactThisTick = false;
 	bWallContactThisTick = false;
@@ -274,8 +278,25 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 		}
 		const double Cx = PreviousPosition.X + Dx * T - Mission.GoalEastM;
 		const double Cy = PreviousPosition.Y + Dy * T - Mission.GoalNorthM;
-		if (Mission.GoalRadiusM > 0.0 && Cx * Cx + Cy * Cy <= Mission.GoalRadiusM * Mission.GoalRadiusM) { Finish(EGTRunOutcome::Complete); return; }
+		// ARCADE checkpoints (FGTMissionSpec::Checkpoints): the next one, with the same segment test; it pays its time bonus into the countdown clock. The goal counts only
+		// after the last one (IsGoalArmed: always true without checkpoints, so the booth's missions are unchanged).
+		if (CheckpointsPassed < GetCheckpointCount())
+		{
+			const FGTCheckpoint& Next = Mission.Checkpoints[static_cast<size_t>(CheckpointsPassed)];
+			const double Tc = Len2 > 1.e-12 ? GT::Clamp(((Next.EastM - PreviousPosition.X) * Dx + (Next.NorthM - PreviousPosition.Y) * Dy) / Len2, 0.0, 1.0) : 0.0;
+			const double Px = PreviousPosition.X + Dx * Tc - Next.EastM;
+			const double Py = PreviousPosition.Y + Dy * Tc - Next.NorthM;
+			if (Next.RadiusM > 0.0 && Px * Px + Py * Py <= Next.RadiusM * Next.RadiusM)
+			{
+				++CheckpointsPassed;
+				if (Mission.ClockSeconds > 0.0) { ClockLimitSeconds += std::max(0.0, Next.BonusSeconds); }
+				LastCheckpointSeconds = GetElapsedSeconds();
+				LastCheckpointBonusSeconds = Next.BonusSeconds;
+			}
+		}
+		if (IsGoalArmed() && Mission.GoalRadiusM > 0.0 && Cx * Cx + Cy * Cy <= Mission.GoalRadiusM * Mission.GoalRadiusM) { Finish(EGTRunOutcome::Complete); return; }
 	}
+	if (Mission.ClockSeconds > 0.0 && GetElapsedSeconds() >= ClockLimitSeconds) { Finish(EGTRunOutcome::TimedOut); return; }
 	if (Mission.RunLimitSeconds > 0.0 && GetElapsedSeconds() >= Mission.RunLimitSeconds) { Finish(EGTRunOutcome::TimedOut); }
 }
 

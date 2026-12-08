@@ -7,6 +7,7 @@ route centrelines are taken from it, so every mission has a route that follows t
   python3 -B world_gen_missions.py --check     # regenerate in memory and compare with Config/missions.json (exit 1 on drift)
   python3 -B world_gen_missions.py --write     # (re)write Config/missions.json
   python3 -B world_gen_missions.py --print     # print the document
+  python3 -B world_gen_missions.py --arcade --write | --check | --print     # TERRAIN RUN ARCADE: the long missions' overlay file (see ARCADE_MISSIONS below)
 
 The three SYNTHETIC missions are ILLUSTRATIVE: unconfirmed placeholder origins (PETREL near Milford Sound as asked; LANTERN and HALCYON use
 the first choices of LOCATIONS.md) over a fictional floor. REAL_MISSIONS adds missions whose floor was baked from real Cesium World
@@ -621,6 +622,215 @@ def build_real_mission(spec):
         doc["floor"]["gates_file"] = files["gates"]
     return doc
 
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+# TERRAIN RUN ARCADE, longer missions (ARCADE.md feature 8, 2026-12-07).
+#
+#   python -B world_gen_missions.py --arcade --write     # (re)write Content/GroundTruthData/Arcade/missions_arcade.json
+#   python -B world_gen_missions.py --arcade --check     # regenerate in memory and compare (exit 1 on drift)
+#   python -B world_gen_missions.py --arcade --print
+#
+# The arcade flies the booth's places, with the booth's mission ids, goals, relays and scan finales, on routes of 4 to 6 minutes. Config/missions.json is NOT written
+# by this mode (it stays the booth's file and it carries hand edits: do not run a plain --write on it). The long missions are their own file, an OVERLAY: at start-up the
+# arcade build swaps each entry in for the booth entry with the same mission_id (Source/GroundTruth/Arcade/GTArcadeMissions.h, GTMissionsDocumentHook).
+#
+# Each entry is the booth's own entry from Config/missions.json (so a booth change is inherited by the next --arcade --write) with the route, start, floor files, frame,
+# par, clock and checkpoints of the arcade bake: Content/GroundTruthData/RadarFloor/arcade/<mission_id>/ baked from Tools/radar_floor/missions_arcade/<mission_id>.json by
+# Tools/radar_floor/arcade_petrel_route.py, arcade_lantern_routes.py and arcade_halcyon_route.py. The goal and the relay are the booth's own points, carried into the
+# arcade bake's frame through lon/lat. A mission whose arcade bake is missing is left out (the booth mission then flies in the arcade too) and named on stderr.
+#
+# Checkpoints and the countdown clock (Flight/GTMission.h FGTCheckpoint): the route is cut into legs of about ARCADE_CLOCK["leg_s"] at the mission's pace, each cut moved
+# to the nearest gate so a ring stands at every checkpoint. The clock starts with factor x the first leg's time at pace plus the grace; each checkpoint adds factor x the
+# next leg's time. run_limit_s is the clock plus every bonus: the hard limit, which the flow's Fly cap follows (Arcade/GTArcadeNightjar.h FlyHardCapFor).
+ARCADE_PATH = os.path.join(PROJECT, "Content", "GroundTruthData", "Arcade", "missions_arcade.json")
+ARCADE_FLOOR_ROOT_REL = "Content/GroundTruthData/RadarFloor/arcade"
+ARCADE_CLOCK = {"factor": 1.5, "grace_s": 20.0, "leg_s": 65.0, "last_checkpoint_before_end": 0.08}
+# pace_mps: the speed the clock assumes: each aircraft's cruise (LANTERN 10 of its 14 top; PETREL 28; HALCYON 165: its par is at 211, boost). With the 1.5 factor a pilot
+# who averages two thirds of cruise still makes every checkpoint. The HUD does not show the clock yet: keep it generous until it does.
+# checkpoint_radius_m: plan-view radius of a checkpoint, wide enough for the valley or street it stands in.
+ARCADE_MISSIONS = [
+    {"mission_id": "real_lantern_manhattan", "pace_mps": 10.0, "checkpoint_radius_m": 60.0},
+    {"mission_id": "real_lantern_zion", "pace_mps": 10.0, "checkpoint_radius_m": 90.0},
+    {"mission_id": "vr_petrel_kauai_waimea", "pace_mps": 28.0, "checkpoint_radius_m": 220.0},
+    {"mission_id": "real_halcyon_lauterbrunnen", "pace_mps": 165.0, "checkpoint_radius_m": 900.0},
+]
+
+
+def _arcade_arcs(route):
+    arcs = [0.0]
+    for a, b in zip(route[:-1], route[1:]):
+        arcs.append(arcs[-1] + ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5)
+    return arcs
+
+
+def _arcade_point_at(route, arcs, s):
+    s = min(max(s, 0.0), arcs[-1])
+    i = 1
+    while i < len(arcs) - 1 and arcs[i] < s:
+        i += 1
+    span = arcs[i] - arcs[i - 1]
+    f = (s - arcs[i - 1]) / span if span > 1e-9 else 0.0
+    return [_round(route[i - 1][0] + (route[i][0] - route[i - 1][0]) * f, 1), _round(route[i - 1][1] + (route[i][1] - route[i - 1][1]) * f, 1)]
+
+
+def _arcade_checkpoints(spec, route, gate_arcs, legs_named):
+    """Checkpoints (s_m, enu_m, radius_m, bonus_s, gate_index, name) and the start clock. gate_arcs: each gate's s_m in the loader's order (sorted by s_m)."""
+    arcs = _arcade_arcs(route)
+    length, pace = arcs[-1], spec["pace_mps"]
+    legs = max(2, int(round(length / pace / ARCADE_CLOCK["leg_s"])))
+    last = length * (1.0 - ARCADE_CLOCK["last_checkpoint_before_end"])
+    cuts, used = [], set()
+    for k in range(1, legs):
+        target = length * k / legs
+        best = None
+        for i, s in enumerate(gate_arcs):
+            if i in used or s >= last or (cuts and s <= cuts[-1][0] + 0.25 * length / legs):
+                continue
+            if best is None or abs(s - target) < abs(gate_arcs[best] - target):
+                best = i
+        if best is not None and abs(gate_arcs[best] - target) <= 0.4 * length / legs:
+            used.add(best)
+            cuts.append((gate_arcs[best], best))
+        else:
+            cuts.append((target, -1))
+    bounds = [0.0] + [c[0] for c in cuts] + [length]
+    times = [(bounds[i + 1] - bounds[i]) / pace for i in range(len(bounds) - 1)]
+    clock = float(round(ARCADE_CLOCK["factor"] * times[0] + ARCADE_CLOCK["grace_s"]))
+    points = []
+    for n, (s, gate) in enumerate(cuts):
+        name = "Checkpoint %d" % (n + 1)
+        for leg in legs_named or []:
+            if leg.get("from_s_m") is not None and abs(leg["from_s_m"] - s) <= 0.2 * length / legs and leg.get("name"):
+                name = leg["name"]
+        points.append({"s_m": _round(s, 1), "enu_m": _arcade_point_at(route, arcs, s), "radius_m": spec["checkpoint_radius_m"],
+                       "bonus_s": float(round(ARCADE_CLOCK["factor"] * times[n + 1])), "gate_index": gate, "name": name})
+    return points, clock
+
+
+def build_arcade_mission(spec, booth):
+    """One long mission: the booth's entry with the arcade bake's route, frame, floor files, par, clock and checkpoints. None when the bake is not there."""
+    import copy
+    mission_id = spec["mission_id"]
+    folder_rel = "%s/%s" % (ARCADE_FLOOR_ROOT_REL, mission_id)
+    folder = os.path.join(PROJECT, folder_rel)
+    header_path = os.path.join(folder, mission_id + "_floor.json")
+    config_path = os.path.join(RADAR_TOOL, "missions_arcade", mission_id + ".json")
+    if not (os.path.isfile(header_path) and os.path.isfile(config_path)):
+        return None
+    with open(header_path, "r") as handle:
+        header = json.load(handle)
+    with open(config_path, "r") as handle:
+        config = json.load(handle)
+    files = header["files"]
+    ground = geo.HeightGrid.from_file(os.path.join(folder, files["ground"]))
+    mo = header["mesh_origin"]
+    frame = geo.EnuFrame(mo["lat"], mo["lon"], mo["height_m"])
+    bmo = booth["floor"]["header_mesh_origin"]
+    booth_frame = geo.EnuFrame(bmo["lat"], bmo["lon"], bmo["height_m"])
+    same_frame = abs(mo["lat"] - bmo["lat"]) < 1e-9 and abs(mo["lon"] - bmo["lon"]) < 1e-9
+
+    def enu(lon, lat):
+        e, n, _u = frame.llh_to_enu(lat, lon, mo["height_m"])
+        return [_round(e, 1), _round(n, 1)]
+
+    def rehost(pair):
+        """A booth point (the booth frame's ENU) in the arcade bake's frame."""
+        if same_frame:
+            return list(pair)
+        lat, lon, _h = booth_frame.enu_to_llh(pair[0], pair[1], 0.0)
+        return enu(lon, lat)
+
+    def pt(pair):
+        return {"enu_m": list(pair), "ground_abs_m": _round(_ground_at(ground, frame, pair[0], pair[1]), 2)}
+
+    route = [enu(lon, lat) for lon, lat in config["route"]["polyline_lonlat"]]
+    goal, relay = rehost(booth["goal"]["enu_m"]), rehost(booth["relay"]["enu_m"])
+    miss = ((route[-1][0] - goal[0]) ** 2 + (route[-1][1] - goal[1]) ** 2) ** 0.5
+    if miss > 6.0:
+        raise SystemExit("%s: the arcade route ends %.1f m from the booth goal (the finale must not move)" % (mission_id, miss))
+    route[-1] = list(goal)
+    length = geo.route_length_m(route)
+    heading = geo.heading_deg_from_vector(route[1][0] - route[0][0], route[1][1] - route[0][1])
+    lod0, lod1 = header["meshes"]["lod0"], header["meshes"]["lod1"]
+    cell = header["grid"]["requested_cell_m"]
+    stats = header["stats"]
+    source = header["terrain_source"]
+    par_speed = booth["route_length_m"] / booth["par_seconds"]
+    notes = config.get("arcade") or {}
+
+    gates_name = mission_id + "_gates.json"
+    gate_arcs = []
+    if os.path.isfile(os.path.join(folder, gates_name)):
+        with open(os.path.join(folder, gates_name), "r") as handle:
+            gate_arcs = sorted(float(g.get("s_m", 0.0)) for g in json.load(handle)["gates"])
+    checkpoints, clock = _arcade_checkpoints(spec, route, gate_arcs, notes.get("legs"))
+
+    doc = copy.deepcopy(booth)
+    doc["revision_note"] = "TERRAIN RUN ARCADE long mission (Scripts/world_gen_missions.py --arcade): " + notes.get("note", "") + " Booth entry: " + booth.get("revision_note", "")
+    doc["terrain_source"] = dict(booth["terrain_source"], raster="Content/GroundTruthData/RadarFloor/real/" + source["file"], raster_sha256=source.get("sha256"),
+                                 quantized_mesh_level=source.get("level"))
+    doc["origin"] = dict(booth["origin"], lat=mo["lat"], lon=mo["lon"], height_m=booth["origin"]["height_m"] if same_frame else mo["height_m"])
+    doc["terrain_box"] = {"size_m": header["grid"]["requested_box_m"], "floor_cell_m": cell, "mesh_cell_m": cell * lod0["stride"], "lod1_cell_m": cell * lod1["stride"]}
+    floor = {k: v for k, v in booth["floor"].items() if k not in ("shape", "gates_file", "corridor_file")}   # shape: the booth route's own s positions; not carried
+    floor.update({"dir": folder_rel, "header": mission_id + "_floor.json", "floor_raster": files["floor"], "ground_raster": files["ground"],
+                  "mesh_lod0": files["mesh_lod0"], "mesh_lod1": files["mesh_lod1"], "content_hash": header["content_hash"],
+                  "earth_radius_m": header["curvature"]["earth_radius_m"],
+                  "header_mesh_origin": {"lat": mo["lat"], "lon": mo["lon"], "height_m": mo["height_m"]},
+                  "anchor": {"lat": mo["lat"], "lon": mo["lon"], "height_m": mo["height_m"], "placement": "native"},
+                  "floor_abs_min_m": stats["floor_abs_m"]["min"], "floor_abs_max_m": stats["floor_abs_m"]["max"]})
+    if files.get("corridor"):
+        floor["corridor_file"] = files["corridor"]
+    else:
+        floor.pop("corridor_level_agl_m", None)
+    if gate_arcs:
+        floor["gates_file"] = gates_name
+    doc["floor"] = floor
+    doc["radar"] = _radar_block(header, header["radar"]["enu_from_mesh_origin_m"])
+    doc["start"] = dict(booth["start"], **pt(route[0]))
+    doc["start"]["heading_deg"] = _round(heading, 1)
+    if notes.get("start_agl_m"):
+        doc["start"]["agl_m"] = notes["start_agl_m"]
+    doc["goal"] = dict(booth["goal"], **pt(goal))
+    doc["relay"] = dict(booth["relay"], **pt(relay))
+    doc["route_enu_m"] = route
+    doc["route_length_m"] = _round(length, 1)
+    doc["par_seconds"] = _round(length / par_speed, 1)
+    doc["par_note"] = "ARCADE: route length %.0f m at the booth mission's par speed, %.1f m/s (the booth's %.0f m in %.1f s)." % (
+        length, par_speed, booth["route_length_m"], booth["par_seconds"])
+    doc["run_limit_s"] = clock + sum(c["bonus_s"] for c in checkpoints)
+    facts = _route_facts(folder, files, config)
+    if facts:
+        doc["route_facts"] = facts
+    else:
+        doc.pop("route_facts", None)
+    doc["arcade"] = {"long_mission": True, "clock_s": clock, "checkpoints": checkpoints, "pace_mps": spec["pace_mps"],
+                     "clock_rule": "start clock = %.1f x the first leg at pace + %.0f s; each checkpoint adds %.1f x the next leg at pace; run_limit_s is their sum" % (
+                         ARCADE_CLOCK["factor"], ARCADE_CLOCK["grace_s"], ARCADE_CLOCK["factor"]),
+                     "seconds_at_pace": _round(length / spec["pace_mps"], 1), "gates": len(gate_arcs), "legs": notes.get("legs"),
+                     "booth": {"route_length_m": booth["route_length_m"], "par_seconds": booth["par_seconds"], "run_limit_s": booth.get("run_limit_s")},
+                     "bake_config": "Tools/radar_floor/missions_arcade/%s.json" % mission_id}
+    return doc
+
+
+def build_arcade_document():
+    with open(CONFIG_PATH, "r") as handle:
+        booth_missions = {m["mission_id"]: m for m in json.load(handle)["missions"]}
+    missions = []
+    for spec in ARCADE_MISSIONS:
+        booth = booth_missions.get(spec["mission_id"])
+        doc = build_arcade_mission(spec, booth) if booth else None
+        if doc is None:
+            sys.stderr.write("arcade: %s has no arcade bake (or no booth entry); it keeps its booth mission\n" % spec["mission_id"])
+            continue
+        missions.append(doc)
+    return {
+        "schema": "groundtruth.missions_arcade/1",
+        "label": REAL_LABEL,
+        "generated_by": "Scripts/world_gen_missions.py --arcade --write (edit ARCADE_MISSIONS / ARCADE_CLOCK there, or re-bake a route under Tools/radar_floor, then --arcade --write)",
+        "note": "TERRAIN RUN ARCADE long missions. An overlay: each entry replaces the entry of Config/missions.json with the same mission_id in the arcade build "
+                "(Source/GroundTruth/Arcade/GTArcadeMissions.h). Config/missions.json itself is the booth's and is not changed.",
+        "missions": missions,
+    }
+
 
 def build_document():
     return {
@@ -654,28 +864,35 @@ def main(argv=None):
     group.add_argument("--print", dest="show", action="store_true")
     group.add_argument("--splice", metavar="MISSION_ID", help="rebuild one real mission (e.g. HALCYON_MISSIONS) and splice it into Config/missions.json")
     parser.add_argument("--replace", metavar="OLD_ID", help="with --splice: the entry to replace (default: the same id)")
+    parser.add_argument("--arcade", action="store_true",
+                        help="TERRAIN RUN ARCADE: work on Content/GroundTruthData/Arcade/missions_arcade.json (the long missions' overlay) instead of Config/missions.json")
     args = parser.parse_args(argv)
     if args.splice:
+        if args.arcade:
+            parser.error("--splice edits Config/missions.json; it cannot be combined with --arcade")
         return splice(args.splice, args.replace)
-    text = render(build_document())
+    path = ARCADE_PATH if args.arcade else CONFIG_PATH
+    text = render(build_arcade_document() if args.arcade else build_document())
     if args.show:
         sys.stdout.write(text)
         return 0
     if args.write:
-        with open(CONFIG_PATH, "w") as handle:
+        if args.arcade:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as handle:
             handle.write(text)
-        print("wrote %s (%d bytes)" % (CONFIG_PATH, len(text)))
+        print("wrote %s (%d bytes)" % (path, len(text)))
         return 0
     try:
-        with open(CONFIG_PATH, "r") as handle:
+        with open(path, "r") as handle:
             current = handle.read()
     except OSError as error:
-        print("cannot read %s: %s" % (CONFIG_PATH, error))
+        print("cannot read %s: %s" % (path, error))
         return 1
     if current != text:
-        print("DRIFT: %s differs from the generator output; run --write" % CONFIG_PATH)
+        print("DRIFT: %s differs from the generator output; run %s--write" % (path, "--arcade " if args.arcade else ""))
         return 1
-    print("OK: %s matches the generator" % CONFIG_PATH)
+    print("OK: %s matches the generator" % path)
     return 0
 
 

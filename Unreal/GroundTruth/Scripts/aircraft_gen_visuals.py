@@ -140,8 +140,19 @@ def build():
     }
 
 
+def keep_hand_added(doc, path=None):
+    """TERRAIN RUN ARCADE (2026-12-07): an aircraft that is in the file on disk but is not made here (WREN, the Cesium camera quad: its entry
+    comes from Scripts/aircraft_prep_wren.py and its own model, not from the FOB assembly files) is carried over unchanged, after the
+    generated ones, so a re-run never drops it and --check still passes."""
+    path = path or OUT
+    if os.path.exists(path):
+        for name, entry in json.load(open(path)).get("aircraft", {}).items():
+            doc["aircraft"].setdefault(name, entry)
+    return doc
+
+
 def main(argv):
-    text = json.dumps(build(), indent=1) + "\n"
+    text = json.dumps(keep_hand_added(build()), indent=1) + "\n"
     if "--check" in argv:
         same = os.path.exists(OUT) and open(OUT).read() == text
         print("RESULT", "OK" if same else "FAIL (file differs)")

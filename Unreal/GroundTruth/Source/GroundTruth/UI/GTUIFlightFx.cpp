@@ -100,7 +100,7 @@ void FGTUIScreenKit::DrawFlightFx()
 	// ---- lightweight Ace Combat HUD layer (fixed-wing only: FPV, subtle artificial horizon, bank ticks, G readout)
 	// [Gemini GEM-UI] Crisp low-opacity flight-instrument cues driven by live Pitch/Roll/G/FPM telemetry.
 	const EGTAircraftId ActiveAircraft = ResolveAircraft(S);
-	const bool bMultirotor = (ActiveAircraft == EGTAircraftId::Lantern || ActiveAircraft == EGTAircraftId::Moth);
+	const bool bMultirotor = (ActiveAircraft == EGTAircraftId::Lantern || ActiveAircraft == EGTAircraftId::Moth || ActiveAircraft == EGTAircraftId::Wren);
 	if (L.bClockRunning && !L.bCrashed && !bMultirotor && !L.bFirstPerson)   // first person draws the full HUD below instead
 	{
 		const FRgba HudCyan = WithAlpha(Cyan, 0.42f);

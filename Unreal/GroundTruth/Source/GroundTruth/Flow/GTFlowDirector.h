@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 
+#include "Arcade/GTArcadeUnlocks.h"
 #include "Audio/GTFlightAudio.h"
 #include "Cameras/GTCinematicShots.h"
 #include "Flight/GTRoutePilot.h"
@@ -60,6 +61,8 @@ public:
 
 	// IGTFlowSnapshotSource
 	virtual const FGTFlowSnapshot& GetSnapshot() const override { return Snapshot; }
+	/** ARCADE: the play mode the visitor confirmed on the mode cards (Single Player until they confirm another). Read by ghost racing (Arcade/GTArcadeGhostSubsystem.cpp). */
+	EGTPlayMode GetPlayMode() const { return Flow.GetPlayMode(); }
 
 	// IGTUIInputSink (UI/GTUIInput.h): the UI reports a hover or a click or touch on one of its targets; each becomes exactly the loop input
 	// the gamepad or keyboard gives for it (Flow/GTUIInputAdapter.h). The click-through autopilot calls these same two functions.
@@ -304,4 +307,53 @@ private:
 	bool bSettingsOpen = false;
 	int32 SettingsCursor = 0;
 	bool bSettingsDirty = false;
+
+	// ---- TERRAIN RUN ARCADE: Free Fly and the Versus preview (all of it in Flow/GTFlowDirectorFreeFly.cpp; the hooks in GTFlowDirector.cpp are one line each) ----
+	/** BeginPlay, once the flow is configured: -GTArcadeVersusPreview, -GTArcadeLockPreview=<aircraft>, -GTArcadeBallTest=<x>:<y>:<start>:<seconds>, -GTArcadeBallScale=<f>. */
+	void BeginFreeFly();
+	/** Every input poll. On the Free Fly globe the trackball (the mouse's travel) turns the globe and any of its buttons picks the place. */
+	void PollFreeFlyInput(const APlayerController* Controller, float RealDt, FGTFlowInput& Input);
+	/** Before the flow ticks: where the globe on screen is centred, and whether anybody is at the controls (a free flight nobody flies returns to the Wall). */
+	void FillFreeFlyHost(const APlayerController* Controller, FGTFlowHostStatus& Host) const;
+	/** The aircraft select was confirmed: builds the free flight's mission at the chosen place for the chosen aircraft and hands it to the pawn (in place of LoadMissionForSelection). */
+	void LoadFreeFlyMission();
+	/** After the flow ticked: a free flight ended, or the Free Fly session is over after one (the mission the pawn held before comes back). */
+	void UpdateFreeFly(const FGTFlowEvents& Events);
+	/** The globe's centre in a Free Fly session; false = not one (the mission list's rule applies). */
+	bool UpdateFreeFlyGlobeCenter(float DeltaSeconds);
+	/** The places' pins through the camera that renders the frame, into Snapshot.FreeFly (the globe stage only). */
+	void FillFreeFlyPins();
+	/** The arcade's globe screens (the mode cards, the mission list, the Free Fly globe, the Brief before its mission is loaded) light the side of the world that faces the viewer:
+	 *  the level's own sun stands where the last loaded mission has it, so half of the world's places, and the missions in Europe, would be picked in the dark. The sky's own sun
+	 *  is back the moment a mission loads (the Drop). */
+	void UpdateGlobeMenuSun();
+	bool bGlobeSunTurned = false;
+	/** The aircraft select streams the chosen place's start area before the Drop loads it; true = a Free Fly stage is up (the mission list's prestream stays out of it). */
+	bool UpdateFreeFlyPrestream(UWorld* World);
+	/** Picture only: Cesium OSM Buildings while a free flight is at a place that is a city. Never flown against, never sampled. */
+	void SetFreeFlyBuildings(bool bWanted);
+	/** The mission the pawn held before the first free flight replaced it: put back when the Free Fly session is over (the mode cards or the Wall), so every other mode starts as it always has. */
+	std::string FreeFlyRestoreAircraft, FreeFlyRestoreMissionId;
+	TWeakObjectPtr<class ACesium3DTileset> FreeFlyBuildings;
+	/** The trackball: counts gathered while it is not yet turning the globe (a resting ball on a shaking cabinet reports one now and then), and how long it has been still. */
+	double BallPendingX = 0.0, BallPendingY = 0.0, BallPendingSeconds = 0.0, BallStillSeconds = 1000.0;
+	double BallScale = 1.0;
+	/** -GTArcadeBallTest: a ball rolled by the command line (design pixels a second, from Start seconds into the globe stage, for Seconds), for the packaged checks. */
+	double BallTestX = 0.0, BallTestY = 0.0, BallTestStart = 0.0, BallTestSeconds = 0.0;
+
+	// ---- TERRAIN RUN ARCADE: the session unlock of the fifth aircraft, NIGHTJAR (all of it in Flow/GTFlowDirectorUnlocks.cpp; the hooks in GTFlowDirector.cpp are one line each) ----
+	/** The unlock's launch switch (-GTArcadeUnlocked) and its starting state, after the reset and before the mission list is built. */
+	void BeginUnlocks();
+	/** The flow's events against the rule (Arcade/GTArcadeUnlocks.h): a session starts, a flight's result is known, the result screen is left for the cards, the session ends.
+	 *  Called after the result is captured and the board row recorded. */
+	void UpdateUnlocks(const FGTFlowEvents& Events);
+	/** What a change of the lock changes elsewhere: the Free Fly roster's tile, the mission list's row, the attract flight's skip. */
+	void ApplyUnlockState();
+	/** The locked aircraft's card in Snapshot.Aircraft, or -1 when this run does not offer it. */
+	int32 UnlockCardIndex() const;
+	/** True while the aircraft is behind the lock (its mission row is listed LOCKED and cannot be chosen). */
+	bool IsCardLocked(EGTAircraftId Id) const;
+	GTArcade::FUnlockSession UnlockSession;
+	bool bUnlockPreview = false;     // -GTArcadeUnlocked: every session starts with the jet unlocked (a check of the jet without an ACE RUN first)
+	bool bUnlockJetFlown = false;    // the unattended autopilot flies the unlocked jet once, then lets the session end
 };

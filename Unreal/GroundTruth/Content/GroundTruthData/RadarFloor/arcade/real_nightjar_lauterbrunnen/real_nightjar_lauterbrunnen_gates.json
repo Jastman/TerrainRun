@@ -1,0 +1,370 @@
+{
+ "schema": "groundtruth.gates/1",
+ "mission_id": "real_nightjar_lauterbrunnen",
+ "aircraft_id": "NIGHTJAR",
+ "count": 17,
+ "radius_m": 220.0,
+ "cruise_speed_mps": 400.0,
+ "note": "ARCADE high run. Gates on the baked route line at the DESIGNED flight height (arcade_nightjar_route.py FLIGHT_PROFILE: 3000 to 3852 m, at least 250 m above the highest ground within 500 m of the line); optional, missing one never ends the run. Written by Tools/radar_floor/arcade_nightjar_route.py.",
+ "pass_test": "A path segment From->To passes a gate (centre C, radius_m R) when the closest approach of the segment to C is within R (3-D, mesh ENU metres). Gates are taken in order.",
+ "gates": [
+  {
+   "id": 1,
+   "s_m": 2600.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1109.17,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    -6000.01,
+    1477.66,
+    933.85
+   ],
+   "forward_unit": [
+    1.0,
+    0.0002,
+    0.0
+   ],
+   "lon": 7.861726,
+   "lat": 46.593262,
+   "ground_m": 1890.83,
+   "height_abs_m": 3000.0
+  },
+  {
+   "id": 2,
+   "s_m": 5800.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1915.02,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    -2799.97,
+    1477.59,
+    933.85
+   ],
+   "forward_unit": [
+    1.0,
+    0.0003,
+    0.0
+   ],
+   "lon": 7.903468,
+   "lat": 46.593284,
+   "ground_m": 1084.98,
+   "height_abs_m": 3000.0
+  },
+  {
+   "id": 3,
+   "s_m": 9000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 712.74,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    400.0,
+    1477.56,
+    933.85
+   ],
+   "forward_unit": [
+    1.0,
+    0.0003,
+    0.0
+   ],
+   "lon": 7.945218,
+   "lat": 46.593287,
+   "ground_m": 2287.26,
+   "height_abs_m": 3000.0
+  },
+  {
+   "id": 4,
+   "s_m": 12200.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1207.16,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    3599.99,
+    1477.62,
+    933.85
+   ],
+   "forward_unit": [
+    1.0,
+    0.0006,
+    0.0
+   ],
+   "lon": 7.986965,
+   "lat": 46.593279,
+   "ground_m": 1792.84,
+   "height_abs_m": 3000.0
+  },
+  {
+   "id": 5,
+   "s_m": 15400.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1116.77,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    6684.13,
+    2077.29,
+    979.4
+   ],
+   "forward_unit": [
+    0.8401,
+    0.5424,
+    0.0
+   ],
+   "lon": 8.027207,
+   "lat": 46.598648,
+   "ground_m": 1928.78,
+   "height_abs_m": 3045.55
+  },
+  {
+   "id": 6,
+   "s_m": 18600.0,
+   "offset_m": 0.0,
+   "height_agl_m": 2054.33,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    8361.09,
+    4689.08,
+    1047.2
+   ],
+   "forward_unit": [
+    0.1441,
+    0.9896,
+    0.0
+   ],
+   "lon": 8.049148,
+   "lat": 46.622123,
+   "ground_m": 1059.02,
+   "height_abs_m": 3113.35
+  },
+  {
+   "id": 7,
+   "s_m": 21800.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1243.08,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    7508.72,
+    7674.6,
+    1114.99
+   ],
+   "forward_unit": [
+    -0.6473,
+    0.7622,
+    0.0
+   ],
+   "lon": 8.038056,
+   "lat": 46.648976,
+   "ground_m": 1938.06,
+   "height_abs_m": 3181.14
+  },
+  {
+   "id": 8,
+   "s_m": 25000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1071.81,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    4700.83,
+    8997.24,
+    1182.74
+   ],
+   "forward_unit": [
+    -0.9999,
+    0.0135,
+    0.0
+   ],
+   "lon": 8.001399,
+   "lat": 46.660893,
+   "ground_m": 2177.08,
+   "height_abs_m": 3248.89
+  },
+  {
+   "id": 9,
+   "s_m": 28200.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1164.95,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    1500.84,
+    8997.57,
+    1249.47
+   ],
+   "forward_unit": [
+    -1.0,
+    -0.0007,
+    0.0
+   ],
+   "lon": 7.959603,
+   "lat": 46.660911,
+   "ground_m": 2150.67,
+   "height_abs_m": 3315.62
+  },
+  {
+   "id": 10,
+   "s_m": 31400.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1387.16,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    -1645.06,
+    8646.09,
+    1303.98
+   ],
+   "forward_unit": [
+    -0.8962,
+    -0.4437,
+    0.0
+   ],
+   "lon": 7.918514,
+   "lat": 46.657752,
+   "ground_m": 1982.97,
+   "height_abs_m": 3370.13
+  },
+  {
+   "id": 11,
+   "s_m": 34600.0,
+   "offset_m": 0.0,
+   "height_agl_m": 2718.01,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    -3490.05,
+    6175.91,
+    1345.54
+   ],
+   "forward_unit": [
+    -0.1699,
+    -0.9855,
+    0.0
+   ],
+   "lon": 7.894426,
+   "lat": 46.635542,
+   "ground_m": 693.68,
+   "height_abs_m": 3411.69
+  },
+  {
+   "id": 12,
+   "s_m": 37800.0,
+   "offset_m": 0.0,
+   "height_agl_m": 2585.18,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    -2586.45,
+    3224.28,
+    1398.84
+   ],
+   "forward_unit": [
+    0.6425,
+    -0.7663,
+    0.0
+   ],
+   "lon": 7.906243,
+   "lat": 46.608996,
+   "ground_m": 879.81,
+   "height_abs_m": 3464.99
+  },
+  {
+   "id": 13,
+   "s_m": 41000.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1940.72,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    -529.57,
+    772.92,
+    1552.29
+   ],
+   "forward_unit": [
+    0.6425,
+    -0.7663,
+    0.0
+   ],
+   "lon": 7.933092,
+   "lat": 46.586951,
+   "ground_m": 1677.72,
+   "height_abs_m": 3618.44
+  },
+  {
+   "id": 14,
+   "s_m": 44200.0,
+   "offset_m": 0.0,
+   "height_agl_m": 1742.43,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    1527.32,
+    -1678.45,
+    1708.53
+   ],
+   "forward_unit": [
+    0.6429,
+    -0.766,
+    0.0
+   ],
+   "lon": 7.959914,
+   "lat": 46.564904,
+   "ground_m": 2032.25,
+   "height_abs_m": 3774.68
+  },
+  {
+   "id": 15,
+   "s_m": 46700.0,
+   "offset_m": 0.0,
+   "height_agl_m": 356.51,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    3131.58,
+    -3595.82,
+    1780.62
+   ],
+   "forward_unit": [
+    0.6161,
+    -0.7876,
+    0.0
+   ],
+   "lon": 7.980809,
+   "lat": 46.547663,
+   "ground_m": 3490.26,
+   "height_abs_m": 3846.77,
+   "note": "the Jungfraujoch, between the Moench and the Jungfrau"
+  },
+  {
+   "id": 16,
+   "s_m": 49250.0,
+   "offset_m": 0.0,
+   "height_agl_m": 574.22,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    4644.18,
+    -5648.75,
+    1567.89
+   ],
+   "forward_unit": [
+    0.5928,
+    -0.8054,
+    0.0
+   ],
+   "lon": 8.000504,
+   "lat": 46.529193,
+   "ground_m": 3059.82,
+   "height_abs_m": 3634.04
+  },
+  {
+   "id": 17,
+   "s_m": 51800.0,
+   "offset_m": 0.0,
+   "height_agl_m": 534.23,
+   "radius_m": 220.0,
+   "position_enu_m": [
+    6154.67,
+    -7703.18,
+    1319.97
+   ],
+   "forward_unit": [
+    0.5926,
+    -0.8055,
+    0.0
+   ],
+   "lon": 8.020158,
+   "lat": 46.510706,
+   "ground_m": 2851.89,
+   "height_abs_m": 3386.12
+  }
+ ]
+}

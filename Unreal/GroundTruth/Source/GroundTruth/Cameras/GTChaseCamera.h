@@ -87,12 +87,27 @@ inline FGTChaseCameraSettings GTChaseCameraSettingsFor(EGTAircraftId Id)
 		S.DistanceM = 4.5; S.HeightM = 1.4; S.LookAheadM = 7.0; S.DirectionLagSeconds = 0.35; S.BaseFovDegrees = 80.0; S.SpeedExtraFovDegrees = 8.0; S.FullFovSpeedMps = 18.0; S.MinGroundClearanceM = 1.5;
 		S.VerticalLagSeconds = 0.25; S.MaxVerticalLagM = 1.5; S.bTrackHeadingOnly = true;
 		break;
+	case EGTAircraftId::Wren:
+		// TERRAIN RUN ARCADE (2026-12-07): the 0.30 m camera quad at true size, so the camera sits LANTERN's 2.9 airframe widths back scaled to it (1.15 m, was 4 m for a
+		// 1.4 m hexacopter) and it fills about the same share of the frame; the height, look-ahead and vertical lag shrink in the same proportion. The ground clearance
+		// does not shrink that far (0.8 m, not 0.43 m): the flight ground is a 2.5 m raster and the drawn terrain differs from it by decimetres.
+		S.DistanceM = 1.15; S.HeightM = 0.34; S.LookAheadM = 2.6; S.DirectionLagSeconds = 0.14; S.BaseFovDegrees = 80.0; S.SpeedExtraFovDegrees = 9.0; S.FullFovSpeedMps = 50.0; S.MinGroundClearanceM = 0.8;
+		S.VerticalLagSeconds = 0.15; S.MaxVerticalLagM = 0.4; S.bTrackHeadingOnly = true;
+		break;
 	case EGTAircraftId::Halcyon:
 		// [Gemini GEM-FLIGHT] Fix -10 deg counter-roll (MaxVisualBankDegrees 70 -> 88, VisualRollScale 1.3 -> 1.05), closer Ace Combat framing, G pullback & turn swing.
 		S.DistanceM = 16.0; S.HeightM = 3.4; S.LookAheadM = 50.0; S.DirectionLagSeconds = 0.22; S.BaseFovDegrees = 74.0; S.SpeedExtraFovDegrees = 16.0; S.FovMinSpeedMps = 120.0; S.FullFovSpeedMps = 240.0; S.MinGroundClearanceM = 6.0;
 		S.DistanceSpeedExtraM = 2.8; S.VerticalLagSeconds = 0.35; S.MaxVerticalLagM = 12.0;
 		S.RollFollow = 0.35; S.VisualRollScale = 1.05; S.MaxVisualBankDegrees = 88.0;
 		S.AircraftBelowCentreDegrees = 5.5; S.GExtraDistanceM = 1.8; S.TurnSwingFraction = 0.14;
+		break;
+	case EGTAircraftId::Nightjar:
+		// TERRAIN RUN ARCADE (2026-12-07): the 20.7 m unlock jet. HALCYON's framing scaled by the airframe (1.75 body lengths back), the speed FOV over its own range
+		// (300 to 560 m/s). Not yet judged by eye in flight.
+		S.DistanceM = 36.0; S.HeightM = 7.6; S.LookAheadM = 110.0; S.DirectionLagSeconds = 0.22; S.BaseFovDegrees = 74.0; S.SpeedExtraFovDegrees = 16.0; S.FovMinSpeedMps = 300.0; S.FullFovSpeedMps = 560.0; S.MinGroundClearanceM = 10.0;
+		S.DistanceSpeedExtraM = 6.0; S.VerticalLagSeconds = 0.35; S.MaxVerticalLagM = 26.0;
+		S.RollFollow = 0.35; S.VisualRollScale = 1.0; S.MaxVisualBankDegrees = 88.0;
+		S.AircraftBelowCentreDegrees = 5.5; S.GExtraDistanceM = 4.0; S.TurnSwingFraction = 0.14;
 		break;
 	case EGTAircraftId::Petrel:
 	default:

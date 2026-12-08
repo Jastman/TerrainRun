@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -163,6 +164,17 @@ public:
 	double GetDistanceToGoalM() const;
 	int GetContacts() const { return Contacts; }
 	double GetDistanceFlownM() const { return DistanceFlownM; }
+	/** TERRAIN RUN ARCADE, longer missions (FGTMissionSpec::Checkpoints, ClockSeconds): the checkpoints passed so far (the next live one is that index), whether the goal
+	 *  counts yet (always, without checkpoints), and the countdown clock: its limit so far (the start clock plus the bonuses earned), the seconds left, and the last
+	 *  checkpoint's time and bonus for a "+N s" flash (-1 before the first). Without a clock (the booth) HasClock is false and the seconds left read 0. */
+	int GetCheckpointCount() const { return static_cast<int>(Mission.Checkpoints.size()); }
+	int GetCheckpointsPassed() const { return CheckpointsPassed; }
+	bool IsGoalArmed() const { return CheckpointsPassed >= GetCheckpointCount(); }
+	bool HasClock() const { return Mission.ClockSeconds > 0.0; }
+	double GetClockLimitSeconds() const { return ClockLimitSeconds; }
+	double GetClockRemainingSeconds() const { return HasClock() ? std::max(0.0, ClockLimitSeconds - GetElapsedSeconds()) : 0.0; }
+	double GetLastCheckpointSeconds() const { return LastCheckpointSeconds; }
+	double GetLastCheckpointBonusSeconds() const { return LastCheckpointBonusSeconds; }
 	/** Fraction of the aircraft's turn rate currently used is not exposed; use the model's load factor instead. */
 	double GetLoadFactor() const { return Model.GetLoadFactor(); }
 	/** [Gemini GEM-FLIGHT] Flight telemetry getters for HUD, audio and haptics. */
@@ -200,6 +212,10 @@ private:
 	double Accumulator = 0.0;
 	int Contacts = 0;
 	double DistanceFlownM = 0.0;
+	int CheckpointsPassed = 0;
+	double ClockLimitSeconds = 0.0;
+	double LastCheckpointSeconds = -1.0;
+	double LastCheckpointBonusSeconds = 0.0;
 	double LastVerticalCommandMps = std::numeric_limits<double>::quiet_NaN();   // after bank scaling; slew-limited by Spec.MaxVerticalAccelMps2
 	bool bContactThisTick = false;
 	const FGTCorridor* Corridor = nullptr;

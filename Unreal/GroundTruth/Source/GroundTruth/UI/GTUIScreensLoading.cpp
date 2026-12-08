@@ -126,7 +126,7 @@ void FGTUIScreenKit::Loading()
 	}
 	else
 	{
-		P.Label(TEXT("Loading mission"), FVector2f(58.0f, 330.0f));
+		P.Label(S.Session.bFreeFly ? TEXT("Loading") : TEXT("Loading mission"), FVector2f(58.0f, 330.0f));   // ARCADE Free Fly has no mission: the place's name follows
 		const FString Name = U(L.MissionName).ToUpper();
 		const TArray<FString> Lines = P.Wrap(Name, EGTUIFont::Display, 120.0f, 1280.0f);
 		float Yn = 372.0f;
@@ -150,7 +150,7 @@ void FGTUIScreenKit::Loading()
 		const float In = SmoothStep(Clamp01(Frac / 0.16f));
 		const float Out = (Cur == 2 || bAllDone) ? 1.0f : SmoothStep(Clamp01((1.0f - Frac) / 0.16f));
 		const float WordA = bAllDone ? 1.0f : FMath::Min(In, Out);
-		P.Label(FString(GTUIStepText(Cur, L.bLaunch, bHasBuildings, Shown)).ToUpper(), FVector2f(GTUILoadBarX, GTUILoadBarY - 52.0f + 7.0f * (1.0f - WordA)), WithAlpha(Label, WordA));
+		P.Label(FString(GTUIStepText(Cur, L.bLaunch || S.Session.bFreeFly, bHasBuildings, Shown)).ToUpper(), FVector2f(GTUILoadBarX, GTUILoadBarY - 52.0f + 7.0f * (1.0f - WordA)), WithAlpha(Label, WordA));   // ARCADE Free Fly: no route to prepare, so the first words are the app start's
 	}
 	P.Text(FString::Printf(TEXT("%d%%"), FMath::Clamp(FMath::FloorToInt(Shown * 100.0f + 0.001f), 0, 100)), EGTUIFont::Mono, 28.0f,
 		FVector2f(GTUILoadBarX + GTUILoadBarW, GTUILoadBarY - 56.0f), White, EGTUIAlign::Right, 0.04f);
@@ -223,7 +223,7 @@ void FGTUIScreenKit::Launch()
 
 	Enter(0);
 	const FString Aircraft = S.Mission.bValid ? U(S.Mission.AircraftName) : FString();
-	P.Label(bCounting ? TEXT("Mission starts in") : TEXT("Pre-flight"), FVector2f(58.0f, 54.0f));
+	P.Label(bCounting ? (S.Session.bFreeFly ? TEXT("Flight starts in") : TEXT("Mission starts in")) : TEXT("Pre-flight"), FVector2f(58.0f, 54.0f));   // ARCADE Free Fly has no mission
 	if (S.Mission.bValid)
 	{
 		P.Text((Aircraft + TEXT(" ") + U(kMiddleDot) + TEXT(" ") + U(VisitorMissionName(S))).ToUpper(), EGTUIFont::Display, 72.0f, FVector2f(58.0f, 82.0f), White, EGTUIAlign::Left, 0.0f, true);
@@ -234,6 +234,7 @@ void FGTUIScreenKit::Launch()
 		// The takeoff beat: four checks tick off in turn, driven by the readiness the controller reports.
 		Enter(1);
 		const TCHAR* Checks[4] = { TEXT("Terrain loaded"), TEXT("Route loaded"), TEXT("Flight systems"), TEXT("Mission ready") };   // 2026-11-19 freeze: was "Radar link"
+		if (S.Session.bFreeFly) { Checks[1] = TEXT("Aircraft loaded"); Checks[3] = TEXT("Ready to fly"); }   // ARCADE Free Fly: there is no route and no mission
 		float Y = 690.0f;
 		for (int32 I = 0; I < 4; ++I)
 		{

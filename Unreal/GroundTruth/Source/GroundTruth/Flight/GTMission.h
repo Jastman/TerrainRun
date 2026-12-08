@@ -15,6 +15,24 @@ struct FGTRoutePoint
 };
 
 /**
+ * TERRAIN RUN ARCADE, longer missions (ARCADE.md feature 8): a mid-run checkpoint. A circle on the plan view, passed with the goal's own segment test, in route order
+ * (only the next one is live). Passing it adds BonusSeconds to the run's countdown clock (FGTMissionSpec::ClockSeconds), and the goal counts only after the last one,
+ * so a long course cannot be cut short. The booth's missions have none and fly exactly as before.
+ */
+struct FGTCheckpoint
+{
+	double EastM = 0.0;
+	double NorthM = 0.0;
+	double RadiusM = 100.0;
+	/** Seconds this checkpoint adds to the countdown clock (the time bonus). */
+	double BonusSeconds = 0.0;
+	/** Arc length along the route, metres, and the gate that stands at the checkpoint (-1: none): for the HUD and the map, never for the pass test. */
+	double SM = 0.0;
+	int GateIndex = -1;
+	std::string Name;
+};
+
+/**
  * One mission, as data keyed by aircraft id (LANTERN, PETREL or HALCYON each get their own; MOTH is the spare). The editor
  * fills this from Config/missions.json (WS4); tests fill it from synthetic valleys. Heights are absolute elevation.
  */
@@ -59,6 +77,14 @@ struct FGTMissionSpec
 	std::vector<FGTGate> Gates;
 	/** Track sample interval in fixed ticks (12 ticks = 10 Hz). */
 	uint32_t TrackSampleIntervalTicks = 12;
+	/** TERRAIN RUN ARCADE, Free Fly (Arcade/GTArcadeFreeFlyMission.h): a flight with no goal, no par and no clock at a preset place. The flag rides with the mission into the run
+	 *  (FGTFlightRun::GetMission()), so the flight, the HUD and the scoring can tell a free flight from a mission. Today it only turns crashes off (the ground bounces). */
+	bool bFreeFly = false;
+	/** TERRAIN RUN ARCADE, longer missions (ARCADE.md feature 8): mid-run checkpoints in route order (see FGTCheckpoint). Empty: none, and the goal is live from the start. */
+	std::vector<FGTCheckpoint> Checkpoints;
+	/** The countdown clock at the start, seconds; each checkpoint passed adds its BonusSeconds, and the run times out when the clock runs down. 0 (the booth): no countdown,
+	 *  only RunLimitSeconds. RunLimitSeconds stays the hard limit and should be the clock plus every bonus (the flow's own Fly cap follows it). */
+	double ClockSeconds = 0.0;
 };
 
 /** The assist mode a run of this mission uses: Off when bTerrainAssist is false, the aircraft's default for Auto, else the mission's. */

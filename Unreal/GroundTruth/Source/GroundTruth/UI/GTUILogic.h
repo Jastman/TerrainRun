@@ -95,7 +95,7 @@ namespace GTUI
 	inline constexpr const char* kMiddleDot = "\xC2\xB7";
 
 	// ---- aircraft glyph and difficulty (the Choose mission list; Jake, 2026-11-29) ----------------------------------------------
-	enum class EAircraftGlyph : uint8_t { Hexacopter, FixedWingProp, FixedWingJet };
+	enum class EAircraftGlyph : uint8_t { Hexacopter, FixedWingProp, FixedWingJet, Quadcopter };   // Quadcopter: WREN (ARCADE, 2026-12-07), added last so the older values keep theirs
 	inline bool NameIs(const std::string& Name, const char* Upper)
 	{
 		size_t I = 0;
@@ -110,14 +110,15 @@ namespace GTUI
 	inline EAircraftGlyph AircraftGlyphOf(const std::string& Name)
 	{
 		if (NameIs(Name, "PETREL")) { return EAircraftGlyph::FixedWingProp; }
-		if (NameIs(Name, "HALCYON")) { return EAircraftGlyph::FixedWingJet; }
+		if (NameIs(Name, "HALCYON") || NameIs(Name, "NIGHTJAR")) { return EAircraftGlyph::FixedWingJet; }   // ARCADE: NIGHTJAR, the unlock jet, shares the jet icon
+		if (NameIs(Name, "WREN")) { return EAircraftGlyph::Quadcopter; }   // ARCADE: the camera quad has its own four-rotor icon
 		return EAircraftGlyph::Hexacopter;
 	}
 	/** "EASY", "MEDIUM" or "HARD" for the mission list, by aircraft: the hover-and-strafe multirotors are easy, the propeller wing (it banks to turn and never
 	 *  hovers) is medium, the fast jet is hard. */
 	inline const char* DifficultyOf(const std::string& Name)
 	{
-		if (NameIs(Name, "HALCYON")) { return "HARD"; }
+		if (NameIs(Name, "HALCYON") || NameIs(Name, "NIGHTJAR")) { return "HARD"; }
 		if (NameIs(Name, "PETREL")) { return "MEDIUM"; }
 		return "EASY";
 	}

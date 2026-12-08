@@ -501,6 +501,115 @@
     "spool_seconds": 0.2,
     "exponent": 1.0
    }
+  },
+  "WREN": {
+   "source_model": "SM_Wren_Body",
+   "note": "TERRAIN RUN ARCADE: the Cesium camera quad (Jake's CesiumDrone.zip, consumerDrone.glb), a folding consumer quadcopter with Cesium branding, at true size: 0.30 m across the propeller tips. Not an FOB model and not written by aircraft_gen_visuals.py: Scripts/aircraft_prep_wren.py (Blender) cut the model's one propeller mesh into four rotors and wrote the hub positions and the spin directions (read from the blade pitch); Scripts/aircraft_import_wren.py imported it.",
+   "visual_scale": 1.0,
+   "length_m": 0.2705,
+   "span_m": 0.3,
+   "body": {
+    "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Wren_Body/StaticMeshes/SM_Wren_Body.SM_Wren_Body",
+    "location_cm": [
+     0,
+     0,
+     0
+    ]
+   },
+   "rotors": [
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Wren_Prop_FL/StaticMeshes/SM_Wren_Prop_FL.SM_Wren_Prop_FL",
+     "location_cm": [
+      7.992,
+      -10.85,
+      2.854
+     ],
+     "rotation_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "spin": -1
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Wren_Prop_FR/StaticMeshes/SM_Wren_Prop_FR.SM_Wren_Prop_FR",
+     "location_cm": [
+      7.992,
+      10.85,
+      2.854
+     ],
+     "rotation_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "spin": 1
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Wren_Prop_RL/StaticMeshes/SM_Wren_Prop_RL.SM_Wren_Prop_RL",
+     "location_cm": [
+      -7.992,
+      -9.926,
+      -0.032
+     ],
+     "rotation_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "spin": 1
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Wren_Prop_RR/StaticMeshes/SM_Wren_Prop_RR.SM_Wren_Prop_RR",
+     "location_cm": [
+      -7.992,
+      9.926,
+      -0.032
+     ],
+     "rotation_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "spin": -1
+    }
+   ],
+   "prop_spin": {
+    "idle_rpm": 240,
+    "max_rpm": 600,
+    "blades": 2,
+    "spool_seconds": 0.2,
+    "exponent": 1.0
+   }
+  },
+  "NIGHTJAR": {
+   "source_model": "SM_Jet_Nightjar",
+   "note": "TERRAIN RUN ARCADE: NIGHTJAR, the session-unlock jet (Arcade/GTArcadeUnlocks.h): a 20.7 m supersonic high-altitude aircraft, twin engines, no propellers. An original design built procedurally in Blender by ArtSource/Aircraft/Nightjar/build_nightjar.py; not an FOB model and not written by aircraft_gen_visuals.py. Scripts/aircraft_import_nightjar.py imported it (bounds and material slots checked against ArtSource/Aircraft/Nightjar/nightjar_meshes.json). No moving surfaces yet.",
+   "visual_scale": 1.0,
+   "length_m": 20.73,
+   "span_m": 9.2,
+   "body": {
+    "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Jet_Nightjar/StaticMeshes/SM_Jet_Nightjar.SM_Jet_Nightjar",
+    "location_cm": [
+     0,
+     0,
+     0
+    ]
+   },
+   "ground_parts": [
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Jet_Nightjar_Gear/StaticMeshes/SM_Jet_Nightjar_Gear.SM_Jet_Nightjar_Gear",
+     "location_cm": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
   }
  }
 }

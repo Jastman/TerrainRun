@@ -155,7 +155,9 @@ namespace GTUI
 		switch (Aircraft)
 		{
 		case EGTAircraftId::Lantern:
+		case EGTAircraftId::Wren:
 		case EGTAircraftId::Moth: return 40.0;
+		case EGTAircraftId::Nightjar:   // ARCADE: the unlock jet reads on the jet's scale
 		case EGTAircraftId::Halcyon: return 300.0;
 		case EGTAircraftId::Petrel:
 		default: return 100.0;
@@ -170,7 +172,7 @@ namespace GTUI
 
 	bool IsMultirotor(EGTAircraftId Aircraft)
 	{
-		return Aircraft == EGTAircraftId::Lantern || Aircraft == EGTAircraftId::Moth;
+		return Aircraft == EGTAircraftId::Lantern || Aircraft == EGTAircraftId::Moth || Aircraft == EGTAircraftId::Wren;
 	}
 
 	EGTAircraftId ResolveAircraft(const FGTFlowSnapshot& Snapshot)

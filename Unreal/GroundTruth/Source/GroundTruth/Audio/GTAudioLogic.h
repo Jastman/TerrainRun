@@ -260,7 +260,10 @@ namespace GTAudio
 							|| (Prev == EGTFlowState::Choose && S.State == EGTFlowState::Drop)
 							|| (Prev == EGTFlowState::Brief && S.State == EGTFlowState::Launch)
 							|| (Prev == EGTFlowState::Debrief && (S.State == EGTFlowState::Recap || S.State == EGTFlowState::Brief))
-							|| (Prev == EGTFlowState::Recap && S.State == EGTFlowState::Wall);
+							|| (Prev == EGTFlowState::Recap && S.State == EGTFlowState::Wall)
+							// ARCADE (no Recap: the Debrief's own button ends the session and returns to the Wall): the click is for the press only. The unattended ways back,
+							// the walk-away at the end of its countdown and the attract demo's Debrief, make no sound (the Wall is silent in the arcade).
+							|| (Prev == EGTFlowState::Debrief && S.State == EGTFlowState::Wall && !bPrevAttractDemo && !bPrevWalkAwayDue);
 						const bool bBackTransition =
 							(Prev == EGTFlowState::Choose && S.State == EGTFlowState::Wall)
 							|| (Prev == EGTFlowState::Brief && S.State == EGTFlowState::Choose);
@@ -390,6 +393,8 @@ namespace GTAudio
 			PrevStructuresRead = S.Scan.StructuresRead;
 			bPrevScanPicked = S.Scan.bPicked;
 			PrevScanComponent = S.Scan.ComponentIndex;
+			bPrevAttractDemo = S.bAttractDemo;
+			bPrevWalkAwayDue = S.PostMissionReturnSecondsRemaining >= 0.0 && S.PostMissionReturnSecondsRemaining <= 0.5;
 			return Out;
 		}
 
@@ -426,6 +431,8 @@ namespace GTAudio
 		int PrevScanComponent = -1;
 		int DebriefTicksLeft = 0;
 		float DebriefTickTimer = 0.f;
+		bool bPrevAttractDemo = false;   // ARCADE: the snapshot before this one was the idle attract demo, or the last half second of the walk-away countdown
+		bool bPrevWalkAwayDue = false;
 	};
 
 	// -----------------------------------------------------------------------------------------------------------------

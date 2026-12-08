@@ -8,7 +8,9 @@
  * Constants come from the old FOBApp_DroneFlightModel.cpp (read only), with the HALCYON retune applied (docs/GroundTruth/
  * AIRCRAFT_CHOICE.md, "HALCYON retune") and the tuning notes in docs/GroundTruth/FLIGHT.md.
  */
-enum class EGTAircraftId : uint8_t { Lantern, Petrel, Halcyon, Moth, Count };
+// TERRAIN RUN ARCADE (2026-12-07): WREN is the Cesium camera quad (a small, easy multirotor), added after Moth so the older ids keep their values.
+// NIGHTJAR is the supersonic high-altitude jet behind the ARCADE session unlock (Arcade/GTArcadeUnlocks.h), added after Wren for the same reason.
+enum class EGTAircraftId : uint8_t { Lantern, Petrel, Halcyon, Moth, Wren, Nightjar, Count };
 
 /**
  * How the height assist works (2026-11-09, FLIGHT.md "Assist modes"). The setting is gt.Flight.Assist (or -GTAssist=) and the mission spec.

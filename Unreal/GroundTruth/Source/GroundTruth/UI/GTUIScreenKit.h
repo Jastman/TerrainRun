@@ -25,6 +25,12 @@ public:
 	void Choose();
 	/** ARCADE (Jake, 2026-12-07): the first stage of Choose, three big mode cards (Arcade/GTArcadeModes.h); Choose() hands over to it while the snapshot's Mode.bActive is set. */
 	void ModeSelect();
+	/** ARCADE Free Fly (UI/GTUIScreensArcade.cpp): the two stages of Choose after the FREE FLY card, the globe with the list of places and the aircraft select. Choose() hands over
+	 *  to them while the snapshot's FreeFly.bGlobeActive or FreeFly.bAircraftActive is set. */
+	void FreeFlyGlobe();
+	void AircraftSelect();
+	/** ARCADE Free Fly: the flight's own HUD (no clock, score, gates or relay). Fly() hands over to it while the snapshot's Session.bFreeFly is set. */
+	void FreeFlyHud();
 	void Drop();
 	void Brief();
 	/** World loading overlay (GTUIScreensLoading.cpp): drawn over any state while the snapshot's Loading is active, then fades out. */
@@ -88,6 +94,8 @@ private:
 	 *  now) and the score pops over the middle of the view (+points on a gate, GATE MISSED, COMBO LOST). */
 	void DrawScorePanel();
 	void DrawScorePops();
+	/** ARCADE Versus Battle (UI/GTUIScreensArcade.cpp): the 1P and 2P tags on the mission list's aircraft card, both players fly the mission's aircraft. Pos: the top left of the pair (124 x 34). */
+	void DrawVersusChips(FVector2f Pos);
 
 	FGTUIPainter& P;
 	const FGTUIPaintContext& C;

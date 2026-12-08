@@ -70,6 +70,14 @@ public:
 		const FGTUILogo* Found = ModeCards.Find(Key);
 		return (Found && Found->IsValid()) ? Found : nullptr;
 	}
+	/** ARCADE aircraft select (UI/GTUIScreensArcade.cpp): the hangar pictures, Content/GroundTruthData/UI/Hangar/<art key>.jpg and <art key>_locked.jpg, keyed by the lower-case file
+	 *  name (Arcade/GTArcadeFreeFly.h names the keys; Tools/hangar_art renders them). Optional: a roster row without its picture draws the aircraft's line icon. */
+	TMap<FString, FGTUILogo> HangarArt;
+	const FGTUILogo* FindHangarArt(const FString& Key) const
+	{
+		const FGTUILogo* Found = HangarArt.Find(Key);
+		return (Found && Found->IsValid()) ? Found : nullptr;
+	}
 	const FGTUILogo* FindAircraftImage(const FString& UpperName) const
 	{
 		const FGTUILogo* Found = AircraftImages.Find(UpperName);
@@ -108,5 +116,6 @@ private:
 	int32 LoadXboxIcons();
 	int32 LoadBriefCards();
 	int32 LoadModeCards();
+	int32 LoadHangarArt();
 	bool LoadOne(const TCHAR* FileName, const TCHAR* ResourceName, int32 MaxWidth, FGTUILogo& Out, const TCHAR* SubDir = TEXT("Brand")) const;
 };

@@ -7,7 +7,9 @@
 // (mission list) -> Brief. Back steps one stage at a time. Only the arcade branch turns it on; the booth loop is untouched.
 //
 // A mode whose bAvailable is false is drawn dimmed with COMING SOON and a press on it only shakes the card. Versus Battle waits for the 2P split screen (ARCADE.md
-// Task 6) and Free Fly for the free-flight mode (Task 8); flip the flag in this table when each lands, nothing else needs to change.
+// Task 6): flip its flag in this table when it lands, nothing else needs to change. Until then FGTFlowConfig::bVersusPreview (-GTArcadeVersusPreview) opens its path for a
+// preview: cards -> mission list -> Brief -> flight, with two players in the snapshot's session, both on the mission's aircraft.
+// Free Fly is built (Arcade/GTArcadeFreeFly.h): the globe with the preset places, the aircraft select, then a flight at the chosen place. It is one pilot for now.
 
 #include <cstdint>
 
@@ -38,7 +40,7 @@ namespace GTArcade
 		static const FModeInfo Table[kModeCount] = {
 			{EGTPlayMode::SinglePlayer, "SINGLE PLAYER", 				"Fly a real-world canyon run on your own. Thread the gates, beat the clock and post your initials.", "1 PILOT", true},
 			{EGTPlayMode::VersusBattle, "VERSUS BATTLE", 				"Two pilots, one split screen. Same course, same clock. The higher score takes the round.", "2 PILOTS", false},
-			{EGTPlayMode::FreeFly, "FREE FLY", 				"Pick an aircraft and roam the planet at your own pace. Nothing to score, nowhere to be.", "1 OR 2 PILOTS", false},
+			{EGTPlayMode::FreeFly, "FREE FLY", 				"Pick an aircraft and roam the planet at your own pace. Nothing to score, nowhere to be.", "1 PILOT", true},
 		};
 		return Table[Index < 0 ? 0 : (Index >= kModeCount ? kModeCount - 1 : Index)];
 	}

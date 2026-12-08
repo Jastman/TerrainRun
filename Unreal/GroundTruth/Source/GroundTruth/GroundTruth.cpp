@@ -12,6 +12,7 @@
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameUserSettings.h"
+#include "Greybox/GTRawInputUnreal.h"
 #include "InputCoreTypes.h"
 #include "Input/Events.h"
 #include "Misc/CoreDelegates.h"
@@ -68,7 +69,8 @@ namespace
 		virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override
 		{
 			const FKey Key = InKeyEvent.GetKey();
-			if (Key == EKeys::F11 || (Key == EKeys::Enter && InKeyEvent.IsAltDown()))
+			// ARCADE: with the cabinet input profile on, LAlt and Enter are two of the cabinet's buttons (Arcade/GTArcadeKeyMap.h), so only F11 changes the window mode there.
+			if (Key == EKeys::F11 || (Key == EKeys::Enter && InKeyEvent.IsAltDown() && !GTArcadeCabinetProfileOn()))
 			{
 				if (!InKeyEvent.IsRepeat())
 				{

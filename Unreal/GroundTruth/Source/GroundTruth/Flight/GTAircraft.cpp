@@ -47,6 +47,50 @@ namespace
 		return S;
 	}
 
+	/** TERRAIN RUN ARCADE (2026-12-07, Jake: "a cute small DJI-Spark-like quadcopter with Cesium branding"): the fourth aircraft, the easy one. A 0.3 m, 0.3 kg
+	 *  camera quad: quicker on the sticks than LANTERN (16 m/s, 5 m/s climb, 120 deg/s yaw, 1 g of tilt) but with a critically damped attitude loop so it never
+	 *  twitches like MOTH, a hull half the size of its own airframe and a bump under 6 m/s only bounces. A multirotor: it may hover, strafe and reverse
+	 *  (FLIGHT.md); no height assist, like the others. Fictional and illustrative, like every aircraft here. */
+	FGTAircraftSpec MakeWren()
+	{
+		FGTAircraftSpec S;
+		S.Id = EGTAircraftId::Wren;
+		S.Name = "WREN";
+		S.ClassText = "CAMERA QUAD  /  0.3 KG";
+		S.Description = "Palm-sized camera quad. Light, quick and forgiving; hovers and strafes.";
+		S.Kind = EAirframe::Multirotor;
+		FParams& P = S.Params;
+		P.MassKg = 0.3;
+		P.InertiaKgM2 = FGTVec3(0.0009, 0.0009, 0.0016);
+		P.MaxThrustToWeight = 3.0;
+		P.ThrustLagSeconds = 0.05;
+		P.DragAreaM2 = 0.004;
+		P.VelocityResponse = 2.4;
+		P.MaxLateralAccel = GT::Gravity * 1.0;
+		P.MaxClimbAccel = 7.0;
+		P.MaxDescentAccel = 4.5;
+		P.AttitudeStiffness = 60.0;
+		P.AttitudeDamping = 15.0;
+		P.MaxTorqueNm = 0.09;
+		S.MaxSpeedMps = 16.0;
+		S.MaxClimbMps = 5.0;
+		S.TurnRateDegPerSec = 120.0;
+		S.ContactClearanceM = 0.12;     // the model is 6 cm tall: it touches down when its middle is this far above the ground
+		S.HullRadiusM = 0.15;           // the crash hull: the airframe is 0.30 m over the propeller tips
+		S.CrashMinSpeedMps = 6.0;       // forgiving: a slower bump bounces (LANTERN 5)
+		S.StartAglM = 2.0;
+		S.Assist = FGTAssistProfile();
+		S.Assist.MinAglM = 2.0;
+		S.Assist.PreferredAglM = 6.0;
+		S.Assist.MaxAglM = 40.0;
+		S.Assist.LookaheadSeconds = 1.5;
+		S.Assist.LookaheadMinM = 6.0;
+		S.Assist.ProbeHalfWidthM = 2.0;
+		S.Assist.PreferredAglRateMps = 4.0;
+		S.Assist.DefaultMode = EGTAssistMode::Off;
+		return S;
+	}
+
 	FGTAircraftSpec MakeLantern()
 	{
 		FGTAircraftSpec S;
@@ -276,9 +320,64 @@ namespace
 		return S;
 	}
 
+	/** NIGHTJAR (TERRAIN RUN ARCADE, 2026-12-07): the fifth aircraft, a supersonic high-altitude jet, locked until an ACE RUN in the play session
+	 *  (Arcade/GTArcadeUnlocks.h). HALCYON's control laws (banks to turn, never hovers, no strafe) scaled for 400 m/s: Mach 1.18 at cruise, 1.65 on the boost,
+	 *  1.76 at the limit. What the numbers give in the open-air flight lab (2026-12-07, the real flight core): a level turn at cruise of about 2.3 km radius at
+	 *  the 7.5 G cap (HALCYON: 0.33 km), so a turn is planned kilometres ahead; 45 degrees of bank in 0.34 s; the stick's path range is 30 degrees up or down
+	 *  (200 m/s of climb at cruise); the boost goes 400 -> about 550 m/s over its 8 s bar. Its mission (real_nightjar_lauterbrunnen) has no corner tighter
+	 *  than 3.4 km. Tuned in the lab and by the route pilot only: not yet flown by a person. */
+	FGTAircraftSpec MakeNightjar()
+	{
+		FGTAircraftSpec S = MakeHalcyon();
+		S.Id = EGTAircraftId::Nightjar;
+		S.Name = "NIGHTJAR";
+		S.ClassText = "SUPERSONIC JET  /  14,000 KG";
+		S.Description = "Supersonic high-altitude jet. Wide, fast turns; never hovers.";
+		FParams& P = S.Params;
+		P.MassKg = 14000.0;
+		P.InertiaKgM2 = FGTVec3(48000.0, 240000.0, 280000.0);
+		P.MaxThrustToWeight = 1.1;
+		P.ThrustLagSeconds = 0.8;
+		P.DragAreaM2 = 0.60;
+		P.WingAreaM2 = 18.0;
+		P.MaxBankRadians = GT::DegToRad(82.0);
+		P.MaxClimbRate = 320.0;
+		P.MaxFlightPathRadians = 0.55;     // sine limit: about 33 degrees; the stick's own range is StickPathSine below (30 degrees)
+		P.AttitudeStiffness = 60.0;
+		P.AttitudeDamping = 17.0;
+		P.MaxTorqueNm = 2400000.0;
+		P.MaxAngularRate = 2.6;
+		P.PullExtraLoadFactor = 1.5;
+		P.PullMaxLoadFactor = 9.0;
+		P.MaxLoadFactor = 7.5;
+		S.MinSpeedMps = 240.0;
+		S.SlowSpeedMps = 300.0;
+		S.CruiseSpeedMps = 400.0;
+		S.BoostSpeedMps = 560.0;
+		S.MaxSpeedMps = 600.0;
+		S.BoostSeconds = 8.0;
+		S.BoostRefillSeconds = 8.0;
+		S.BoostThrustScale = 2.6;
+		S.MaxClimbMps = 160.0;
+		S.TurnRateDegPerSec = 14.0;
+		S.StickRollInSeconds = 0.35;
+		S.MaxVerticalAccelMps2 = 45.0;
+		S.StickPathSine = 0.5;
+		S.ContactClearanceM = 3.0;
+		S.HullRadiusM = 4.0;
+		S.ImpactWarnSeconds = 3.0;
+		S.StartAglM = 500.0;
+		P.CruiseSpeedMps = S.CruiseSpeedMps;
+		P.BoostThrustScale = S.BoostThrustScale;
+		P.AirbrakeDragScale = S.AirbrakeDragScale;
+		P.MaxRudderYawRateRps = S.MaxRudderYawRateRps;
+		P.OverspeedBrakeMps = S.MaxSpeedMps;
+		return S;
+	}
+
 	const FGTAircraftSpec* Specs()
 	{
-		static const FGTAircraftSpec Table[static_cast<int>(EGTAircraftId::Count)] = {MakeLantern(), MakePetrel(), MakeHalcyon(), MakeMoth()};
+		static const FGTAircraftSpec Table[static_cast<int>(EGTAircraftId::Count)] = {MakeLantern(), MakePetrel(), MakeHalcyon(), MakeMoth(), MakeWren(), MakeNightjar()};
 		return Table;
 	}
 }

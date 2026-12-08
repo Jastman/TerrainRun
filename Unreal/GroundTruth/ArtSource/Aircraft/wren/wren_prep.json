@@ -1,0 +1,132 @@
+{
+ "source": "consumerDrone.glb",
+ "span_m": 0.3,
+ "scale": 0.03688202248673038,
+ "normal_map": {
+  "faces": 4838,
+  "red_correlation": 0.5476,
+  "green_correlation": -0.6064,
+  "green": "down_directx"
+ },
+ "body": {
+  "mesh": "SM_Wren_Body",
+  "slots": [
+   "MI_Wren_Body",
+   "MI_Wren_Lens"
+  ],
+  "triangles": 17510,
+  "bounds_min_ue_cm": [
+   -9.226,
+   -12.283,
+   -3.17
+  ],
+  "bounds_max_ue_cm": [
+   9.277,
+   12.283,
+   3.131
+  ]
+ },
+ "props": {
+  "FL": {
+   "mesh": "SM_Wren_Prop_FL",
+   "slots": [
+    "MI_Wren_Body"
+   ],
+   "triangles": 812,
+   "hub_ue_cm": [
+    7.992,
+    -10.85,
+    2.854
+   ],
+   "radius_cm": 6.619,
+   "clockwise_from_above": false,
+   "bounds_min_m": [
+    -0.05574,
+    -0.04158,
+    -0.00316
+   ],
+   "bounds_max_m": [
+    0.05536,
+    0.0415,
+    0.00316
+   ]
+  },
+  "FR": {
+   "mesh": "SM_Wren_Prop_FR",
+   "slots": [
+    "MI_Wren_Body"
+   ],
+   "triangles": 812,
+   "hub_ue_cm": [
+    7.992,
+    10.85,
+    2.854
+   ],
+   "radius_cm": 6.619,
+   "clockwise_from_above": true,
+   "bounds_min_m": [
+    -0.05574,
+    -0.0415,
+    -0.00316
+   ],
+   "bounds_max_m": [
+    0.05536,
+    0.04158,
+    0.00316
+   ]
+  },
+  "RL": {
+   "mesh": "SM_Wren_Prop_RL",
+   "slots": [
+    "MI_Wren_Body"
+   ],
+   "triangles": 812,
+   "hub_ue_cm": [
+    -7.992,
+    -9.926,
+    -0.032
+   ],
+   "radius_cm": 6.619,
+   "clockwise_from_above": true,
+   "bounds_min_m": [
+    -0.05536,
+    -0.04158,
+    -0.00316
+   ],
+   "bounds_max_m": [
+    0.05574,
+    0.0415,
+    0.00316
+   ]
+  },
+  "RR": {
+   "mesh": "SM_Wren_Prop_RR",
+   "slots": [
+    "MI_Wren_Body"
+   ],
+   "triangles": 812,
+   "hub_ue_cm": [
+    -7.992,
+    9.926,
+    -0.032
+   ],
+   "radius_cm": 6.619,
+   "clockwise_from_above": false,
+   "bounds_min_m": [
+    -0.05536,
+    -0.0415,
+    -0.00316
+   ],
+   "bounds_max_m": [
+    0.05574,
+    0.04158,
+    0.00316
+   ]
+  }
+ },
+ "overall_size_m_forward_right_up": [
+  0.2705,
+  0.3,
+  0.0634
+ ]
+}

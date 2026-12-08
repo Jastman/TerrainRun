@@ -32,7 +32,9 @@
 #include <cstdint>
 #include <vector>
 
+#include "Arcade/GTArcadeFreeFly.h"
 #include "Arcade/GTArcadeModes.h"
+#include "Arcade/GTArcadeScores.h"
 #include "Flight/GTAircraft.h"
 #include "Flow/GTAcqFeedback.h"
 #include "Flow/GTAcquisition.h"
@@ -57,6 +59,12 @@ struct FGTFlowConfig
 	/** The unattended runs (autopilot, master autoplay) have nobody to press the cards: after ModeAutoPassSeconds the cards pass on as Single Player. */
 	bool bModeAutoPass = false;
 	double ModeAutoPassSeconds = 0.5;
+	/** ARCADE: Versus Battle stays COMING SOON in the mode table (Arcade/GTArcadeModes.h) until the 2-player flight exists. True opens its path anyway (-GTArcadeVersusPreview, the
+	 *  unit tests): cards -> mission list -> Brief -> flight, with 2 players in the snapshot's session and both on the mission's aircraft. The flight itself is still one aircraft. */
+	bool bVersusPreview = false;
+	/** ARCADE Free Fly (Arcade/GTArcadeFreeFly.h): the hard limit of one free flight; it then returns to the Wall (0 = no limit). The everyday rule is IdleReturnSeconds above: a
+	 *  flight nobody is flying returns to the Wall. Back ends a flight at once and returns to the aircraft select. */
+	double FreeFlySeconds = GTArcade::kFreeFlyMaxSeconds;
 	bool bChooseAutoAdvance = false;          // false: the Choose screen waits for the visitor (A / click). The director sets it from the master autoplay setting only.
 	double ChooseSeconds = 7.0;
 	double ChooseAutoPickSeconds = 6.0;
@@ -94,6 +102,21 @@ struct FGTFlowConfig
 	// (-GTPostMissionReturn=<s>, 0 disables). When on, it replaces the kiosk's older 75 s Recap timer (RecapIdleSeconds) so there is one rule and one visible countdown.
 	double PostMissionReturnSeconds = 0.0;
 	double PostMissionWarnSeconds = 30.0;
+	/** ARCADE (ARCADE.md feature 11: no QR, no upload; Arcade/GTArcadeScores.h): when true the Recap is never entered and the Debrief is the last screen. Its confirm (after the guard),
+	 *  Back on a run with nothing to sign (not completed), or the walk-away ends the session and returns to the Wall; Fly again after a crash stays, and X on a crashed Debrief (the
+	 *  booth's "Flight video & QR") does nothing. With PostMissionReturnSeconds above 0 that walk-away is the Debrief's only timer: it ends the session on the Debrief itself,
+	 *  DebriefSeconds is not used and no "Continuing in" count shows. At 0 (the unattended autopilot, the unit tests) the Debrief still times out after DebriefSeconds without input.
+	 *  False = the booth loop (Debrief -> Recap -> Wall), unchanged. */
+	bool bSkipRecap = false;
+	/** ARCADE: the cabinet's initials entry. Only a ranked (completed) run takes initials; confirm accepts the letter and steps to the next, and finishes the Debrief on the third;
+	 *  Back steps one letter back; a held up or down (FGTFlowInput::InitialsHoldY) keeps the letter turning. False = the booth: every Debrief takes initials and confirm finishes at
+	 *  once (the unattended autopilot presses confirm once, so the director leaves this false for it). */
+	bool bArcadeInitials = false;
+	/** ARCADE unlock (Arcade/GTArcadeUnlocks.h), both set by the host. While the session holds the unlocked aircraft, a result screen left by the player's own press leads back
+	 *  to Choose with the session open, so the prize can be flown (a time-out or the walk-away still ends the session at the Wall). And the aircraft the unattended attract
+	 *  flight leaves out while it is locked (Count = none). */
+	bool bDebriefContinuesSession = false;
+	EGTAircraftId AttractSkipAircraft = EGTAircraftId::Count;
 };
 
 /** One frame of visitor input. Direction and button fields are EDGES (true for the one frame they were pressed). */
@@ -115,9 +138,12 @@ struct FGTFlowInput
 	int SelectIndex = -1;         // pointer: choose aircraft card N (Choose)
 	int ChoosePin = -1;           // pointer: highlight location row N (Choose; the director consumes it, the controller never sees it)
 	int ModeSelect = -1;          // pointer: highlight mode card N (ARCADE Choose cards stage; the controller reads it there)
+	double GlobeSpinX = 0.0;      // ARCADE Free Fly globe: the trackball's (mouse's) travel this frame in design pixels, right positive (the director sets it; not an edge, never merged)
+	double GlobeSpinY = 0.0;      //   and down positive
 	bool bBrowse = false;         // the visitor moved the Choose location list this frame (the director sets it): the timed start waits for them
 	bool bHoldChoose = false;     // the highlighted row is a LOCKED one (every frame): no timed start while it is
 	int InitialsCursor = -1;      // pointer: put the initials cursor on letter N (Debrief)
+	int InitialsHoldY = 0;        // ARCADE: up (+1) or down (-1) is HELD this frame (not an edge; the input mapper fills it). The Debrief repeats the letter step while it stays held (FGTFlowConfig::bArcadeInitials)
 	int ReplaySetRate = 0;        // pointer: set the replay rate to 1, 2 or 4
 	double ReplaySeek = -1.0;     // pointer: jump the replay to this fraction (0..1) of the flight
 	/** TARGET ACQUISITION: edges of the mapped inputs this frame, bit N = abstract input N (A,B,X,Y,LB,RB,LT,RT; sticks never). The input layer builds it
@@ -138,6 +164,13 @@ struct FGTFlowHostStatus
 	EGTRunOutcome Outcome = EGTRunOutcome::None;
 	double FlightSeconds = 0.0;     // for the replay length
 	uint64_t AcquisitionSeed = 0;   // entropy for this run's sequence (the host draws it from time; tests pass fixed values); read when Acquire begins
+	/** ARCADE Free Fly: where the globe on screen is centred now, so the Free Fly globe starts its turn from there instead of jumping. False = unknown (the tests): it starts on the highlighted place. */
+	bool bGlobeViewKnown = false;
+	double GlobeViewLatDeg = 0.0;
+	double GlobeViewLonDeg = 0.0;
+	/** ARCADE Free Fly: somebody is at the controls this frame (a stick or trigger deflected, a button or key held; the host reads the devices). A free flight nobody is flying
+	 *  returns to the Wall after FGTFlowConfig::IdleReturnSeconds. */
+	bool bPilotActive = false;
 };
 
 /** What the controller asks the host to do this tick. All false when nothing changed. */
@@ -150,12 +183,14 @@ struct FGTFlowEvents
 	bool bLoadMission = false;      // enter Drop: load the mission for SelectedAircraft
 	bool bStartRun = false;         // enter Fly: start the core's run
 	bool bAbortRun = false;         // Fly hit the hard cap: the host must end the run (timed out)
+	bool bEndFreeFlight = false;    // ARCADE Free Fly: the flight ended (Back, its time limit, or the run stopped): the host stops the aircraft and records nothing (no score, no board row)
 	bool bFlyAgain = false;         // Debrief after a crash, confirm: back to the Brief with the same mission; the host resets the run
 	bool bBeginAcquire = false;     // enter Acquire: time dilation, rail camera, rings (v2); the sequence is in GetAcquisitionResult()
 	bool bBeginScan = false;        // enter Scan
 	std::array<FGTAcqCueEvent, GTAcqMaxCuesPerTick> AcqCues{}; // feedback cues this tick (Acquire only), in order: the host plays each as picture + sound + rumble
 	int NumAcqCues = 0;
 	bool bEndSession = false;       // back to the Wall after a flight
+	bool bContinueSession = false;  // ARCADE unlock: the result screen was left for the cards and the session stays open (never together with bEndSession)
 	bool bError = false;            // returned to the Wall because the mission failed to load
 	// [Gemini GEM-UI] True on attract demo runs / interrupts so the director never writes attract runs to leaderboard.tsv or flights.tsv.
 	bool bSkipBoardRecord = false;
@@ -202,6 +237,7 @@ public:
 		DebriefIdleSeconds = 0.0;
 		RecapIdleElapsed = 0.0;
 		PostMissionIdleElapsed = 0.0;
+		InitialsHold.Reset();
 		IdleInputSeconds = 0.0;
 		bAttractDemo = false;
 		bSkipBoardRecord = false;
@@ -213,6 +249,10 @@ public:
 		ModeShakeAge = -1.0;
 		ScreenIdleSeconds = 0.0;
 		StageStartSeconds = 0.0;
+		FreeFly.ResetLocks();
+		FreeFly.ResetSession();
+		FreeFlightIdleSeconds = 0.0;
+		bHostGlobeView = false;
 	}
 
 	EGTFlowState GetState() const { return State; }
@@ -224,10 +264,34 @@ public:
 	bool IsModeStage() const { return bModeStage && State == EGTFlowState::Choose; }
 	int GetModeIndex() const { return ModeIndex; }
 	EGTPlayMode GetPlayMode() const { return PlayMode; }
+	/** ARCADE: the card can be entered: its mode is built (the mode table), or it is Versus Battle under FGTFlowConfig::bVersusPreview. */
+	bool IsModeAvailable(int Index) const
+	{
+		return GTArcade::ModeAvailable(Index) || (Config.bVersusPreview && Index >= 0 && Index < GTArcade::kModeCount && GTArcade::ModeInfo(Index).Mode == EGTPlayMode::VersusBattle);
+	}
+	/** ARCADE: the players of this session: 2 in Versus Battle (both on the mission's aircraft), else 1. The flight itself is one aircraft until the 2-player flight lands. */
+	int GetNumPlayers() const { return PlayMode == EGTPlayMode::VersusBattle ? 2 : 1; }
+	/** ARCADE Free Fly (Arcade/GTArcadeFreeFly.h): the session is a free flight (from the confirmed FREE FLY card until the cards or the Wall come back), its two stages of Choose, and
+	 *  the stage's state: the highlighted place and aircraft stay the chosen ones through Drop, Launch and Fly. */
+	bool IsFreeFly() const { return PlayMode == EGTPlayMode::FreeFly; }
+	bool IsFreeFlyGlobe() const { return State == EGTFlowState::Choose && FreeFly.IsGlobe(); }
+	bool IsAircraftSelect() const { return State == EGTFlowState::Choose && FreeFly.IsAircraft(); }
+	const GTArcade::FFreeFlyStage& GetFreeFly() const { return FreeFly; }
+	/** ARCADE: locks or unlocks an aircraft of the Free Fly roster (the fast jet's unlock). The controller never locks a row again by itself; Reset() puts the table's locks back. */
+	void SetRosterLocked(EGTAircraftId Id, bool bLocked) { FreeFly.SetLocked(GTArcade::RosterIndexOf(Id), bLocked); }
 	bool HasChosen() const { return bTouched; }
-	EGTAircraftId GetSelectedAircraft() const { return Finished.empty() ? EGTAircraftId::Petrel : Finished[static_cast<size_t>(Selected)]; }
+	EGTAircraftId GetSelectedAircraft() const
+	{
+		if (PlayMode == EGTPlayMode::FreeFly) { return FreeFly.Aircraft(); }   // ARCADE Free Fly: the roster's aircraft, not a mission's
+		return Finished.empty() ? EGTAircraftId::Petrel : Finished[static_cast<size_t>(Selected)];
+	}
 	// [Gemini GEM-UI] Remaining seconds before Debrief auto-advances to Recap (0 outside Debrief).
-	double GetDebriefRemainingSeconds() const { return State == EGTFlowState::Debrief ? std::max(0.0, Config.DebriefSeconds - DebriefIdleSeconds) : 0.0; }
+	// ARCADE: always 0 without a Recap (nothing follows the Debrief, so no "Continuing in" count; the walk-away shows its own countdown).
+	double GetDebriefRemainingSeconds() const { return (State == EGTFlowState::Debrief && !Config.bSkipRecap) ? std::max(0.0, Config.DebriefSeconds - DebriefIdleSeconds) : 0.0; }
+	/** ARCADE: true while the Debrief takes initials (always at the booth; with bArcadeInitials only on a ranked, that is completed, run). */
+	bool DebriefTakesInitials(EGTRunOutcome Outcome) const { return GTArcade::ShowsInitials(Outcome == EGTRunOutcome::Complete, Config.bArcadeInitials); }
+	/** The three initials as they stand NOW (the snapshot's copy is a frame old on the frame the Debrief ends, which is when the row is saved). */
+	std::string GetInitials() const { return std::string(Initials, 3); }
 	/** Seconds until the post-mission walk-away returns the booth to the Wall (Debrief and Recap only, never in an attract demo); negative when the rule does not apply. */
 	double GetPostMissionRemainingSeconds() const
 	{
@@ -268,10 +332,10 @@ public:
 		case EGTFlowState::Drop: return Config.DropSeconds;
 		case EGTFlowState::Brief: return Config.BriefSeconds;
 		case EGTFlowState::Launch: return Config.LaunchPreflightSeconds + Config.LaunchCountSeconds;
-		case EGTFlowState::Fly: return Config.FlyHardCapSeconds;
+		case EGTFlowState::Fly: return PlayMode == EGTPlayMode::FreeFly ? Config.FreeFlySeconds : Config.FlyHardCapSeconds;   // ARCADE Free Fly: its own limit (0 = none)
 		case EGTFlowState::Acquire: return GetAcquireNominalSeconds() + Config.AcquireHardCapMarginSeconds;
 		case EGTFlowState::Scan: return Config.ScanSeconds;
-		case EGTFlowState::Debrief: return Config.DebriefSeconds;
+		case EGTFlowState::Debrief: return (Config.bSkipRecap && Config.PostMissionReturnSeconds > 0.0) ? Config.PostMissionReturnSeconds : Config.DebriefSeconds;   // ARCADE: the walk-away is the Debrief's timer
 		case EGTFlowState::Recap:
 			if (Config.bRecapAutoAdvance) { return Config.RecapSeconds; }
 			if (Config.PostMissionReturnSeconds > 0.0) { return Config.PostMissionReturnSeconds; }
@@ -314,10 +378,12 @@ public:
 		Out.Mode.Index = ModeIndex;
 		for (int I = 0; I < GTArcade::kModeCount; ++I) { Out.Mode.Focus[I] = static_cast<float>(ModeFocus[static_cast<size_t>(I)]); }
 		Out.Mode.ShakeAgeSeconds = ModeShakeAge;
-		Out.AutoPickSecondsRemaining = (State == EGTFlowState::Choose && !bModeStage && Config.bChooseAutoAdvance && !bTouched) ? std::max(0.0, Config.ChooseAutoPickSeconds - StateSeconds) : -1.0;
+		FillArcadeSnapshot(Out);
+		const bool bListStage = State == EGTFlowState::Choose && !bModeStage && !FreeFly.IsActive();   // the mission list is up (not the mode cards, not a Free Fly stage): only it has timed starts
+		Out.AutoPickSecondsRemaining = (bListStage && Config.bChooseAutoAdvance && !bTouched) ? std::max(0.0, Config.ChooseAutoPickSeconds - StateSeconds) : -1.0;
 		Out.ChooseStartSecondsRemaining = -1.0;
 		Out.ChooseStartTotalSeconds = Config.ChooseAutoPickSeconds;
-		if (State == EGTFlowState::Choose && !bModeStage && Config.bChooseAutoAdvance && !(bTouched && bHeldChoose))
+		if (bListStage && Config.bChooseAutoAdvance && !(bTouched && bHeldChoose))
 		{
 			// The visible countdown to the timed start, in every case: untouched (auto-pick), touched, or browsing (each browse step restarts the idle window).
 			const double End = !bTouched ? Config.ChooseAutoPickSeconds : std::max(Config.ChooseSeconds, bBrowsed ? LastBrowseSeconds + Config.ChooseBrowseIdleSeconds : 0.0);
@@ -391,6 +457,11 @@ public:
 			for (int I = 0; I < GTArcade::kModeCount; ++I) { ModeFocus[static_cast<size_t>(I)] += ((I == ModeIndex ? 1.0 : 0.0) - ModeFocus[static_cast<size_t>(I)]) * Ease; }
 		}
 		if (ModeShakeAge >= 0.0) { ModeShakeAge += Dt; if (ModeShakeAge > 0.5) { ModeShakeAge = -1.0; } }
+		// ARCADE Free Fly: the stages' own clocks (the tiles' easing, a locked tile's shake, the globe's glide to the highlighted place), and where the host's globe is centred now.
+		FreeFly.Advance(Dt);
+		bHostGlobeView = Host.bGlobeViewKnown;
+		HostGlobeLatDeg = Host.GlobeViewLatDeg;
+		HostGlobeLonDeg = Host.GlobeViewLonDeg;
 		// [Gemini GEM-UI] During an idle booth attract demo, ANY button/stick/click immediately interrupts cleanly to Choose (and flags bSkipBoardRecord).
 		if (bAttractDemo)
 		{
@@ -421,7 +492,8 @@ public:
 			if (Config.IdleReturnSeconds > 0.0 && (State == EGTFlowState::Choose || State == EGTFlowState::Brief))
 			{
 				const bool bScreenActivity = Input.bAttractInterrupt || Input.bConfirm || Input.bAnyButton || Input.bBack || Input.bStartPress || Input.bBrowse
-					|| Input.MoveX != 0 || Input.MoveY != 0 || Input.ModeSelect >= 0 || Input.ChoosePin >= 0 || Input.bCycleLens || Input.bToggleFloor;
+					|| Input.MoveX != 0 || Input.MoveY != 0 || Input.ModeSelect >= 0 || Input.ChoosePin >= 0 || Input.bCycleLens || Input.bToggleFloor
+					|| Input.GlobeSpinX != 0.0 || Input.GlobeSpinY != 0.0 || (FreeFly.IsAircraft() && Input.SelectIndex >= 0);   // Free Fly: the trackball, and the pointer on a roster tile
 				if (bScreenActivity) { ScreenIdleSeconds = 0.0; }
 				else { ScreenIdleSeconds += Dt; }
 				if (ScreenIdleSeconds >= Config.IdleReturnSeconds)
@@ -436,11 +508,12 @@ public:
 			else { ScreenIdleSeconds = 0.0; }
 			// Post-mission walk-away: the Debrief and the Recap share one untouched-clock; at the limit on the Recap the visitor has gone, so the booth ends the session
 			// exactly as A on the Recap does and goes back to the Wall. The idle autoplay clock restarts so the Wall waits a full idle period before any attract flight.
+			// ARCADE (bSkipRecap): there is no Recap, so the limit ends the session on the Debrief itself.
 			if (Config.PostMissionReturnSeconds > 0.0 && (State == EGTFlowState::Debrief || State == EGTFlowState::Recap))
 			{
 				if (bAnyActivity) { PostMissionIdleElapsed = 0.0; }
 				else { PostMissionIdleElapsed += Dt; }
-				if (State == EGTFlowState::Recap && PostMissionIdleElapsed >= Config.PostMissionReturnSeconds)
+				if ((State == EGTFlowState::Recap || Config.bSkipRecap) && PostMissionIdleElapsed >= Config.PostMissionReturnSeconds)
 				{
 					bFlyAgainPending = false;
 					IdleInputSeconds = 0.0;
@@ -475,6 +548,12 @@ public:
 				Cursor = 0;
 				Selected = AttractMissionIndex % static_cast<int>(Finished.size());
 				AttractMissionIndex = (AttractMissionIndex + 1) % static_cast<int>(Finished.size());
+				// ARCADE unlock: the unattended flight never shows an aircraft that is still locked (Config.AttractSkipAircraft; the next card flies instead).
+				if (Finished.size() > 1 && Finished[static_cast<size_t>(Selected)] == Config.AttractSkipAircraft)
+				{
+					Selected = AttractMissionIndex % static_cast<int>(Finished.size());
+					AttractMissionIndex = (AttractMissionIndex + 1) % static_cast<int>(Finished.size());
+				}
 				Events.bNewSession = true;
 				Events.bLoadMission = true;
 				Events.bSkipBoardRecord = true;
@@ -553,6 +632,7 @@ public:
 			}
 			break;
 		case EGTFlowState::Fly:
+			if (PlayMode == EGTPlayMode::FreeFly) { TickFreeFlight(Dt, Input, Host, Events); break; }   // ARCADE Free Fly: no goal, no score, no Debrief
 			FlightLength = Host.FlightSeconds;
 			if (!Host.bRunFinished) { FlyEndedSeconds = 0.0; }
 			if (Host.bRunFinished)
@@ -666,6 +746,9 @@ private:
 		State = To;
 		StateSeconds = 0.0;
 		if (To != EGTFlowState::Choose) { bModeStage = false; }
+		if (To != EGTFlowState::Choose) { FreeFly.Leave(); }   // ARCADE Free Fly: its globe and aircraft select are stages of Choose; the chosen place and aircraft stay
+		if (To == EGTFlowState::Wall) { FreeFly.ResetSession(); }
+		FreeFlightIdleSeconds = 0.0;
 		StageStartSeconds = 0.0;
 		DebriefIdleSeconds = 0.0;
 		RecapIdleElapsed = 0.0;
@@ -679,6 +762,7 @@ private:
 			ReplayRate = 1;
 			bReplayPlaying = true;
 			Cursor = 0;
+			InitialsHold.Reset();   // a stick still held from the flight turns no letter until it is let go
 		}
 		if (To == EGTFlowState::Choose)
 		{
@@ -722,6 +806,8 @@ private:
 	void EnterModeStage()
 	{
 		bModeStage = true;
+		PlayMode = EGTPlayMode::SinglePlayer;   // no mode is confirmed while the cards are up (the highlight stays on the card the visitor came back from)
+		FreeFly.Leave();
 		ModeShakeAge = -1.0;
 		for (int I = 0; I < GTArcade::kModeCount; ++I) { ModeFocus[static_cast<size_t>(I)] = I == ModeIndex ? 1.0 : 0.0; }
 		StageStartSeconds = StateSeconds;   // the guard clocks below count from here; the state clock and the serial run on (one visit to Choose, as scripts and the autopilot see it)
@@ -732,6 +818,13 @@ private:
 	{
 		bModeStage = false;
 		PlayMode = GTArcade::ModeInfo(ModeIndex).Mode;
+		if (PlayMode == EGTPlayMode::FreeFly)
+		{
+			// Free Fly has no mission list and no Brief: the globe with the preset places comes next, then the aircraft select (TickFreeFlyStage).
+			FreeFly.EnterGlobe(bHostGlobeView, HostGlobeLatDeg, HostGlobeLonDeg);
+			StageStartSeconds = StateSeconds;
+			return;
+		}
 		if (Finished.size() <= 1)
 		{
 			Selected = DefaultIndex();
@@ -759,13 +852,121 @@ private:
 		bool bGo = Input.bConfirm && StageSeconds >= 0.3;
 		if (Config.bModeAutoPass && StageSeconds >= Config.ModeAutoPassSeconds) { ModeIndex = 0; bGo = true; }
 		if (!bGo) { return; }
-		if (!GTArcade::ModeAvailable(ModeIndex)) { ModeShakeAge = 0.0; return; }   // COMING SOON: the card only shakes
+		if (!IsModeAvailable(ModeIndex)) { ModeShakeAge = 0.0; return; }   // COMING SOON: the card only shakes
 		LeaveModeStage(Events);
+	}
+
+	/** ARCADE Free Fly: the two stages of Choose after the FREE FLY card (Arcade/GTArcadeFreeFly.h holds their state and rules).
+	 *  The globe: the trackball turns it and the highlight follows the nearest place; the stick, the d-pad, the arrow keys or the pointer move through the list; ANY button picks the
+	 *  highlighted place (a frame that carries a direction never confirms: on a keyboard the direction keys are buttons too); Back returns to the mode cards.
+	 *  The aircraft select: left and right (or the pointer) move the cursor, confirm flies the highlighted aircraft (a locked one only shakes), Back returns to the globe. */
+	void TickFreeFlyStage(const FGTFlowInput& Input, FGTFlowEvents& Events)
+	{
+		const bool bGuardOver = StateSeconds - StageStartSeconds >= GTArcade::kStageGuardSeconds;
+		if (FreeFly.IsGlobe())
+		{
+			if (Input.bBack) { EnterModeStage(); return; }
+			const int Step = Input.MoveY != 0 ? -Input.MoveY : Input.MoveX;   // down or right: the next place
+			FreeFly.GlobeInput(Step, Input.ChoosePin, Input.GlobeSpinX, Input.GlobeSpinY);
+			const bool bAnyButton = Input.bConfirm || (Input.bStartPress && Input.MoveX == 0 && Input.MoveY == 0);
+			if (bAnyButton && bGuardOver)
+			{
+				FreeFly.EnterAircraft();
+				StageStartSeconds = StateSeconds;
+			}
+			return;
+		}
+		if (Input.bBack)
+		{
+			FreeFly.EnterGlobe(false, 0.0, 0.0);   // the globe is still on the chosen place
+			StageStartSeconds = StateSeconds;
+			return;
+		}
+		FreeFly.AircraftInput(Input.MoveX, Input.SelectIndex);
+		if (Input.bConfirm && bGuardOver && FreeFly.ConfirmAircraft())
+		{
+			Events.bLoadMission = true;   // the host loads the free flight at the chosen place for the chosen aircraft (GetFreeFly, GetSelectedAircraft)
+			Move(EGTFlowState::Drop, Events);
+		}
+	}
+
+	/** ARCADE Free Fly: the flight. No goal, no clock on screen, no Debrief and nothing recorded. Back ends it and returns to the aircraft select (the same place, the same aircraft
+	 *  highlighted). A flight nobody is flying (no control touched for IdleReturnSeconds), the flight's hard limit (FreeFlySeconds), or a run that ended by itself (not expected: a
+	 *  free flight has nothing that ends it) are how a cabinet left flying comes back: the first two to the Wall, the last to the aircraft select. */
+	void TickFreeFlight(double Dt, const FGTFlowInput& Input, const FGTFlowHostStatus& Host, FGTFlowEvents& Events)
+	{
+		FlightLength = Host.FlightSeconds;
+		const bool bPilot = Host.bPilotActive || Input.bConfirm || Input.bAnyButton || Input.bStartPress || Input.MoveX != 0 || Input.MoveY != 0 || Input.bToggleCamera || Input.bCycleLens || Input.bToggleFloor;
+		if (bPilot) { FreeFlightIdleSeconds = 0.0; } else { FreeFlightIdleSeconds += Dt; }
+		if (Host.bRunFinished) { FlyEndedSeconds += Dt; } else { FlyEndedSeconds = 0.0; }
+		if (Input.bBack || (Host.bRunFinished && FlyEndedSeconds >= Config.CrashBeatSeconds))
+		{
+			Events.bEndFreeFlight = true;
+			Move(EGTFlowState::Choose, Events);   // Choose opens on the mode cards (EnterModeStage) ...
+			bModeStage = false;                   // ... but a free flight returns to its aircraft select, still a Free Fly session
+			PlayMode = EGTPlayMode::FreeFly;
+			FreeFly.EnterAircraft();
+			return;
+		}
+		const bool bLeftAlone = Config.IdleReturnSeconds > 0.0 && FreeFlightIdleSeconds >= Config.IdleReturnSeconds;
+		const bool bTimeUp = Config.FreeFlySeconds > 0.0 && StateSeconds >= Config.FreeFlySeconds;
+		if (bLeftAlone || bTimeUp)
+		{
+			IdleInputSeconds = 0.0;
+			Events.bEndFreeFlight = true;
+			Events.bEndSession = true;
+			Move(EGTFlowState::Wall, Events);
+		}
+	}
+
+	/** Seconds until a free flight returns to the Wall by itself (the sooner of the two rules in TickFreeFlight); negative outside a free flight or when neither rule is on. */
+	double GetFreeFlightReturnSeconds() const
+	{
+		if (State != EGTFlowState::Fly || PlayMode != EGTPlayMode::FreeFly) { return -1.0; }
+		double Left = -1.0;
+		if (Config.IdleReturnSeconds > 0.0) { Left = std::max(0.0, Config.IdleReturnSeconds - FreeFlightIdleSeconds); }
+		if (Config.FreeFlySeconds > 0.0) { const double Cap = std::max(0.0, Config.FreeFlySeconds - StateSeconds); Left = Left < 0.0 ? Cap : std::min(Left, Cap); }
+		return Left;
+	}
+
+	/** ARCADE: the session (mode, players) and the Free Fly stages, for the screens (FillSnapshot calls it). */
+	void FillArcadeSnapshot(FGTFlowSnapshot& Out) const
+	{
+		static_assert(kGTMaxRosterTiles == GTArcade::kMaxRoster, "the snapshot's roster arrays and the roster table must agree");
+		for (int I = 0; I < GTArcade::kModeCount; ++I) { Out.Mode.bAvailable[I] = IsModeAvailable(I); }
+		FGTArcadeSession& S = Out.Session;
+		S.PlayMode = PlayMode;
+		S.NumPlayers = GetNumPlayers();
+		S.bVersus = PlayMode == EGTPlayMode::VersusBattle;
+		S.bFreeFly = PlayMode == EGTPlayMode::FreeFly;
+		for (int P = 0; P < 2; ++P)
+		{
+			S.Players[P].bActive = P < S.NumPlayers;
+			S.Players[P].Aircraft = GetSelectedAircraft();   // Versus Battle: both players fly the mission's aircraft
+		}
+		FGTFreeFlyState& F = Out.FreeFly;
+		F.bGlobeActive = IsFreeFlyGlobe();
+		F.bAircraftActive = IsAircraftSelect();
+		F.StageSeconds = FreeFly.IsActive() ? StateSeconds - StageStartSeconds : 0.0;
+		F.LocationIndex = FreeFly.LocationIndex;
+		F.LocationCount = GTArcade::kLocationCount;
+		F.bBallSpinning = FreeFly.bBallSpinning;
+		F.RosterIndex = FreeFly.RosterIndex;
+		F.RosterCount = GTArcade::RosterCount();
+		for (int I = 0; I < kGTMaxRosterTiles; ++I)
+		{
+			F.RosterFocus[I] = static_cast<float>(FreeFly.Focus[static_cast<size_t>(I)]);
+			F.bRosterLocked[I] = FreeFly.IsLocked(I);
+		}
+		F.LockedShakeAgeSeconds = FreeFly.ShakeAge;
+		const double ReturnLeft = GetFreeFlightReturnSeconds();
+		F.ReturnSecondsRemaining = (ReturnLeft >= 0.0 && ReturnLeft <= GTArcade::kFreeFlyWarnSeconds) ? ReturnLeft : -1.0;
 	}
 
 	void TickChoose(const FGTFlowInput& Input, FGTFlowEvents& Events)
 	{
 		if (bModeStage) { TickModeStage(Input, Events); return; }
+		if (FreeFly.IsActive()) { TickFreeFlyStage(Input, Events); return; }   // ARCADE Free Fly: the globe, then the aircraft select
 		// [Gemini GEM-UI] Back (PadB/Esc) steps cleanly from Choose back to Wall (ARCADE: back to the mode cards first).
 		if (Input.bBack && Config.bModeSelect) { EnterModeStage(); return; }
 		if (Input.bBack)
@@ -816,13 +1017,22 @@ private:
 			return;
 		}
 		FlightLength = Host.FlightSeconds > 0.0 ? Host.FlightSeconds : FlightLength;
+		// ARCADE initials (bArcadeInitials): only a ranked run takes them, and a held up or down keeps the letter turning after the input layer's own first step. A hold is a person at
+		// the cabinet, so it restarts the walk-away; the repeat stops by itself (GTArcade::kInitialsRepeatMaxSeconds), so a stuck stick cannot hold the screen.
+		const bool bInitialsLive = DebriefTakesInitials(Host.Outcome);
+		const int HoldStep = (Config.bArcadeInitials && bInitialsLive) ? InitialsHold.Update(Input.InitialsHoldY, Dt) : 0;
+		if (HoldStep != 0) { PostMissionIdleElapsed = 0.0; }
 		// [Gemini GEM-UI] Reset/extend the Debrief timeout whenever the player is actively entering initials or scrubbing replay.
-		const bool bDebriefInputActive = Input.MoveX != 0 || Input.MoveY != 0 || Input.ReplayScrub != 0 || Input.ReplaySeek >= 0.0 || Input.InitialsCursor >= 0;
+		const bool bDebriefInputActive = Input.MoveX != 0 || Input.MoveY != 0 || HoldStep != 0 || Input.ReplayScrub != 0 || Input.ReplaySeek >= 0.0 || Input.InitialsCursor >= 0;
 		if (bDebriefInputActive) { DebriefIdleSeconds = 0.0; }
 		else { DebriefIdleSeconds += Dt; }
-		if (Input.InitialsCursor >= 0 && Input.InitialsCursor <= 2) { Cursor = Input.InitialsCursor; }
-		if (Input.MoveY != 0) { Initials[Cursor] = Step(Initials[Cursor], Input.MoveY); }
-		if (Input.MoveX != 0) { Cursor = std::max(0, std::min(2, Cursor + Input.MoveX)); }
+		if (bInitialsLive)
+		{
+			const int LetterStep = Input.MoveY != 0 ? Input.MoveY : HoldStep;
+			if (Input.InitialsCursor >= 0 && Input.InitialsCursor <= 2) { Cursor = Input.InitialsCursor; }
+			if (LetterStep != 0) { Initials[Cursor] = Step(Initials[Cursor], LetterStep); }
+			if (Input.MoveX != 0) { Cursor = std::max(0, std::min(2, Cursor + Input.MoveX)); }
+		}
 		if (Input.bReplayPlayPause) { bReplayPlaying = !bReplayPlaying; }
 		if (Input.bReplayRate) { ReplayRate = ReplayRate == 1 ? 2 : (ReplayRate == 2 ? 4 : 1); }
 		if (Input.ReplaySetRate == 1 || Input.ReplaySetRate == 2 || Input.ReplaySetRate == 4) { ReplayRate = Input.ReplaySetRate; }
@@ -842,6 +1052,12 @@ private:
 			Move(EGTFlowState::Brief, Events);
 			return;
 		}
+		// ARCADE: no Recap after the Debrief (and so no X to it, and no QR): the Debrief ends the session itself.
+		if (Config.bSkipRecap)
+		{
+			TickDebriefEnd(Input, Host, Events);
+			return;
+		}
 		// [Gemini GEM-UI] Crashed Debrief: X (bCycleLens / "Flight video & QR") goes to Recap so crashed visitors can still scan their flight QR code.
 		if (Input.bCycleLens && StateSeconds >= Config.DebriefGuardSeconds && Host.Outcome == EGTRunOutcome::Crashed)
 		{
@@ -851,6 +1067,39 @@ private:
 		if ((Input.bConfirm && StateSeconds >= Config.DebriefGuardSeconds) || DebriefIdleSeconds >= Config.DebriefSeconds)
 		{
 			Move(EGTFlowState::Recap, Events);
+		}
+	}
+
+	/** ARCADE (bSkipRecap): how the Debrief ends when no Recap follows it. Fly again after a crash was handled before this. The walk-away (PostMissionReturnSeconds, in Tick) is the
+	 *  timer when it is on; without it (the unattended autopilot, the unit tests) the Debrief's own DebriefSeconds without input ends it, so no run can sit on the Debrief for ever. */
+	void TickDebriefEnd(const FGTFlowInput& Input, const FGTFlowHostStatus& Host, FGTFlowEvents& Events)
+	{
+		const bool bGuardOver = StateSeconds >= Config.DebriefGuardSeconds;
+		const bool bSigning = Config.bArcadeInitials && DebriefTakesInitials(Host.Outcome);
+		if (bSigning && bGuardOver)
+		{
+			// The cabinet's entry: the button accepts the letter and steps to the next (on the third it finishes, below); Back steps one letter back and never leaves.
+			if (Input.bConfirm && Cursor < 2) { ++Cursor; DebriefIdleSeconds = 0.0; return; }
+			if (Input.bBack && Cursor > 0) { --Cursor; DebriefIdleSeconds = 0.0; return; }
+		}
+		const bool bConfirmed = Input.bConfirm && bGuardOver;
+		const bool bLeft = Input.bBack && bGuardOver && !DebriefTakesInitials(Host.Outcome);   // nothing to sign (a crash, a lock, a time-out): Back leaves for the Wall
+		const bool bTimedOut = Config.PostMissionReturnSeconds <= 0.0 && DebriefIdleSeconds >= Config.DebriefSeconds;
+		if (bConfirmed || bLeft || bTimedOut)
+		{
+			IdleInputSeconds = 0.0;
+			// ARCADE unlock (Config.bDebriefContinuesSession): the session has earned the locked aircraft, so the player's press leads back to the cards with the session
+			// open. Only a press does it: the Debrief's time-out here and the walk-away (in Tick) still end the session at the Wall.
+			if (Config.bDebriefContinuesSession && !bTimedOut && !Finished.empty())
+			{
+				bMissionFailed = false;
+				Initials[0] = Initials[1] = Initials[2] = 'A';
+				Events.bContinueSession = true;
+				Move(EGTFlowState::Choose, Events);
+				return;
+			}
+			Events.bEndSession = true;
+			Move(EGTFlowState::Wall, Events);
 		}
 	}
 
@@ -877,6 +1126,10 @@ private:
 	EGTPlayMode PlayMode = EGTPlayMode::SinglePlayer;
 	std::array<double, GTArcade::kModeCount> ModeFocus = {1.0, 0.0, 0.0};
 	double ModeShakeAge = -1.0;   // seconds since a press on a locked card; -1 = not shaking
+	GTArcade::FFreeFlyStage FreeFly;       // ARCADE Free Fly: the globe and aircraft-select stages of Choose, the chosen place and aircraft, the roster's locks
+	double FreeFlightIdleSeconds = 0.0;    // ARCADE Free Fly: seconds of the flight with nobody at the controls (TickFreeFlight)
+	bool bHostGlobeView = false;           // ARCADE Free Fly: where the host's globe is centred (last tick), so the globe stage starts its turn from there
+	double HostGlobeLatDeg = 0.0, HostGlobeLonDeg = 0.0;
 	double LastBrowseSeconds = 0.0;
 	bool bFloorVisible = true;
 	EGTLens Lens = EGTLens::Exposure;
@@ -900,6 +1153,7 @@ private:
 	double DebriefIdleSeconds = 0.0;
 	double RecapIdleElapsed = 0.0;
 	double PostMissionIdleElapsed = 0.0;   // seconds the Debrief and Recap have gone untouched (Config.PostMissionReturnSeconds), see Tick
+	GTArcade::FHoldRepeat InitialsHold;    // ARCADE: the repeat of a held up or down on the Debrief's initials (Config.bArcadeInitials)
 	double IdleInputSeconds = 0.0;   // idle autoplay clock, see Tick
 	bool bAttractDemo = false;
 	bool bSkipBoardRecord = false;

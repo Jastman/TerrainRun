@@ -66,10 +66,10 @@ namespace
 	/** Synth stand-in per aircraft until a recorded engine exists (audio.json "synth" overrides). */
 	uint8 DefaultSynthFor(const FString& Aircraft)
 	{
-		if (Aircraft == TEXT("HALCYON")) { return SynthKindFor(TEXT("Jet")); }
+		if (Aircraft == TEXT("HALCYON") || Aircraft == TEXT("NIGHTJAR")) { return SynthKindFor(TEXT("Jet")); }   // NIGHTJAR: the ARCADE unlock jet
 		if (Aircraft == TEXT("PETREL")) { return SynthKindFor(TEXT("Prop")); }
 		if (Aircraft == TEXT("LANTERN")) { return SynthKindFor(TEXT("LargeRotor")); }
-		if (Aircraft == TEXT("MOTH")) { return SynthKindFor(TEXT("SmallRotor")); }
+		if (Aircraft == TEXT("MOTH") || Aircraft == TEXT("WREN")) { return SynthKindFor(TEXT("SmallRotor")); }   // WREN: the ARCADE camera quad
 		return SynthKindFor(TEXT("Prop"));
 	}
 

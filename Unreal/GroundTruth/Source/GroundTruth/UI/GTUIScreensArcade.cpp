@@ -1,0 +1,478 @@
+#include "UI/GTUIScreens.h"
+
+#include "UI/GTUIScreenKit.h"
+#include "Arcade/GTArcadeFreeFly.h"
+#include "Arcade/GTArcadeLocations.h"
+#include "Flight/GTAircraft.h"
+
+// TERRAIN RUN ARCADE, the Free Fly screens (Jake, 2026-12-07: "Free Fly > whole Cesium globe, user spins trackball to choose from a list of pre-set locations > then aircraft selection
+// screen (which looks like a character selection menu from an arcade fighting game. each aircraft is sitting in a hangar or on the tarmac, its stats showing on the right hand side)").
+//
+//   FreeFlyGlobe()    SELECT LOCATION: the real Cesium globe is the picture (the director turns it, Flow/GTFlowDirectorFreeFly.cpp); this draws the list of places, their pins, the
+//                     aim brackets in the middle of the view and the highlighted place's name.
+//   AircraftSelect()  SELECT AIRCRAFT: the highlighted aircraft's hangar picture fills the screen, its stats panel is on the right, the roster is a row of tiles along the bottom.
+//   FreeFlyHud()      the flight: altitude and speed, how to leave, and the countdown when the cabinet is about to return to the Wall by itself. No clock, score, gates or relay.
+//   DrawVersusChips() the 1P and 2P tags on the mission list's aircraft card in Versus Battle (both players fly the mission's aircraft).
+//
+// Rules these screens keep (Jake, 2026-12-07): the layout is FIXED, nothing changes size or moves when the highlight moves (the highlight is colour, border, glow and dimming only);
+// as little text as the screen can carry; every word is large enough for a cabinet monitor at arm's length; the title sits in the middle of the frame (4:3 safe).
+// Both menus are STAGES of the Choose state, so the kit's entrance animation (which restarts on a state change) is not used here: they fade in from the stage's own clock.
+//
+// THE HANGAR PICTURES (Content/GroundTruthData/UI/Hangar/<art key>.jpg and <art key>_locked.jpg, 16:9; Tools/hangar_art renders them): the aircraft stands in the LEFT TWO THIRDS of the
+// frame, inside x 0.03..0.78 and y 0.26..0.70 of the picture, centred near (0.42, 0.50). The stats panel covers the right edge, the tiles the bottom quarter, the title the top
+// eighth. A roster tile shows the same picture cropped around that centre (GTFFUICrop* below). A row with no picture draws the aircraft's line icon instead.
+//
+// TWO PLAYERS LATER: the cursor frame, its tag and the stats panel take a player number (GTFFUIPlayerColour). A second pick is a second cursor on the same tile row and a second
+// panel (mirrored to the left edge, x = kMargin); nothing else in the layout has to move.
+
+namespace
+{
+	// The part of a hangar picture a roster tile shows: its centre in the picture (0..1) and its width as a fraction of the picture's width.
+	constexpr float GTFFUICropCentreX = 0.42f;
+	constexpr float GTFFUICropCentreY = 0.50f;
+	constexpr float GTFFUICropWidth = 0.74f;
+
+	/** Player colours: the cursor frame, the tag and the edge of the stats panel. Player 1 is amber (the game's colour for "you"), player 2 the coral of the Versus card. */
+	GTUI::FRgba GTFFUIPlayerColour(int32 Player) { return Player == 0 ? GTUI::Amber : GTUI::Hex(0xFF7A59); }
+
+	GTUI::FRgba GTFFUIMix(const GTUI::FRgba& From, const GTUI::FRgba& To, float T)
+	{
+		const float K = GTUI::Clamp01(T);
+		return GTUI::FRgba{From.R + (To.R - From.R) * K, From.G + (To.G - From.G) * K, From.B + (To.B - From.B) * K, From.A + (To.A - From.A) * K};
+	}
+
+	/** The title of an arcade menu, in the manner of SELECT MODE (GTUIScreens.cpp, ModeSelect): white capitals with a soft cyan glow, top centre. */
+	void GTFFUIDrawTitle(FGTUIPainter& P, const FString& Title)
+	{
+		using namespace GTUI;
+		const FVector2f TitlePos(0.5f * kDesignWidth, 44.0f);
+		const float Glow = 3.0f;
+		for (const FVector2f& Off : {FVector2f(-Glow, 0.0f), FVector2f(Glow, 0.0f), FVector2f(0.0f, -Glow), FVector2f(0.0f, Glow)})
+		{
+			P.Text(Title, EGTUIFont::Display, 96.0f, TitlePos + Off, WithAlpha(Cyan, 0.28f), EGTUIAlign::Center, 0.02f);
+		}
+		P.Text(Title, EGTUIFont::Display, 96.0f, TitlePos, White, EGTUIAlign::Center, 0.02f, true);
+	}
+
+	/** A padlock, Size design pixels tall, centred on Centre. */
+	void GTFFUIDrawPadlock(FGTUIPainter& P, FVector2f Centre, float Size, const GTUI::FRgba& Ink)
+	{
+		const float BodyW = 0.74f * Size, BodyH = 0.52f * Size;
+		const FVector2f BodyPos(Centre.X - 0.5f * BodyW, Centre.Y - 0.02f * Size);
+		P.RoundRect(BodyPos, FVector2f(BodyW, BodyH), 0.12f * Size, Ink, Ink, 0.0f);
+		const float Radius = 0.23f * Size;
+		const FVector2f ArcMid(Centre.X, BodyPos.Y - 0.10f * Size);
+		TArray<FVector2f> Shackle;
+		Shackle.Add(FVector2f(ArcMid.X - Radius, BodyPos.Y + 2.0f));
+		for (int32 I = 0; I <= 12; ++I)
+		{
+			const float Angle = UE_PI + UE_PI * static_cast<float>(I) / 12.0f;   // from the left leg over the top to the right leg
+			Shackle.Add(ArcMid + FVector2f(FMath::Cos(Angle), FMath::Sin(Angle)) * Radius);
+		}
+		Shackle.Add(FVector2f(ArcMid.X + Radius, BodyPos.Y + 2.0f));
+		P.Poly(Shackle, Ink, FMath::Max(2.0f, 0.12f * Size), false);
+	}
+
+	/** The trackball, seen from above, for the glyph disc of a prompt pill (40 design pixels across): the ball in its ring, with a highlight. */
+	void GTFFUIDrawBallIcon(FGTUIPainter& P, FVector2f Centre, const GTUI::FRgba& Ink, const GTUI::FRgba& Shine)
+	{
+		P.Circle(Centre, 14.5f, Ink, 2.5f, 28);
+		P.Dot(Centre, 9.5f, Ink);
+		P.Dot(Centre + FVector2f(-3.2f, -3.6f), 2.6f, Shine);
+	}
+
+	/** The hangar picture of a roster row: <art key>, or <art key>_locked for a locked row. bOutDarken: the row is locked but has no locked picture, so the caller draws the normal one
+	 *  nearly black. Null: no picture at all (the caller draws the aircraft's line icon). */
+	const FGTUILogo* GTFFUIHangarArt(const FGTUILogos& Logos, const GTArcade::FRosterEntry& Entry, bool bLocked, bool& bOutDarken)
+	{
+		bOutDarken = false;
+		const FString Key = FString(UTF8_TO_TCHAR(Entry.ArtKey)).ToLower();
+		if (bLocked)
+		{
+			if (const FGTUILogo* Locked = Logos.FindHangarArt(Key + TEXT("_locked"))) { return Locked; }
+			bOutDarken = true;
+		}
+		return Logos.FindHangarArt(Key);
+	}
+
+	/** The largest size from StartPx down to MinPx at which Value is no wider than MaxWidth (text that must stay on one line of a fixed panel). */
+	float GTFFUIFitPx(const FGTUIPainter& P, const FString& Value, EGTUIFont Slot, float StartPx, float MinPx, float MaxWidth, float Tracking)
+	{
+		float Px = StartPx;
+		while (Px > MinPx && P.MeasureText(Value, Slot, Px, Tracking).X > MaxWidth) { Px -= 1.0f; }
+		return Px;
+	}
+}
+
+// ---- Free Fly, stage 1: SELECT LOCATION -----------------------------------------------------------------------------------------
+
+void FGTUIScreenKit::FreeFlyGlobe()
+{
+	using namespace GTUI;
+	const FGTFreeFlyState& F = S.FreeFly;
+	const int32 Count = FMath::Clamp(F.LocationCount, 0, FMath::Min<int32>(GTArcade::kLocationCount, kGTMaxFreeFlyPins));
+	if (Count <= 0) { return; }
+	const int32 Sel = FMath::Clamp(F.LocationIndex, 0, Count - 1);
+	const float In = SmoothStep(Clamp01(static_cast<float>(F.StageSeconds) / 0.25f));
+	const FVector2f Centre(0.5f * kDesignWidth, 0.5f * kDesignHeight);
+	constexpr float kListX = kMargin, kListY = 176.0f, kListW = 372.0f, kRowPitch = 44.0f, kRowH = 40.0f;
+	constexpr float kNameY = 730.0f;
+
+	// The globe is the picture: light scrims only, under the list (left), the title (top) and the name and prompts (bottom).
+	P.ClearGroup();
+	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(760.0f, 1080.0f), WithAlpha(Night, 0.66f * In), WithAlpha(Night, 0.0f), false);
+	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 250.0f), WithAlpha(Night, 0.62f * In), WithAlpha(Night, 0.0f), true);
+	P.FullBleedGradient(FVector2f(0.0f, 640.0f), FVector2f(1920.0f, 440.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.82f * In), true);
+
+	// The pins, where the camera that renders the globe puts each place this frame (the director fills them). No labels on the globe: the list and the name below say which is which.
+	// A pin whose marker would sit under the list, the title or the name is left out; the highlighted one is always drawn, last.
+	P.SetGroup(In, 0.0f);
+	FVector2f SelAt = Centre;
+	bool bSelShown = false;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		if (!F.bPinVisible[I]) { continue; }
+		const FVector2f At(F.PinX[I] * kDesignWidth, F.PinY[I] * kDesignHeight);
+		if (I == Sel) { SelAt = At; bSelShown = true; continue; }
+		if (At.X < kListX + kListW + 40.0f || At.Y < 170.0f || At.Y > kNameY - 20.0f) { continue; }
+		const float Fade = Clamp01(F.PinFacing[I] * 6.0f);   // fades out toward the limb
+		P.Dot(At, 6.0f, WithAlpha(White, 0.9f * Fade));
+		P.Circle(At, 12.0f, WithAlpha(White, 0.55f * Fade), 2.0f, 32);
+	}
+	// The aim brackets: the middle of the view, where the ball is pointing. The place nearest to them is the highlighted one; they turn amber when the globe has settled on it.
+	const bool bSettled = bSelShown && !F.bBallSpinning && (SelAt - Centre).Size() < 48.0f;
+	P.Brackets(Centre - FVector2f(78.0f, 78.0f), FVector2f(156.0f, 156.0f), bSettled ? WithAlpha(Amber, 0.85f) : WithAlpha(White, 0.42f), 30.0f, 3.0f);
+	if (bSelShown)
+	{
+		const float Fade = FMath::Max(0.35f, Clamp01(F.PinFacing[Sel] * 6.0f));
+		P.Dot(SelAt, 9.0f, WithAlpha(Amber, Fade));
+		P.Circle(SelAt, 17.0f, WithAlpha(Amber, 0.9f * Fade), 3.0f);
+		P.Circle(SelAt, 26.0f, WithAlpha(Amber, 0.45f * Fade), 2.0f);
+		for (int32 K = 0; K < 2; ++K)   // two rings growing outward and fading, half a cycle apart (as the mission list's highlighted pin)
+		{
+			const float T = FMath::Fmod(A.TimeSeconds / 1.8f + 0.5f * static_cast<float>(K), 1.0f);
+			P.Circle(SelAt, 16.0f + 46.0f * T, WithAlpha(Amber, 0.75f * (1.0f - T) * Fade), 3.0f);
+		}
+	}
+
+	// The list (left): every place, one fixed row each. The highlight is the row's colour and edge; nothing moves. Not pointer targets: this stage has no pointer (the mouse is the ball).
+	P.SetGroup(In, (1.0f - In) * 14.0f);
+	P.RoundRect(FVector2f(kListX - 14.0f, kListY - 14.0f), FVector2f(kListW + 28.0f, static_cast<float>(Count) * kRowPitch - (kRowPitch - kRowH) + 28.0f), 10.0f, WithAlpha(Night, 0.66f), WithAlpha(White, 0.08f), 1.0f);
+	for (int32 R = 0; R < Count; ++R)
+	{
+		const bool bCur = R == Sel;
+		const FVector2f Pos(kListX, kListY + static_cast<float>(R) * kRowPitch);
+		const FRgba Ink = bCur ? Amber : White;
+		P.RoundRect(Pos, FVector2f(kListW, kRowH), 6.0f, WithAlpha(bCur ? Amber : Night, bCur ? 0.18f : 0.5f), bCur ? WithAlpha(Amber, 0.95f) : WithAlpha(White, 0.14f), bCur ? 2.0f : 1.0f);
+		P.Dot(FVector2f(Pos.X + 22.0f, Pos.Y + 0.5f * kRowH), 6.0f, Ink);
+		P.Text(U(GTArcade::Location(R).Name).ToUpper(), EGTUIFont::Mono, 28.0f, FVector2f(Pos.X + 44.0f, Pos.Y + 0.5f * kRowH - 17.0f), Ink, EGTUIAlign::Left, 0.04f);
+	}
+
+	GTFFUIDrawTitle(P, TEXT("SELECT LOCATION"));
+
+	// The highlighted place, large, under the globe's middle: one size and one position for every name.
+	P.Text(U(GTArcade::Location(Sel).Name).ToUpper(), EGTUIFont::Display, 88.0f, FVector2f(Centre.X, kNameY), Amber, EGTUIAlign::Center, 0.02f, true);
+
+	// Spin (the ball; the stick and the arrow keys step through the list as well), select (any button), back. No pointer targets here.
+	{
+		const FPrompt GoPr = ActionPrompt("confirm");
+		FPrompt BackPr = ActionPrompt("back");
+		BackPr.KeyGlyph = "BKSP";
+		BackPr.KeyHint = "Backspace or Esc";
+		auto Faces = [&](const FPrompt& Pr, FString& OutGlyph, FString& OutSecond)
+		{
+			std::string G, Sc;
+			PromptFaces(Pr, X.bKeyboardActive, G, Sc);
+			OutGlyph = U(G);
+			OutSecond = U(KioskSecondLine(Sc, X.bKeyboardActive, X.bHideSecondaryHints));
+		};
+		const FString SpinLab = TEXT("Spin"), GoLab = TEXT("Select"), BackLab = TEXT("Back");
+		const FString SpinSecond = U(KioskSecondLine(X.bKeyboardActive ? "Mouse or arrows" : "Trackball or stick", X.bKeyboardActive, X.bHideSecondaryHints));
+		FString GoGlyph, GoSecond, BackGlyph, BackSecond;
+		Faces(GoPr, GoGlyph, GoSecond);
+		Faces(BackPr, BackGlyph, BackSecond);
+		const FVector2f SpinSize = P.MeasurePrompt(FString(), SpinLab, SpinSecond);
+		const float GoW = P.MeasurePrompt(GoGlyph, GoLab, GoSecond).X;
+		const float BackW = P.MeasurePrompt(BackGlyph, BackLab, BackSecond).X;
+		const float Gap = 28.0f;
+		const float X0 = 0.5f * (kDesignWidth - (SpinSize.X + Gap + GoW + Gap + BackW));
+		const float PillY = kContentBottom - 74.0f;
+		FGTUIPromptOpts SpinOpts;
+		SpinOpts.SecondLine = SpinSecond;
+		P.Prompt(FString(), SpinLab, FVector2f(X0, PillY), SpinOpts);   // an empty glyph disc; the ball is drawn on it
+		GTFFUIDrawBallIcon(P, FVector2f(X0 + 9.0f + 20.0f, PillY + 0.5f * SpinSize.Y), Hex(0x10161C), Amber);
+		PromptPill(GoPr, GoLab, FVector2f(X0 + SpinSize.X + Gap, PillY), FGTUITarget(), false, true);
+		PromptPill(BackPr, BackLab, FVector2f(X0 + SpinSize.X + Gap + GoW + Gap, PillY), FGTUITarget(), false, false);
+	}
+	P.ClearGroup();
+}
+
+// ---- Free Fly, stage 2: SELECT AIRCRAFT -----------------------------------------------------------------------------------------
+
+void FGTUIScreenKit::AircraftSelect()
+{
+	using namespace GTUI;
+	const FGTFreeFlyState& F = S.FreeFly;
+	const int32 Count = FMath::Clamp(F.RosterCount, 0, FMath::Min<int32>(GTArcade::RosterCount(), kGTMaxRosterTiles));
+	if (Count <= 0) { return; }
+	const int32 Sel = FMath::Clamp(F.RosterIndex, 0, Count - 1);
+	const float In = SmoothStep(Clamp01(static_cast<float>(F.StageSeconds) / 0.25f));
+	const float Shake = (F.bRosterLocked[Sel] && F.LockedShakeAgeSeconds >= 0.0)
+		? FMath::Sin(static_cast<float>(F.LockedShakeAgeSeconds) * 70.0f) * 9.0f * (1.0f - static_cast<float>(F.LockedShakeAgeSeconds) / 0.5f) : 0.0f;
+
+	// The stage: the highlighted aircraft's hangar picture over the whole canvas. Moving the cursor cross-fades to the next one (each row's eased focus is its weight).
+	P.ClearGroup();
+	P.FullBleed(WithAlpha(Night, In));
+	auto DrawStage = [&](int32 Index, float Alpha)
+	{
+		const GTArcade::FRosterEntry& Entry = GTArcade::RosterEntry(Index);
+		const bool bLocked = F.bRosterLocked[Index];
+		bool bDarken = false;
+		if (const FGTUILogo* Art = GTFFUIHangarArt(C.Logos, Entry, bLocked, bDarken))
+		{
+			// Drawn on the design canvas (not the window), so the picture and the panels over it stay in register on a screen that is not 16:9.
+			const float DrawW = FMath::Max(kDesignWidth, kDesignHeight * Art->Aspect);
+			const FVector2f DrawSize(DrawW, DrawW / Art->Aspect);
+			P.ClipBegin(FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, kDesignHeight));
+			P.Image(Art->Brush.Get(), 0.5f * (FVector2f(kDesignWidth, kDesignHeight) - DrawSize), DrawSize, WithAlpha(bDarken ? Hex(0x1A2026) : White, Alpha));
+			P.ClipEnd();
+			return;
+		}
+		// No picture file: a plain dark bay, a floor line and the aircraft's line icon, large, where the picture would have it.
+		P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, 700.0f), WithAlpha(Hex(0x0B1624), Alpha), WithAlpha(Hex(0x101C2A), Alpha), true);
+		P.Gradient(FVector2f(0.0f, 700.0f), FVector2f(kDesignWidth, 380.0f), WithAlpha(Hex(0x0C141D), Alpha), WithAlpha(Night, Alpha), true);
+		P.Rect(FVector2f(0.0f, 699.0f), FVector2f(kDesignWidth, 2.0f), WithAlpha(White, 0.10f * Alpha));
+		DrawSilhouette(Entry.Id, FVector2f(360.0f, 280.0f), FVector2f(820.0f, 440.0f), WithAlpha(bLocked ? White : Amber, (bLocked ? 0.30f : 0.9f) * Alpha));
+	};
+	{
+		int32 Order[kGTMaxRosterTiles];
+		for (int32 I = 0; I < Count; ++I) { Order[I] = I; }
+		for (int32 I = 1; I < Count; ++I)   // by focus, largest first (a handful of rows: insertion sort)
+		{
+			for (int32 J = I; J > 0 && F.RosterFocus[Order[J]] > F.RosterFocus[Order[J - 1]]; --J) { Swap(Order[J], Order[J - 1]); }
+		}
+		float Sum = 0.0f;
+		for (int32 K = 0; K < Count; ++K)
+		{
+			const float Weight = Clamp01(F.RosterFocus[Order[K]]);
+			if (K > 0 && Weight < 0.004f) { break; }
+			Sum += FMath::Max(Weight, 0.004f);
+			DrawStage(Order[K], (K == 0 ? 1.0f : Weight / Sum) * In);   // the first is opaque; each next one lies over it at its share of the weight so far
+		}
+	}
+	// Scrims for the title (top), the tiles (bottom) and the panel and prompts (right).
+	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1920.0f, 230.0f), WithAlpha(Night, 0.72f * In), WithAlpha(Night, 0.0f), true);
+	P.FullBleedGradient(FVector2f(0.0f, 690.0f), FVector2f(1920.0f, 390.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.88f * In), true);
+	P.FullBleedGradient(FVector2f(1180.0f, 0.0f), FVector2f(740.0f, 1080.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.46f * In), false);
+
+	P.SetGroup(In, (1.0f - In) * 14.0f);
+	GTFFUIDrawTitle(P, TEXT("SELECT AIRCRAFT"));
+
+	// The stats panel of one player's cursor: name, class, the Agility and Speed bars of the mission list's card, one handling line. Nothing else. A locked aircraft shows its name
+	// dimmed, LOCKED, empty bars and how it is earned. Every line has one place and one size whichever aircraft is highlighted.
+	constexpr float kPanelW = 560.0f, kPanelH = 384.0f, kPanelY = 176.0f;
+	auto DrawStats = [&](int32 Player, FVector2f Pos, int32 Index)
+	{
+		const GTArcade::FRosterEntry& Entry = GTArcade::RosterEntry(Index);
+		const FGTAircraftSpec& Spec = GTGetAircraftSpec(Entry.Id);
+		const bool bLocked = F.bRosterLocked[Index];
+		const FRgba Colour = GTFFUIPlayerColour(Player);
+		P.Glass(Pos, FVector2f(kPanelW, kPanelH));
+		P.Rect(Pos, FVector2f(6.0f, kPanelH), Colour);   // the player's colour down the panel's left edge
+		const float Ix = Pos.X + 34.0f;
+		const float InnerW = kPanelW - 34.0f - 28.0f;
+		// The player's tag, top right.
+		{
+			const FVector2f TagPos(Pos.X + kPanelW - 28.0f - 66.0f, Pos.Y + 24.0f);
+			P.RoundRect(TagPos, FVector2f(66.0f, 38.0f), 8.0f, Colour, Colour, 0.0f);
+			P.Text(FString::Printf(TEXT("%dP"), Player + 1), EGTUIFont::Mono, 26.0f, FVector2f(TagPos.X + 33.0f, TagPos.Y + 3.0f), Hex(0x10161C), EGTUIAlign::Center, 0.04f);
+		}
+		const FString Name = U(Spec.Name).ToUpper();
+		const float NamePx = GTFFUIFitPx(P, Name, EGTUIFont::Display, 84.0f, 48.0f, InnerW - 84.0f, 0.0f);
+		P.Text(Name, EGTUIFont::Display, NamePx, FVector2f(Ix, Pos.Y + 14.0f + 0.5f * (84.0f - NamePx)), bLocked ? WithAlpha(White, 0.62f) : Colour, EGTUIAlign::Left, 0.0f, true);
+		if (bLocked)
+		{
+			GTFFUIDrawPadlock(P, FVector2f(Ix + 13.0f, Pos.Y + 129.0f), 30.0f, WithAlpha(White, 0.9f));
+			P.Text(TEXT("LOCKED"), EGTUIFont::Mono, 26.0f, FVector2f(Ix + 40.0f, Pos.Y + 114.0f), WithAlpha(White, 0.9f), EGTUIAlign::Left, 0.08f);
+		}
+		else
+		{
+			const FString Class = U(Spec.ClassText).ToUpper();
+			const float ClassPx = GTFFUIFitPx(P, Class, EGTUIFont::Mono, 24.0f, kMinTextPx, InnerW, 0.04f);
+			P.Text(Class, EGTUIFont::Mono, ClassPx, FVector2f(Ix, Pos.Y + 116.0f), Label, EGTUIAlign::Left, 0.04f);
+		}
+		P.Rect(FVector2f(Ix, Pos.Y + 162.0f), FVector2f(InnerW, 2.0f), WithAlpha(White, 0.14f));
+		auto Bar = [&](float Y, const TCHAR* Word, float Fraction)
+		{
+			P.Label(Word, FVector2f(Ix, Y + 1.0f), Label, EGTUIAlign::Left, 24.0f);
+			const int32 Filled = bLocked ? 0 : FMath::Clamp(FMath::RoundToInt(Clamp01(Fraction) * 10.0f), 0, 10);
+			for (int32 I = 0; I < 10; ++I)   // ten segments, as the mission list's card, larger
+			{
+				P.Rect(FVector2f(Ix + 150.0f + static_cast<float>(I) * 35.0f, Y), FVector2f(30.0f, 28.0f), I < Filled ? Colour : WithAlpha(White, 0.14f));
+			}
+		};
+		Bar(Pos.Y + 186.0f, TEXT("Agility"), Entry.Agility);
+		Bar(Pos.Y + 240.0f, TEXT("Speed"), GTArcade::RosterSpeedBar(Spec.MaxSpeedMps));
+		P.Rect(FVector2f(Ix, Pos.Y + 294.0f), FVector2f(InnerW, 2.0f), WithAlpha(White, 0.14f));
+		const FString Note = U(bLocked ? Entry.LockedHint : Entry.Handling);
+		const float NotePx = GTFFUIFitPx(P, Note, EGTUIFont::Sans, 30.0f, kMinTextPx, InnerW, 0.0f);
+		P.Text(Note, EGTUIFont::Sans, NotePx, FVector2f(Ix, Pos.Y + 318.0f), bLocked ? Label : Text);
+	};
+	DrawStats(0, FVector2f(kDesignWidth - kMargin - kPanelW + Shake, kPanelY), Sel);
+
+	// The roster: one tile per aircraft in a fixed row along the bottom, each a crop of that aircraft's hangar picture. The cursor is the amber frame, its glow, the corner
+	// brackets and the player's tag; the tiles it is not on are dimmed. The tiles never change size or place. Each tile is a pointer target (hover moves the cursor, a click flies).
+	constexpr float kBandX0 = kMargin, kBandX1 = 1286.0f, kTileY = 762.0f, kTileH = 140.0f, kTileGap = 18.0f;
+	const float TileW = FMath::Min(236.0f, ((kBandX1 - kBandX0) - static_cast<float>(Count - 1) * kTileGap) / static_cast<float>(Count));
+	const float RowW = static_cast<float>(Count) * TileW + static_cast<float>(Count - 1) * kTileGap;
+	float TileX = kBandX0 + 0.5f * ((kBandX1 - kBandX0) - RowW);
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const GTArcade::FRosterEntry& Entry = GTArcade::RosterEntry(I);
+		const bool bLocked = F.bRosterLocked[I];
+		const bool bCur = I == Sel;
+		const float Fo = Clamp01(F.RosterFocus[I]);
+		const FRgba Colour = GTFFUIPlayerColour(0);
+		const FVector2f Pos(TileX + (bCur ? Shake : 0.0f), kTileY);
+		const FVector2f Size(TileW, kTileH);
+		for (int32 G = 3; G >= 1; --G)
+		{
+			const float Gf = static_cast<float>(G);
+			P.RoundRect(Pos - FVector2f(3.0f * Gf, 3.0f * Gf), Size + FVector2f(6.0f * Gf, 6.0f * Gf), 10.0f + 3.0f * Gf, WithAlpha(Night, 0.0f), WithAlpha(Colour, 0.16f * Fo / Gf), 3.0f);
+		}
+		P.RoundRect(Pos, Size, 10.0f, WithAlpha(Night, 0.88f), WithAlpha(White, 0.22f), 2.0f);
+		const FVector2f ArtPos = Pos + FVector2f(4.0f, 4.0f);
+		const FVector2f ArtSize = Size - FVector2f(8.0f, 8.0f);
+		P.ClipBegin(ArtPos, ArtSize);
+		bool bDarken = false;
+		if (const FGTUILogo* Art = GTFFUIHangarArt(C.Logos, Entry, bLocked, bDarken))
+		{
+			const float DrawW = ArtSize.X / GTFFUICropWidth;
+			const float DrawH = DrawW / FMath::Max(Art->Aspect, 0.1f);
+			const FVector2f ImgPos(ArtPos.X + 0.5f * ArtSize.X - GTFFUICropCentreX * DrawW, ArtPos.Y + 0.5f * ArtSize.Y - GTFFUICropCentreY * DrawH);
+			P.Image(Art->Brush.Get(), ImgPos, FVector2f(DrawW, DrawH), bDarken ? Hex(0x1A2026) : White);
+		}
+		else
+		{
+			P.Gradient(ArtPos, ArtSize, Hex(0x0B1624), Hex(0x101C2A), true);
+			DrawSilhouette(Entry.Id, ArtPos + FVector2f(24.0f, 6.0f), ArtSize - FVector2f(48.0f, 50.0f), WithAlpha(bLocked ? White : Amber, bLocked ? 0.30f : 0.9f));
+		}
+		P.Gradient(FVector2f(ArtPos.X, ArtPos.Y + ArtSize.Y - 62.0f), FVector2f(ArtSize.X, 62.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.92f), true);   // under the name
+		P.Rect(ArtPos, ArtSize, WithAlpha(Night, 0.40f * (1.0f - Fo)));   // the tiles the cursor is not on recede
+		P.ClipEnd();
+		if (bLocked) { GTFFUIDrawPadlock(P, FVector2f(Pos.X + 0.5f * Size.X, Pos.Y + 0.5f * Size.Y - 22.0f), 42.0f, WithAlpha(White, 0.55f + 0.35f * Fo)); }
+		const FString Name = U(GTGetAircraftSpec(Entry.Id).Name).ToUpper();
+		const float NamePx = GTFFUIFitPx(P, Name, EGTUIFont::Display, 36.0f, kMinTextPx, Size.X - 28.0f, 0.02f);
+		const FRgba NameInk = bLocked ? WithAlpha(White, 0.45f + 0.25f * Fo) : GTFFUIMix(WithAlpha(White, 0.82f), Colour, Fo);
+		P.Text(Name, EGTUIFont::Display, NamePx, FVector2f(Pos.X + 14.0f, Pos.Y + Size.Y - 12.0f - 1.16f * NamePx), NameInk, EGTUIAlign::Left, 0.02f, true);
+		// The cursor: frame, brackets and the player's tag on the tile's top left corner.
+		P.RoundRect(Pos, Size, 10.0f, WithAlpha(Night, 0.0f), WithAlpha(Colour, Fo), 4.0f);
+		P.Brackets(Pos - FVector2f(10.0f, 10.0f), Size + FVector2f(20.0f, 20.0f), WithAlpha(Colour, Fo), 28.0f, 3.0f);
+		if (bCur)
+		{
+			const FVector2f TagPos(Pos.X + 10.0f, Pos.Y - 18.0f);
+			P.RoundRect(TagPos, FVector2f(58.0f, 34.0f), 8.0f, WithAlpha(Colour, Fo), WithAlpha(Colour, Fo), 0.0f);
+			P.Text(TEXT("1P"), EGTUIFont::Mono, 24.0f, FVector2f(TagPos.X + 29.0f, TagPos.Y + 2.0f), WithAlpha(Hex(0x10161C), Fo), EGTUIAlign::Center, 0.04f);
+		}
+		P.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::ChooseCard, I), FVector2f(TileX, kTileY), Size);
+		TileX += TileW + kTileGap;
+	}
+
+	// The prompts, in the right column beside the tiles: move, fly, back. Fixed words (the pills never change width with the highlight).
+	{
+		FPrompt MovePr = ActionPrompt("choose");
+		MovePr.KeyHint = "Left / right or click";
+		const FPrompt GoPr = ActionPrompt("confirm");
+		FPrompt BackPr = ActionPrompt("back");
+		BackPr.KeyGlyph = "BKSP";
+		BackPr.KeyHint = "Backspace or Esc";
+		std::string GoGlyph, GoSecond;
+		PromptFaces(GoPr, X.bKeyboardActive, GoGlyph, GoSecond);
+		GoSecond = KioskSecondLine(GoSecond, X.bKeyboardActive, X.bHideSecondaryHints);
+		const float PillH = P.MeasurePrompt(U(GoGlyph), TEXT("Fly"), U(GoSecond)).Y;
+		const float ColX = kDesignWidth - kMargin - kPanelW;
+		const float RowB = kTileY + kTileH - PillH;
+		const float RowA = RowB - 14.0f - PillH;
+		PromptPill(MovePr, TEXT("Choose"), FVector2f(ColX, RowA), FGTUITarget(), false, false);
+		// A locked aircraft cannot be flown: the Fly pill recedes (same place, same size) and is no pointer target; a press still shakes the tile.
+		const bool bSelLocked = F.bRosterLocked[Sel];
+		if (bSelLocked) { P.SetGroup(0.40f * In, (1.0f - In) * 14.0f); }
+		const FVector2f GoSize = PromptPill(GoPr, TEXT("Fly"), FVector2f(ColX, RowB), bSelLocked ? FGTUITarget() : GTUIMakeTarget(EGTUITargetKind::PromptA), false, !bSelLocked);
+		if (bSelLocked) { P.SetGroup(In, (1.0f - In) * 14.0f); }
+		PromptPill(BackPr, TEXT("Back"), FVector2f(ColX + GoSize.X + 18.0f, RowB), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
+	}
+	P.ClearGroup();
+}
+
+// ---- Free Fly, the flight -------------------------------------------------------------------------------------------------------
+
+void FGTUIScreenKit::FreeFlyHud()
+{
+	using namespace GTUI;
+	// A free flight has no route, relay, radar, clock, par, gates or score, so none of the mission HUD's panels are drawn (Fly() hands over to this while the session is Free Fly).
+	// What is left: the flight effects, the altitude and speed, how to leave, the controls for the first seconds, and the countdown before the cabinet returns to the Wall by itself.
+	const FGTLiveFlight& L = S.Live;
+	const EGTAircraftId Aircraft = ResolveAircraft(S);
+	DrawFlightFx();
+
+	Enter(1);
+	{
+		FPrompt BackPr = ActionPrompt("back");
+		BackPr.KeyGlyph = "BKSP";
+		BackPr.KeyHint = "Backspace or Esc";
+		PromptPill(BackPr, TEXT("Exit"), FVector2f(kMargin, 54.0f), FGTUITarget(), false, false);
+	}
+
+	// Bottom right: altitude (above the ellipsoid, close to sea level: a free flight has no ground height of its own) and speed, in the units of the mission HUD's line.
+	Enter(4);
+	{
+		const bool bMulti = (Aircraft == EGTAircraftId::Lantern || Aircraft == EGTAircraftId::Moth || Aircraft == EGTAircraftId::Wren);
+		const FString Alt = FString::Printf(TEXT("ALT %d M"), FMath::RoundToInt(static_cast<float>(L.AltitudeM)));
+		const FString Speed = bMulti ? FString::Printf(TEXT("%d M/S"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps))))
+			: FString::Printf(TEXT("%d KTS"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps * 1.94384449))));
+		constexpr float Px = 28.0f, Tracking = 0.06f, PadX = 20.0f, SepW = 38.0f, PillH = 46.0f;
+		const float AltW = P.MeasureText(Alt, EGTUIFont::Mono, Px, Tracking).X;
+		const float SpdW = P.MeasureText(Speed, EGTUIFont::Mono, Px, Tracking).X;
+		const float PillW = PadX + AltW + SepW + SpdW + PadX;
+		const FVector2f PillPos(kDesignWidth - kMargin - PillW, kContentBottom - PillH);
+		P.Glass(PillPos, FVector2f(PillW, PillH));
+		const float Ty = PillPos.Y + 0.5f * (PillH - Px * 1.16f);
+		P.Text(Alt, EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX, Ty), White, EGTUIAlign::Left, Tracking);
+		P.Text(U(kMiddleDot), EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + 0.5f * SepW, Ty), Mute, EGTUIAlign::Center);
+		P.Text(Speed, EGTUIFont::Mono, Px, FVector2f(PillPos.X + PadX + AltW + SepW, Ty), White, EGTUIAlign::Left, Tracking);
+	}
+
+	// The controls card, bottom left, for the first seconds (as on a mission).
+	const float PromptFade = L.bClockRunning ? (1.0f - SmoothStep(Clamp01(static_cast<float>((L.ClockSeconds - 12.0) / 2.0)))) : 1.0f;
+	Enter(5);
+	DrawControlsCard(Aircraft, PromptFade);
+	EndEnter();
+
+	// Nobody at the controls (or the flight's time limit): the last seconds before the cabinet returns to the Wall, as the post-mission screens show it.
+	if (S.FreeFly.ReturnSecondsRemaining >= 0.0)
+	{
+		const int32 SecsLeft = FMath::Max(1, FMath::CeilToInt(static_cast<float>(S.FreeFly.ReturnSecondsRemaining)));
+		const float Frac = Clamp01(static_cast<float>(S.FreeFly.ReturnSecondsRemaining / GTArcade::kFreeFlyWarnSeconds));
+		constexpr float BarW = 480.0f, BarH = 8.0f;
+		const float Cx = 0.5f * kDesignWidth;
+		const float BarY = 208.0f;
+		P.Text(FString::Printf(TEXT("RETURNING TO START IN %d S"), SecsLeft), EGTUIFont::Mono, 30.0f, FVector2f(Cx, BarY - 50.0f), White, EGTUIAlign::Center, 0.06f, true);
+		P.Rect(FVector2f(Cx - 0.5f * BarW, BarY), FVector2f(BarW, BarH), WithAlpha(White, 0.18f));
+		P.Rect(FVector2f(Cx - 0.5f * BarW, BarY), FVector2f(BarW * Frac, BarH), Amber);
+	}
+}
+
+// ---- Versus Battle: who flies the mission list's aircraft -------------------------------------------------------------------------
+
+void FGTUIScreenKit::DrawVersusChips(FVector2f Pos)
+{
+	using namespace GTUI;
+	// Two tags side by side, 1P in amber and 2P in coral: both players get the highlighted mission's aircraft (Jake, 2026-12-07: "each player gets same aircraft").
+	for (int32 Player = 0; Player < 2; ++Player)
+	{
+		const FRgba Colour = GTFFUIPlayerColour(Player);
+		const FVector2f TagPos(Pos.X + static_cast<float>(Player) * 66.0f, Pos.Y);
+		P.RoundRect(TagPos, FVector2f(58.0f, 34.0f), 8.0f, Colour, Colour, 0.0f);
+		P.Text(FString::Printf(TEXT("%dP"), Player + 1), EGTUIFont::Mono, 24.0f, FVector2f(TagPos.X + 29.0f, TagPos.Y + 2.0f), Hex(0x10161C), EGTUIAlign::Center, 0.04f);
+	}
+}

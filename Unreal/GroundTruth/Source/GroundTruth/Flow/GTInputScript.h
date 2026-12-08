@@ -164,7 +164,11 @@ public:
 	{
 		static const char* const Names[] = {"PadA", "PadB", "PadX", "PadY", "PadLB", "PadRB", "PadStart", "PadBack", "PadDUp", "PadDDown", "PadDLeft", "PadDRight",
 			"KeyEnter", "KeySpace", "KeyEsc", "KeyBackspace", "KeyX", "KeyT", "KeyV", "KeyW", "KeyA", "KeyS", "KeyD", "KeyUp", "KeyDown", "KeyLeft", "KeyRight", "KeyQ", "KeyE", "KeyP", "KeyR",
-			"KeyComma", "KeyPeriod", "KeyShift", "KeyCtrl", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyU", "KeyO", "KeyN", "KeyM", "KeyTab"};
+			"KeyComma", "KeyPeriod", "KeyShift", "KeyCtrl", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyU", "KeyO", "KeyN", "KeyM", "KeyTab",
+			// ARCADE: the cabinet's controls (the Arc block of EGTControl, same order). A script presses P1's and P2's separately; they act only while the cabinet input profile is on.
+			"ArcP1Up", "ArcP1Down", "ArcP1Left", "ArcP1Right", "ArcP1B1", "ArcP1B2", "ArcP1B3", "ArcP1B4", "ArcP1B5", "ArcP1B6", "ArcP1B7", "ArcP1B8", "ArcP1Start", "ArcP1Coin",
+			"ArcP2Up", "ArcP2Down", "ArcP2Left", "ArcP2Right", "ArcP2B1", "ArcP2B2", "ArcP2B3", "ArcP2B4", "ArcP2B5", "ArcP2B6", "ArcP2B7", "ArcP2B8", "ArcP2Start", "ArcP2Coin",
+			"ArcAdminA", "ArcAdminB"};
 		static_assert(sizeof(Names) / sizeof(Names[0]) == static_cast<size_t>(EGTControl::Count), "every EGTControl needs a script name");
 		for (size_t I = 0; I < static_cast<size_t>(EGTControl::Count); ++I) { if (Name == Names[I]) { Out = static_cast<EGTControl>(I); return true; } }
 		return false;
@@ -227,8 +231,8 @@ private:
 
 	std::vector<FEvent> Events;
 	std::vector<bool> Fired;
-	std::array<uint32_t, 8> FirstSerial{};
-	std::array<bool, 8> bSeen{};
+	std::array<uint32_t, 10> FirstSerial{};   // one slot per EGTFlowState (Wall..Recap = 10; these were 8, so Debrief and Recap wrote past the array)
+	std::array<bool, 10> bSeen{};
 	FGTRawInput Held;
 	std::array<bool, static_cast<size_t>(EAxis::Count)> bAxisSet{};
 };

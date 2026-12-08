@@ -2,6 +2,7 @@
 #include "Scoring/GTScoring.h"
 
 #include "Aircraft/GTAircraftVisual.h"
+#include "Arcade/GTArcadeGuest.h"
 
 #include "Greybox/GTGateRingsActor.h"
 #include "Greybox/GTImpactFxActor.h"
@@ -118,7 +119,7 @@ void AGTGreyboxPawn::ApplyStandIn(EGTAircraftId Id)
 	};
 	if (GTGetAircraftSpec(Id).IsFixedWing())
 	{
-		const bool bJet = Id == EGTAircraftId::Halcyon;
+		const bool bJet = Id == EGTAircraftId::Halcyon || Id == EGTAircraftId::Nightjar;   // the two jets share the large stand-in (only seen if the authored model is missing)
 		const double L = bJet ? 14.0 : 1.7;       // length
 		const double S = bJet ? 9.0 : 3.0;        // span
 		Place(0, FVector(0, 0, 0), FVector(L, 0.10 * L, 0.10 * L));
@@ -129,7 +130,7 @@ void AGTGreyboxPawn::ApplyStandIn(EGTAircraftId Id)
 	}
 	else
 	{
-		const bool bMoth = Id == EGTAircraftId::Moth;
+		const bool bMoth = Id == EGTAircraftId::Moth || Id == EGTAircraftId::Wren;   // the two small quads share the small stand-in (only seen if the authored model is missing)
 		const double Reach = bMoth ? 0.45 : 0.75;     // arm half-length
 		Place(0, FVector(0, 0, 0), FVector(0.5 * Reach * 2.0 / 1.5 + 0.2, 0.5 * Reach * 2.0 / 1.5 + 0.2, 0.16));
 		for (int32 Arm = 0; Arm < 3; ++Arm)
@@ -225,15 +226,42 @@ bool AGTGreyboxPawn::LoadMission(const FString& AircraftName, const FString& Mis
 	std::string Error;
 	const std::string JsonUtf8(TCHAR_TO_UTF8(*JsonText));
 	const std::string AircraftUtf8(TCHAR_TO_UTF8(*AircraftName));
-	const std::string MissionUtf8(TCHAR_TO_UTF8(*MissionId));
+	// ARCADE guest aircraft (Arcade/GTArcadeGuest.h): WREN has no mission of its own, so asked for by name alone it loads its host mission ...
+	const std::string MissionUtf8 = GTArcade::MissionIdToLoad(AircraftUtf8, std::string(TCHAR_TO_UTF8(*MissionId)));
 	if (!GTLoadGreyboxMission(JsonUtf8, Reader, AircraftUtf8, MissionUtf8, *Loaded, Error, !Settings.bPreferSynthetic))
 	{
 		StatusMessage = FString::Printf(TEXT("Mission not loaded: %s"), UTF8_TO_TCHAR(Error.c_str()));
 		UE_LOG(LogGroundTruth, Error, TEXT("Greybox: %s"), *StatusMessage);
 		return false;
 	}
+	// ... and on its host mission the flight is the guest's: everything below (the model, the camera, the flight model, the HUD, the sound) follows Spec.Aircraft.
+	if (GTArcade::ApplyGuestAircraft(AircraftUtf8, Loaded->MissionId, Loaded->Spec.Aircraft, Loaded->AircraftTuning, Loaded->bHasAircraftTuning))
+	{
+		UE_LOG(LogGroundTruth, Log, TEXT("Greybox: %s flies mission %s as a guest aircraft (Arcade/GTArcadeGuest.h)."), UTF8_TO_TCHAR(GTAircraftName(Loaded->Spec.Aircraft)), UTF8_TO_TCHAR(Loaded->MissionId.c_str()));
+	}
 
 	Mission = Loaded;
+	AdoptMission();
+	return true;
+}
+
+// ARCADE Free Fly (Arcade/GTArcadeFreeFlyMission.h): a mission built in memory (a preset place and a chosen aircraft) instead of one read from missions.json.
+bool AGTGreyboxPawn::LoadBuiltMission(const TSharedRef<FGTGreyboxMission>& Built)
+{
+	// Stop using the old rasters before they go away (as LoadMission).
+	Run = FGTFlightRun();
+	if (GateRings) { GateRings->Destroy(); GateRings = nullptr; }
+	GroundQuery.Reset();
+	FloorQuery.Reset();
+	Mission.Reset();
+	Settings = GTGreyboxReadSettings();
+	Mission = Built;
+	AdoptMission();
+	return true;
+}
+
+void AGTGreyboxPawn::AdoptMission()
+{
 	StatusMessage.Reset();
 	GroundQuery = MakeUnique<FGTGridGroundQuery>(&Mission->Ground);
 	FloorQuery = MakeUnique<FGTGridFloorQuery>(&Mission->Floor);
@@ -284,7 +312,6 @@ bool AGTGreyboxPawn::LoadMission(const FString& AircraftName, const FString& Mis
 	}
 	RebuildGateRings();
 	HideBakedMarkers();
-return true;
 }
 
 void AGTGreyboxPawn::SelectAircraft(EGTAircraftId Id)
@@ -301,7 +328,7 @@ void AGTGreyboxPawn::PrepareRun()
 	FGTMissionSpec Spec = Mission->Spec;
 	Spec.bTerrainAssist = Settings.bAssist;
 	Spec.AssistMode = Settings.AssistMode;
-	Spec.bCrashOnImpact = Settings.bCrash;
+	Spec.bCrashOnImpact = Settings.bCrash && !Spec.bFreeFly;   // ARCADE Free Fly: nothing ends the flight; the ground bounces (the older arcade contact)
 	Spec.bLightPullUp = Settings.bPullUp;
 	Spec.BoostSecondsOverride = Settings.BoostSeconds;
 	Spec.BoostRefillSecondsOverride = Settings.BoostRefillSeconds;

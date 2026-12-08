@@ -160,7 +160,8 @@ void FGTUIHost::UpdateCursor(float DeltaSeconds)
 	const EGTFlowState State = Snap.State;
 	const bool bLoading = Snap.Loading.bActive;   // nothing to click while the world loads
 	// [Gemini GEM-UI] Single authoritative cursor policy: show only on interactive pointer screens (with kiosk 5 s idle-hide) or when the Esc quit confirmation modal is open; always hide on Loading/Drop/Launch/Fly/Acquire/Scan and attract demo.
-	const bool bInteractiveScreen = Snap.bQuitConfirmOpen || Snap.bSettingsOpen || (!bLoading && !Snap.bAttractDemo && (State == EGTFlowState::Wall || State == EGTFlowState::Choose
+	// ARCADE Free Fly globe (Snap.FreeFly.bGlobeActive): not a pointer screen. The trackball is the mouse, and it must turn the globe for ever rather than push a pointer to the screen's edge, so the stage hides the pointer and gives the game the mouse (its raw travel is read in Flow/GTFlowDirectorFreeFly.cpp).
+	const bool bInteractiveScreen = Snap.bQuitConfirmOpen || Snap.bSettingsOpen || (!bLoading && !Snap.bAttractDemo && !Snap.FreeFly.bGlobeActive && (State == EGTFlowState::Wall || State == EGTFlowState::Choose
 		|| State == EGTFlowState::Brief || State == EGTFlowState::Debrief || State == EGTFlowState::Recap));
 	UWorld* World = WorldPtr.Get();
 	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;

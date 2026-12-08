@@ -2,8 +2,10 @@
 
 #include "UI/GTUIScreenKit.h"
 #include "Scoring/GTScoring.h"
+#include "Arcade/GTArcadeGuest.h"
 #include "Arcade/GTArcadeModes.h"
 #include "Arcade/GTArcadeTitle.h"
+#include "Arcade/GTArcadeUnlocks.h"
 #include "Arcade/GTArcadePressStart.h"
 
 #include <vector>
@@ -59,6 +61,18 @@ namespace
 				P.FillTriangle(At(Side * 0.08f, -0.25f), At(Side * 1.0f, 0.62f), At(Side * 0.2f, 0.46f), Ink);  // the swept wing
 				P.FillTriangle(At(Side * 0.1f, 0.34f), At(Side * 0.46f, 0.92f), At(Side * 0.04f, 0.8f), Ink);   // the tail fin
 			}
+			break;
+		case GTUI::EAircraftGlyph::Quadcopter:
+			// ARCADE (2026-12-07): WREN, the camera quad: four arms in an X with a rotor ring at each tip, and a small camera dot at the nose (up).
+			for (int32 I = 0; I < 4; ++I)
+			{
+				const float Angle = FMath::DegreesToRadians(45.0f + 90.0f * static_cast<float>(I));
+				const FVector2f Tip = At(FMath::Cos(Angle) * 0.62f, FMath::Sin(Angle) * 0.62f);
+				P.Line(Centre, Tip, Ink, Stroke);
+				P.Circle(Tip, 0.34f * U, Ink, FMath::Max(1.5f, 0.05f * Size), 20);
+			}
+			P.Dot(Centre, 0.24f * U, Ink);
+			P.Dot(At(0.0f, -0.34f), 0.11f * U, Ink);
 			break;
 		}
 	}
@@ -138,7 +152,8 @@ void FGTUIScreenKit::Footer()
 	// (The baked Sentinel-2 basemap credit is drawn once, inside the map's bottom edge, not repeated here: map pass 2026-11-12.)
 	// Jake, 2026-11-29: no data-credit line during the mission or after it (takeoff beat to Recap). The menu screens keep it, as does the engine's band there.
 	const bool bNoCreditLine = S.State == EGTFlowState::Launch || S.State == EGTFlowState::Fly || S.State == EGTFlowState::Acquire || S.State == EGTFlowState::Scan
-		|| S.State == EGTFlowState::Debrief || S.State == EGTFlowState::Recap;
+		|| S.State == EGTFlowState::Debrief || S.State == EGTFlowState::Recap
+		|| S.FreeFly.bAircraftActive;   // ARCADE aircraft select: the hangar picture covers the globe, so no Cesium data is on screen
 	const FString Credit = (S.Mission.bValid && !bNoCreditLine) ? U(S.Mission.Attribution) : FString();
 	if (!Credit.IsEmpty())
 	{
@@ -371,6 +386,7 @@ void FGTUIScreenKit::DrawSilhouette(EGTAircraftId Aircraft, FVector2f Pos, FVect
 		break;
 	}
 	case EGTAircraftId::Moth:
+	case EGTAircraftId::Wren:   // ARCADE: the camera quad, four rotors like MOTH
 	{
 		const FVector2f Rotors[4] = { { 46, 8 }, { 46, 32 }, { 18, 32 }, { 18, 8 } };
 		for (const FVector2f& R : Rotors)
@@ -381,6 +397,7 @@ void FGTUIScreenKit::DrawSilhouette(EGTAircraftId Aircraft, FVector2f Pos, FVect
 		P.Dot(Pt(32, 20), 4.0f * Sc, Color);
 		break;
 	}
+	case EGTAircraftId::Nightjar:   // ARCADE: the unlock jet, the jet's planform
 	case EGTAircraftId::Halcyon:
 		Poly({ { 32, 3 }, { 34.5f, 12 }, { 35, 20 }, { 50, 31 }, { 51, 35 }, { 36, 31 }, { 35.5f, 36 }, { 40, 38.5f }, { 40, 40 }, { 32, 39 }, { 24, 40 }, { 24, 38.5f },
 			{ 28.5f, 36 }, { 28, 31 }, { 13, 35 }, { 14, 31 }, { 29, 20 }, { 29.5f, 12 } }, true);
@@ -613,7 +630,7 @@ void FGTUIScreenKit::ModeSelect()
 		const GTArcade::FModeInfo& Info = GTArcade::ModeInfo(I);
 		const float Fo = Clamp01(S.Mode.Focus[I]);   // 0..1 highlight, eased by the controller: it fades the border, glow and dimming, never the layout
 		const bool bSel = I == S.Mode.Index;
-		const bool bLocked = !Info.bAvailable;
+		const bool bLocked = !(S.Mode.bAvailable[I] || Info.bAvailable);   // the snapshot also opens a card for a preview (Versus Battle under -GTArcadeVersusPreview)
 		const FGTUITarget Target = GTUIMakeTarget(EGTUITargetKind::ChooseMode, I);
 		float Shake = 0.0f;
 		if (bSel && bLocked && S.Mode.ShakeAgeSeconds >= 0.0)
@@ -711,6 +728,8 @@ void FGTUIScreenKit::Choose()
 {
 	using namespace GTUI;
 	if (S.Mode.bActive) { ModeSelect(); return; }   // ARCADE: the mode cards come first
+	if (S.FreeFly.bGlobeActive) { FreeFlyGlobe(); return; }       // ARCADE Free Fly: the globe with the list of places (UI/GTUIScreensArcade.cpp)
+	if (S.FreeFly.bAircraftActive) { AircraftSelect(); return; }  // ARCADE Free Fly: the aircraft select
 	// Globe picker (Docs/GroundTruth/GLOBE_PICKER.md): the real Cesium globe is the picture; this draws the pins over it. Unlocked pins are the
 	// ChooseCard targets (index = the aircraft's index in S.Aircraft, so keys, pointer and autopilot work as before); locked pins show a name and a lock.
 	// 2026-11-29 (Jake): the mission list on the left has three columns (location, aircraft with a drawn icon, difficulty); the pins carry only the place name;
@@ -820,8 +839,9 @@ void FGTUIScreenKit::Choose()
 			P.Text(U(Pin.AircraftName).ToUpper(), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kColAircraftName, Cy2 - 13.0f), AirInk, EGTUIAlign::Left, 0.04f);
 			// Column 3: how hard it is (by aircraft: multirotors easy, the propeller wing medium, the jet hard).
 			const FRgba Hard = Hex(0xFF7A59);
-			const FRgba DiffInk = NameIs(Pin.AircraftName, "HALCYON") ? Hard : (NameIs(Pin.AircraftName, "PETREL") ? Yellow : Green);
-			P.Text(U(DifficultyOf(Pin.AircraftName)), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kStripW - 20.0f, Cy2 - 13.0f),
+			const FRgba DiffInk = (NameIs(Pin.AircraftName, "HALCYON") || NameIs(Pin.AircraftName, "NIGHTJAR")) ? Hard : (NameIs(Pin.AircraftName, "PETREL") ? Yellow : Green);
+			// ARCADE unlock: the locked jet's row says what opens it (two words, in the difficulty's own place) instead of how hard it is.
+			P.Text(U((Pin.bLocked && GTArcade::IsUnlockAircraft(Pin.AircraftName)) ? GTArcade::kLockedRowHint : DifficultyOf(Pin.AircraftName)), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kStripW - 20.0f, Cy2 - 13.0f),
 				Pin.bLocked ? WithAlpha(DiffInk, bCur ? 0.7f : 0.4f) : DiffInk, EGTUIAlign::Right, 0.06f);
 		}
 		P.RegisterTarget(RowTarget, FVector2f(kStripX, Pos.Y), FVector2f(kStripW, kRowH - 6.0f));
@@ -851,7 +871,7 @@ void FGTUIScreenKit::Choose()
 		M.Y = Pin.Y * kDesignHeight;
 		const float NameW = P.MeasureText(U(Pin.Label).ToUpper(), EGTUIFont::Mono, kMinTextPx, 0.04f).X;
 		M.LabelW = NameW + (Pin.bLocked ? 30.0f : 0.0f) + 24.0f;
-		bool bHidden = !Pin.bVisible;
+		bool bHidden = !Pin.bVisible || GTArcade::IsShadowedPin(S.Globe.Pins, I, Cursor);   // ARCADE guest aircraft: two rows of one site share one marker (Arcade/GTArcadeGuest.h)
 		const GTGlobePicker::FRect Box = {M.X - Lay.MarkerReach, M.Y - Lay.MarkerReach, M.X + Lay.MarkerReach, M.Y + Lay.MarkerReach};
 		for (const GTGlobePicker::FRect& B : Lay.Blocked) { if (Box.Overlaps(B)) { bHidden = true; } }
 		M.bVisible = !bHidden;
@@ -941,12 +961,19 @@ void FGTUIScreenKit::Choose()
 	{
 		P.Text(U(CursorPin->Label).ToUpper(), EGTUIFont::Display, 44.0f, FVector2f(Ix, Cy + 14.0f), WithAlpha(White, 0.9f));
 		P.Text(TEXT("LOCKED"), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 66.0f), Label, EGTUIAlign::Left, 0.06f);
-		P.Text(TEXT("Not flyable yet. Pick another site."), EGTUIFont::Sans, 24.0f, FVector2f(Ix, Cy + 100.0f), Text);
+		if (GTArcade::IsUnlockAircraft(CursorPin->AircraftName))
+		{
+			// ARCADE: the session unlock's row says how it is earned (Arcade/GTArcadeUnlocks.h), where the other locked rows carry their note.
+			P.Text(U(GTArcade::kLockedCardLine), EGTUIFont::Sans, 24.0f, FVector2f(Ix, Cy + 100.0f), Text);
+			P.Text(U(GTArcade::kAceRuleLine), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 140.0f), Label, EGTUIAlign::Left, 0.06f);
+		}
+		else { P.Text(TEXT("Not flyable yet. Pick another site."), EGTUIFont::Sans, 24.0f, FVector2f(Ix, Cy + 100.0f), Text); }
 	}
 	else
 	{
 		P.Text(U(Sel.Name).ToUpper(), EGTUIFont::Display, 50.0f, FVector2f(Ix, Cy + 14.0f), Amber);
 		GTUIDrawAircraftGlyph(P, AircraftGlyphOf(Sel.Name), FVector2f(Cx + Cw - 50.0f, Cy + 44.0f), 52.0f, WithAlpha(Amber, 0.9f));
+		if (S.Session.bVersus) { DrawVersusChips(FVector2f(Cx + Cw - 216.0f, Cy + 27.0f)); }   // ARCADE Versus Battle: both players fly this aircraft
 		P.Text(U(Sel.ClassText).ToUpper(), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 70.0f), Label, EGTUIAlign::Left, 0.06f);
 		for (int32 L = 0; L < HandlingLines.Num(); ++L) { P.Text(HandlingLines[L], EGTUIFont::Sans, 24.0f, FVector2f(Ix, Cy + 102.0f + 28.0f * static_cast<float>(L)), Text); }
 		P.Label(TEXT("Agility"), FVector2f(Ix, Cy + 140.0f + Extra), Label, EGTUIAlign::Left, kMinTextPx);

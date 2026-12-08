@@ -1,4 +1,6 @@
 #include "UI/GTUIScreenKit.h"
+#include "Arcade/GTArcadeScores.h"
+#include "Arcade/GTArcadeUnlocks.h"
 #include "Scoring/GTScoring.h"
 #include "UI/GTQrCode.h"
 #include "HAL/PlatformTime.h"
@@ -595,7 +597,7 @@ void FGTUIScreenKit::DrawNavPod(EGTAircraftId Aircraft, bool bSeen)
 	// metres a second for a multirotor, knots for a fixed wing (as the old speed card did). The line is centred under the circle and, when it is wider than the block
 	// (the Halcyon with its Mach number), grows to the left from the right margin.
 	{
-		const bool bMulti = (Aircraft == EGTAircraftId::Lantern || Aircraft == EGTAircraftId::Moth);
+		const bool bMulti = (Aircraft == EGTAircraftId::Lantern || Aircraft == EGTAircraftId::Moth || Aircraft == EGTAircraftId::Wren);
 		const double WarnAglM = bMulti ? 15.0 : 40.0;
 		const double DangerAglM = bMulti ? 7.0 : 18.0;
 		const bool bAglDanger = L.bAglKnown && L.bClockRunning && !L.bCrashed && L.AglM < DangerAglM;
@@ -606,7 +608,7 @@ void FGTUIScreenKit::DrawNavPod(EGTAircraftId Aircraft, bool bSeen)
 			: FString::Printf(TEXT("%d KTS"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps * 1.94384449))));
 		// The Halcyon also shows its Mach number from M0.45 (amber), as the old speed card did.
 		const double Mach = L.SpeedMps / 340.29;
-		const FString MachText = (Aircraft == EGTAircraftId::Halcyon && Mach >= 0.45) ? FString::Printf(TEXT("M%.2f"), Mach) : FString();
+		const FString MachText = ((Aircraft == EGTAircraftId::Halcyon || Aircraft == EGTAircraftId::Nightjar) && Mach >= 0.45) ? FString::Printf(TEXT("M%.2f"), Mach) : FString();
 		constexpr float Px = 24.0f, Tracking = 0.06f, PadX = 16.0f, SepW = 34.0f, PillH = 34.0f;
 		const float AltW = P.MeasureText(Alt, EGTUIFont::Mono, Px, Tracking).X;
 		const float SpdW = P.MeasureText(Speed, EGTUIFont::Mono, Px, Tracking).X;
@@ -805,6 +807,7 @@ void FGTUIScreenKit::DrawControlsCard(EGTAircraftId Aircraft, float Fade)
 void FGTUIScreenKit::Fly()
 {
 	using namespace GTUI;
+	if (S.Session.bFreeFly) { FreeFlyHud(); return; }   // ARCADE Free Fly: no mission, so none of the panels below (UI/GTUIScreensArcade.cpp)
 	const FGTLiveFlight& L = S.Live;
 	const EGTAircraftId Aircraft = ResolveAircraft(S);
 	const bool bSeen = L.bFloorKnown && L.bSeen;
@@ -1326,7 +1329,8 @@ void FGTUIScreenKit::Debrief()
 	}
 	if (bHasRank)
 	{
-		DrawStatBlock(FVector2f(Rx0 + ColW, Gy + Row2), TEXT("Rank today"), FString::Printf(TEXT("#%d"), D.Rank), Amber, StatPx);
+		// ARCADE: the rank on this mission's all-time board (the one the Wall lists), so the label is "Rank", not the booth's "Rank today".
+		DrawStatBlock(FVector2f(Rx0 + ColW, Gy + Row2), U(GTArcade::kRankLabel), FString::Printf(TEXT("#%d"), D.Rank), Amber, StatPx);
 	}
 	else if (GTRadarRules() && bScoreLines)
 	{
@@ -1368,7 +1372,9 @@ void FGTUIScreenKit::Debrief()
 	// Initials: stick up and down sets the letter, left and right move. With the mouse: the small arrows above and below each letter.
 	// [Gemini GEM-UI] Compact initials box on crashed Debrief to fit stacked "Fly again" + "Flight video & QR" pills cleanly inside Rw;
 	// also show subtle remaining auto-advance countdown and device-aware initials hint.
+	// ARCADE (Arcade/GTArcadeScores.h): only a ranked (completed) run has initials to enter; after a crash, a lock or a time-out the entry is not drawn (nothing else moves).
 	Enter(4);
+	if (GTArcade::ShowsInitials(D.Outcome == EGTRunOutcome::Complete))
 	{
 		const bool bCompactInitials = D.bCrashed;
 		const float Iy = bCompactInitials ? 594.0f : 640.0f;
@@ -1414,8 +1420,20 @@ void FGTUIScreenKit::Debrief()
 		}
 		else
 		{
-			PromptPill(Next, TEXT("What you just saw"), FVector2f(Rx0, GTUIFlightBottom - 80.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+			// ARCADE: no Recap follows, so the booth's "What you just saw" is gone. One short label that is the same for every letter of the initials and for the last press.
+			PromptPill(Next, U(GTArcade::kResultConfirmLabel), FVector2f(Rx0, GTUIFlightBottom - 80.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
 		}
+	}
+	// ARCADE unlock (Arcade/GTArcadeUnlocks.h): the run that earned the locked aircraft says so in one line, in a fixed place over the top of the map. Drawn last; nothing
+	// else on the screen moves or resizes for it.
+	if (S.Unlock.bJustUnlocked && !S.Unlock.AircraftName.empty())
+	{
+		const FString Line = U(GTArcade::kUnlockedLine) + TEXT("   ") + U(S.Unlock.AircraftName);
+		constexpr float UnlockPx = 30.0f, UnlockTracking = 0.08f, UnlockPadX = 30.0f, UnlockH = 58.0f;
+		const float UnlockW = P.MeasureText(Line, EGTUIFont::Mono, UnlockPx, UnlockTracking).X + 2.0f * UnlockPadX;
+		const FVector2f UnlockPos(Mx + 0.5f * (Mw - UnlockW), My + 22.0f);
+		P.RoundRect(UnlockPos, FVector2f(UnlockW, UnlockH), 0.5f * UnlockH, WithAlpha(Night, 0.94f), Amber, 2.0f);
+		P.Text(Line, EGTUIFont::Mono, UnlockPx, FVector2f(UnlockPos.X + UnlockPadX, UnlockPos.Y + 0.5f * (UnlockH - UnlockPx) - 4.0f), Amber, EGTUIAlign::Left, UnlockTracking);
 	}
 	EndEnter();
 }

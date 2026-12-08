@@ -23,7 +23,9 @@ namespace
 		switch (Id)
 		{
 		case EGTAircraftId::Lantern:
+		case EGTAircraftId::Wren:
 		case EGTAircraftId::Moth: return 40.0f;
+		case EGTAircraftId::Nightjar:
 		case EGTAircraftId::Halcyon: return 300.0f;
 		default: return 100.0f;
 		}

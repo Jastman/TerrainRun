@@ -753,6 +753,17 @@ namespace GTMissionDetail
 }
 
 /**
+ * TERRAIN RUN ARCADE seam (Arcade/GTArcadeMissions.h): when set, every reader of missions.json (the listing and the loader below) passes the parsed document through this
+ * before using it, so the arcade build swaps in its own long missions (same mission ids, from its own data file) and Config/missions.json stays the booth's. Unset (the
+ * booth, the tools and the tests that do not install it): nothing changes.
+ */
+inline std::function<void(FGTJsonValue&)>& GTMissionsDocumentHook()
+{
+	static std::function<void(FGTJsonValue&)> Hook;
+	return Hook;
+}
+
+/**
  * Lists the missions in missions.json, in file order. A mission with "hidden": true (a superseded revision kept for comparison) is left out
  * unless bIncludeHidden: it is never offered to a visitor and never chosen by aircraft, but it can still be loaded by its exact mission_id.
  * False with Error on a bad document.
@@ -762,6 +773,7 @@ inline bool GTListGreyboxMissions(const std::string& MissionsJsonText, std::vect
 	Out.clear();
 	FGTJsonValue Doc;
 	if (!GTParseJson(MissionsJsonText, Doc, Error)) { Error = "missions.json: " + Error; return false; }
+	if (GTMissionsDocumentHook()) { GTMissionsDocumentHook()(Doc); }   // ARCADE: the long missions (see GTMissionsDocumentHook)
 	std::string Schema;
 	const FGTJsonValue* Missions = Doc.Find("missions");
 	if (!Doc.IsObject() || !Doc.GetString("schema", Schema) || Schema != "groundtruth.missions/1" || !Missions || !Missions->IsArray())
@@ -834,6 +846,7 @@ inline bool GTLoadGreyboxMission(const std::string& MissionsJsonText, const FGTR
 	FGTJsonValue Doc;
 	std::string ParseError;
 	if (!GTParseJson(MissionsJsonText, Doc, ParseError)) { Error = "missions.json: " + ParseError; return false; }
+	if (GTMissionsDocumentHook()) { GTMissionsDocumentHook()(Doc); }   // ARCADE: the long missions (see GTMissionsDocumentHook)
 	std::string Schema;
 	if (!Doc.IsObject() || !Doc.GetString("schema", Schema) || Schema != "groundtruth.missions/1")
 	{
@@ -1016,6 +1029,26 @@ inline bool GTLoadGreyboxMission(const std::string& MissionsJsonText, const FGTR
 		if (Lock->GetNumber("decay_per_second", Value) && Value >= 0.0) { Spec.Lock.DecayPerSecond = Value; }
 	}
 	if (M.GetNumber("run_limit_s", Value) && Value > 0.0) { Spec.RunLimitSeconds = Value; }
+	// TERRAIN RUN ARCADE, longer missions (optional; the booth's missions have no such block): "arcade": {"clock_s": seconds on the countdown at the start,
+	// "checkpoints": [{"enu_m": [e, n], "radius_m": r, "bonus_s": seconds added to the clock, "s_m": arc length, "gate_index": k, "name": "..."}, ...]} in route order.
+	if (const FGTJsonValue* Arcade = M.Find("arcade"))
+	{
+		if (Arcade->GetNumber("clock_s", Value) && Value > 0.0) { Spec.ClockSeconds = Value; }
+		const FGTJsonValue* Points = Arcade->Find("checkpoints");
+		for (size_t I = 0; Points && Points->IsArray() && I < Points->Items.size(); ++I)
+		{
+			const FGTJsonValue& P = Points->Items[I];
+			const FGTJsonValue* Enu = P.IsObject() ? P.Find("enu_m") : nullptr;
+			FGTCheckpoint C;
+			if (!Enu || !Enu->AsPair(C.EastM, C.NorthM)) { Error = "arcade.checkpoints: an entry has no enu_m [east, north]"; return false; }
+			if (P.GetNumber("radius_m", Value) && Value > 0.0) { C.RadiusM = Value; }
+			if (P.GetNumber("bonus_s", Value) && Value > 0.0) { C.BonusSeconds = Value; }
+			if (P.GetNumber("s_m", Value)) { C.SM = Value; }
+			if (P.GetNumber("gate_index", Value)) { C.GateIndex = static_cast<int>(std::lround(Value)); }
+			P.GetString("name", C.Name);
+			Spec.Checkpoints.push_back(C);
+		}
+	}
 
 	if (const FGTJsonValue* Relay = M.Find("relay"))
 	{

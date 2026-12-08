@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "Arcade/GTArcadeModes.h"
 #include "Flight/GTAircraft.h"
 #include "Flight/GTCorridor.h"
 #include "Flow/GTAcqFeedback.h"
@@ -529,6 +530,60 @@ struct FGTModeSelectState
 	int Index = 0;
 	float Focus[3] = {1.0f, 0.0f, 0.0f};
 	double ShakeAgeSeconds = -1.0;
+	/** The card can be entered now: built (the mode table), or opened for a preview (Versus Battle under -GTArcadeVersusPreview). False = COMING SOON, it only shakes. */
+	bool bAvailable[3] = {true, false, false};
+};
+
+/** ARCADE: one player's place in the session. Versus Battle has two, both on the mission's aircraft; every other mode has one. The 2-player flight reads its aircraft from here. */
+struct FGTPlayerSlot
+{
+	bool bActive = false;
+	EGTAircraftId Aircraft = EGTAircraftId::Petrel;
+};
+
+/** ARCADE: the mode the visitor confirmed on the mode cards and who is playing (Flow/GTFlowController.h fills it every frame; Single Player with one pilot outside the arcade). */
+struct FGTArcadeSession
+{
+	EGTPlayMode PlayMode = EGTPlayMode::SinglePlayer;
+	int NumPlayers = 1;
+	bool bVersus = false;      // Versus Battle: NumPlayers is 2
+	bool bFreeFly = false;     // Free Fly: no mission, no score, no Debrief
+	FGTPlayerSlot Players[2];
+};
+
+/** ARCADE Free Fly (Arcade/GTArcadeFreeFly.h): the two stages of Choose that follow the FREE FLY card (the globe with the preset places, then the aircraft select) and the flight's
+ *  return countdown. The roster's names, bars and art keys are not copied here: the screen reads GTArcade::RosterEntry(i); only what changes at run time is in the snapshot. */
+inline constexpr int kGTMaxRosterTiles = 8;   // == GTArcade::kMaxRoster (checked where the snapshot is filled)
+inline constexpr int kGTMaxFreeFlyPins = 24;  // >= GTArcade::kLocationCount (checked where the director fills the pins)
+struct FGTFreeFlyState
+{
+	bool bGlobeActive = false;        // the globe stage is up
+	bool bAircraftActive = false;     // the aircraft select is up
+	double StageSeconds = 0.0;        // seconds since the stage on screen opened (its entrance animation)
+	int LocationIndex = 0;            // the highlighted place (GTArcade::Location); the chosen one once the aircraft select is up
+	int LocationCount = 0;
+	bool bBallSpinning = false;       // the trackball is turning the globe now (the list follows it)
+	int RosterIndex = 0;              // the highlighted aircraft tile; the chosen one once the flight loads
+	int RosterCount = 0;
+	float RosterFocus[kGTMaxRosterTiles] = {};      // each tile's eased 0..1 highlight (border, glow and dimming only: the layout never moves)
+	bool bRosterLocked[kGTMaxRosterTiles] = {};     // LOCKED now: silhouette art and a padlock; confirm only shakes it
+	double LockedShakeAgeSeconds = -1.0;            // seconds since a confirm on a locked tile; -1 = not shaking
+	/** In a free flight, seconds until it returns to the Wall by itself (nobody at the controls, or its time limit), only inside the last GTArcade::kFreeFlyWarnSeconds; else -1. */
+	double ReturnSecondsRemaining = -1.0;
+	/** The globe stage: each place's pin on screen, 0..1 from the top left, through the camera that renders the frame (the director fills them, Flow/GTFlowDirectorFreeFly.cpp).
+	 *  X and Y are valid only where bPinVisible; PinFacing is 0 at the limb and about 0.7 at the centre of the globe. */
+	float PinX[kGTMaxFreeFlyPins] = {};
+	float PinY[kGTMaxFreeFlyPins] = {};
+	float PinFacing[kGTMaxFreeFlyPins] = {};
+	bool bPinVisible[kGTMaxFreeFlyPins] = {};
+};
+
+/** ARCADE unlock (Arcade/GTArcadeUnlocks.h): the session's locked aircraft, for the result screen's one line and the locked row. */
+struct FGTUnlockState
+{
+	bool bUnlocked = false;        // this session has earned the locked aircraft
+	bool bJustUnlocked = false;    // the result on screen is the run that earned it
+	std::string AircraftName;      // "NIGHTJAR"; empty when the build offers no locked aircraft
 };
 
 struct FGTFlowSnapshot
@@ -567,6 +622,9 @@ struct FGTFlowSnapshot
 	FGTLaunchState Launch;
 	FGTGlobeState Globe;
 	FGTModeSelectState Mode;
+	FGTArcadeSession Session;
+	FGTFreeFlyState FreeFly;
+	FGTUnlockState Unlock;
 	FGTScanState Scan;
 	/** TARGET ACQUISITION SEQUENCE: live while in Acquire, then the finished state and result (valid for Scan, Debrief and Recap). bAcquisitionAttempted is false until a run reaches the relay. */
 	bool bAcquisitionAttempted = false;

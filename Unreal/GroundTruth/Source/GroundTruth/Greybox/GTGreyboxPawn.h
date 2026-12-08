@@ -48,6 +48,8 @@ public:
 
 	/** Loads the mission for this aircraft (or MissionId when not empty) and returns to Ready. False with GetStatusMessage() on failure. */
 	bool LoadMission(const FString& AircraftName, const FString& MissionId);
+	/** ARCADE Free Fly (Arcade/GTArcadeFreeFlyMission.h): flies a mission built in memory instead of one read from missions.json. Everything after the read is LoadMission's own. */
+	bool LoadBuiltMission(const TSharedRef<FGTGreyboxMission>& Built);
 	/** Selects an aircraft (ignored while flying). */
 	void SelectAircraft(EGTAircraftId Id);
 
@@ -124,6 +126,8 @@ private:
 	void BuildStandIn();
 	void ApplyStandIn(EGTAircraftId Id);
 	void TintStandIn();
+	/** The second half of LoadMission and LoadBuiltMission: binds the queries, the mapper, the look, the model and the run to the mission just set. */
+	void AdoptMission();
 	/** Starts the core at the mission start (time zero). Does not advance it. */
 	void PrepareRun();
 	void SampleInput(const APlayerController* Controller, float DeltaSeconds, bool bFixedWing);

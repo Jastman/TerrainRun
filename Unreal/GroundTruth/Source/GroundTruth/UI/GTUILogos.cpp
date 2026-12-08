@@ -38,6 +38,7 @@ int32 FGTUILogos::Load()
 	LoadXboxIcons();
 	LoadBriefCards();
 	LoadModeCards();
+	LoadHangarArt();
 	bLoaded = true;
 	return Count;
 }
@@ -53,6 +54,7 @@ void FGTUILogos::Release()
 	XboxIcons.Reset();
 	BriefCards.Reset();
 	ModeCards.Reset();
+	HangarArt.Reset();
 	Basemaps.Reset();
 	bLoaded = false;
 }
@@ -208,6 +210,27 @@ int32 FGTUILogos::LoadModeCards()
 	}
 	UE_LOG(LogGroundTruth, Display, TEXT("GTUI mode cards: %d loaded from %s"), ModeCards.Num(), *FPaths::ConvertRelativePathToFull(Dir));
 	return ModeCards.Num();
+}
+
+int32 FGTUILogos::LoadHangarArt()
+{
+	// ARCADE aircraft select: one full-screen hangar picture per roster row (<art key>.jpg) and its locked twin (<art key>_locked.jpg, the aircraft as a dark shape). The picture
+	// fills the screen behind the stats panel, so it is kept at 1920 px; the locked one is a silhouette with no detail to lose and is kept at 1280.
+	const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData/UI/Hangar"));
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.jpg")), true, false);
+	TArray<FString> Pngs;
+	IFileManager::Get().FindFiles(Pngs, *FPaths::Combine(Dir, TEXT("*.png")), true, false);
+	Files.Append(Pngs);
+	for (const FString& Name : Files)
+	{
+		const FString Key = FPaths::GetBaseFilename(Name).ToLower();
+		if (HangarArt.Contains(Key)) { continue; }
+		FGTUILogo Picture;
+		if (LoadOne(*Name, *(TEXT("GTUI_Hangar_") + Key), Key.EndsWith(TEXT("_locked")) ? 1280 : 1920, Picture, TEXT("Hangar"))) { HangarArt.Add(Key, MoveTemp(Picture)); }
+	}
+	UE_LOG(LogGroundTruth, Display, TEXT("GTUI hangar pictures: %d loaded from %s"), HangarArt.Num(), *FPaths::ConvertRelativePathToFull(Dir));
+	return HangarArt.Num();
 }
 
 int32 FGTUILogos::LoadBasemaps()

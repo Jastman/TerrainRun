@@ -1,0 +1,262 @@
+{
+ "aircraft": "NIGHTJAR",
+ "materials": {
+  "MI_Jet_EdgeCarbon": {
+   "base": [
+    0.007,
+    0.007,
+    0.008
+   ],
+   "coat": 0.6,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.26,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Jet_HeatHot": {
+   "base": [
+    0.1,
+    0.03,
+    0.0
+   ],
+   "coat": 0.0,
+   "emis": [
+    1.0,
+    0.46,
+    0.1
+   ],
+   "emis_str": 4.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.5,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Jet_HeatWarm": {
+   "base": [
+    0.05,
+    0.008,
+    0.0
+   ],
+   "coat": 0.0,
+   "emis": [
+    1.0,
+    0.16,
+    0.02
+   ],
+   "emis_str": 1.2,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.5,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Jet_IntakeDark": {
+   "base": [
+    0.004,
+    0.004,
+    0.004
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.9,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Jet_NozzleCore": {
+   "base": [
+    0.2,
+    0.1,
+    0.05
+   ],
+   "coat": 0.0,
+   "emis": [
+    1.0,
+    0.62,
+    0.28
+   ],
+   "emis_str": 9.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.6,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Jet_NozzleGlow": {
+   "base": [
+    0.08,
+    0.02,
+    0.0
+   ],
+   "coat": 0.0,
+   "emis": [
+    1.0,
+    0.33,
+    0.06
+   ],
+   "emis_str": 5.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.6,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Jet_NozzleMetal": {
+   "base": [
+    0.15,
+    0.112,
+    0.085
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 1.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.38,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Jet_PanelGraphite": {
+   "base": [
+    0.036,
+    0.037,
+    0.041
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.35,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.4,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Jet_Seam": {
+   "base": [
+    0.046,
+    0.047,
+    0.051
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.5,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  },
+  "MI_Jet_SkinBlack": {
+   "base": [
+    0.013,
+    0.013,
+    0.015
+   ],
+   "coat": 0.0,
+   "emis": null,
+   "emis_str": 0.0,
+   "kind": "opaque",
+   "metal": 0.0,
+   "nrm": 1.0,
+   "opacity": 1.0,
+   "rough": 0.56,
+   "rough_mul": 1.0,
+   "size": 2.0,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "transmission": 0.0,
+   "uv": "m"
+  }
+ },
+ "schema": "groundtruth.aircraft_materials/1"
+}

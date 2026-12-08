@@ -1,0 +1,132 @@
+{
+ "aircraft": "NIGHTJAR",
+ "built_by": "ArtSource/Aircraft/Nightjar/build_nightjar.py",
+ "meshes": {
+  "SM_Jet_Nightjar": {
+   "bmax": [
+    11.56,
+    4.6,
+    1.7699
+   ],
+   "bmin": [
+    -9.17,
+    -4.6,
+    -0.98
+   ],
+   "dims": [
+    20.73,
+    9.2,
+    2.7499
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Jet_SkinBlack",
+    "MI_Jet_PanelGraphite",
+    "MI_Jet_EdgeCarbon",
+    "MI_Jet_Seam",
+    "MI_Jet_HeatWarm",
+    "MI_Jet_HeatHot",
+    "MI_Jet_IntakeDark",
+    "MI_Jet_NozzleMetal",
+    "MI_Jet_NozzleGlow",
+    "MI_Jet_NozzleCore",
+    "MI_Glass_Dark",
+    "MI_LED_Red",
+    "MI_LED_Green",
+    "MI_LED_White"
+   ],
+   "sockets": {
+    "beacon_top": [
+     -3.0,
+     0.0,
+     0.9592
+    ],
+    "exhaust": [
+     -9.17,
+     0.0,
+     -0.3
+    ],
+    "exhaust_port": [
+     -9.17,
+     0.6,
+     -0.3
+    ],
+    "exhaust_stbd": [
+     -9.17,
+     -0.6,
+     -0.3
+    ],
+    "ground": [
+     0.0,
+     0.0,
+     -2.0
+    ],
+    "intake": [
+     0.95,
+     0.0,
+     -0.445
+    ],
+    "nav_port": [
+     -7.0,
+     4.54,
+     -0.2048
+    ],
+    "nav_stbd": [
+     -7.0,
+     -4.54,
+     -0.2048
+    ],
+    "nose": [
+     11.0,
+     0.0,
+     -0.3
+    ],
+    "tail_light": [
+     -8.7,
+     0.0,
+     -0.04
+    ]
+   },
+   "tris": 52858,
+   "verts": 28892
+  },
+  "SM_Jet_Nightjar_Gear": {
+   "bmax": [
+    5.4405,
+    2.8498,
+    -0.0871
+   ],
+   "bmin": [
+    -4.25,
+    -2.8498,
+    -2.0
+   ],
+   "dims": [
+    9.6905,
+    5.6996,
+    1.9129
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Steel_Dark",
+    "MI_Steel_Bare",
+    "MI_Rubber",
+    "MI_Drone_AnoGunmetal",
+    "MI_Jet_PanelGraphite",
+    "MI_LED_White"
+   ],
+   "sockets": {
+    "ground": [
+     0.0,
+     0.0,
+     -2.0
+    ]
+   },
+   "tris": 4874,
+   "verts": 2485
+  }
+ },
+ "schema": "groundtruth.aircraft_meshes/1"
+}

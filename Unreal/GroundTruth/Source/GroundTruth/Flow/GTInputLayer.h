@@ -29,6 +29,11 @@ enum class EGTControl : uint8_t
 	KeyEnter, KeySpace, KeyEsc, KeyBackspace, KeyX, KeyT, KeyV, KeyW, KeyA, KeyS, KeyD, KeyUp, KeyDown, KeyLeft, KeyRight, KeyQ, KeyE, KeyP, KeyR, KeyComma, KeyPeriod, KeyShift, KeyCtrl,
 	KeyI, KeyJ, KeyK, KeyL, KeyU, KeyO, KeyN, KeyM,   // the TARGET ACQUISITION keys (A B X Y LB RB LT RT in that order); nothing else uses them
 	KeyTab,       // opens the settings menu (with the pad's Start, development builds only)
+	// ARCADE (Arcade/GTArcadeProfile.h, GTArcadeKeyMap.h): the cabinet's own controls. One block per side in the same order (stick up down left right, buttons 1..8, Start, coin),
+	// then the two shared admin buttons. The booth's devices never set them, and they mean something only while FGTRawInput::bArcadeProfile is set (Arcade/GTArcadeInputFold.h).
+	ArcP1Up, ArcP1Down, ArcP1Left, ArcP1Right, ArcP1B1, ArcP1B2, ArcP1B3, ArcP1B4, ArcP1B5, ArcP1B6, ArcP1B7, ArcP1B8, ArcP1Start, ArcP1Coin,
+	ArcP2Up, ArcP2Down, ArcP2Left, ArcP2Right, ArcP2B1, ArcP2B2, ArcP2B3, ArcP2B4, ArcP2B5, ArcP2B6, ArcP2B7, ArcP2B8, ArcP2Start, ArcP2Coin,
+	ArcAdminA, ArcAdminB,
 	Count
 };
 
@@ -40,10 +45,36 @@ struct FGTRawInput
 	/** ARCADE: some keyboard key or pad button that is not one of the controls above is down (the cabinet's buttons are keys such as LAlt, Z, C, 1 and 2 that no control names).
 	 *  Filled by the Unreal side (GTFillRawInput) with the same exclusions as GTIsStartButton: never a direction, Esc, Tab, or the staff Back button. */
 	bool bAnyStartKeyDown = false;
+	/** ARCADE: the devices were read through the cabinet's input profile (Arcade/GTArcadeProfile.h). The Arc controls are live and each mapper below first translates its side of the
+	 *  cabinet into the booth's controls (Arcade/GTArcadeInputFold.h); Esc is not a way out and the staff chord is the two admin buttons. False = the booth, exactly as before. */
+	bool bArcadeProfile = false;
 
 	bool IsDown(EGTControl C) const { return Down[static_cast<size_t>(C)]; }
 	void Set(EGTControl C, bool bDown) { Down[static_cast<size_t>(C)] = bDown; }
 };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ARCADE seam: declared here, defined in Arcade/GTArcadeInputFold.h (included at the end of this file). With FGTRawInput::bArcadeProfile false, the booth, none of it changes anything.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The flight mapper's ramped key path: its rates in stick units per second (attack toward a larger deflection, release toward a smaller one) and whether two directions held together
+ *  stay inside the unit circle. The defaults are the booth's keyboard. */
+struct FGTDigitalStick
+{
+	double BankAttack = 7.0, BankRelease = 8.0;     // left and right (the multirotor's strafe)
+	double PitchAttack = 7.0, PitchRelease = 8.0;   // climb and dive (the multirotor's forward and back)
+	bool bUnitCircle = false;
+};
+
+namespace GTArcade
+{
+	/** The cabinet's controls of one side (Player 0 = P1, 1 = P2, -1 = both) translated into the booth's controls; Device itself when the cabinet profile is off. */
+	inline const FGTRawInput& FoldForFlow(const FGTRawInput& Device, int Player, bool bDevDevices, FGTRawInput& Scratch);
+	inline const FGTRawInput& FoldForFlight(const FGTRawInput& Device, int Player, bool bFixedWing, bool bDevDevices, FGTRawInput& Scratch);
+	inline FGTDigitalStick DigitalStick();                               // the cabinet stick's fixed rates (FGTArcadeProfile)
+	inline bool StaffChordDown(const FGTRawInput& Raw);                  // both admin buttons (or the pad's Back and Start)
+	inline bool CabinetDown(const FGTRawInput& Device, int Player);      // some control of that side is down
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Pointer (mouse and touch): the UI reports targets (UI/GTUIInput.h); Flow/GTUIInputAdapter.h turns each into an FGTFlowInput, merged here.
@@ -106,10 +137,17 @@ inline bool GTIsStartButtonDown(const FGTRawInput& Raw)
 class FGTFlowInputMapper
 {
 public:
+	/** ARCADE: the side of the cabinet this mapper reads while FGTRawInput::bArcadeProfile is set: -1 both, 0 = P1 (left), 1 = P2 (right); and whether the development devices (the
+	 *  gamepad, scripted booth keys) count for it as well. Nothing reads them in the booth. */
+	int ArcadePlayer = -1;
+	bool bArcadeDevDevices = true;
+
 	/** One frame: the edges (pressed this frame) and the held scrub. Pointer actions are merged by the caller with GTMergeFlowInput. */
-	FGTFlowInput Update(const FGTRawInput& Now)
+	FGTFlowInput Update(const FGTRawInput& Device)
 	{
 		using C = EGTControl;
+		FGTRawInput Folded;
+		const FGTRawInput& Now = GTArcade::FoldForFlow(Device, ArcadePlayer, bArcadeDevDevices, Folded);   // the booth: Now is Device itself
 		FGTFlowInput In;
 		auto Edge = [&](C Control) { return Now.IsDown(Control) && !Prev.IsDown(Control); };
 		In.bConfirm = Edge(C::PadA) || Edge(C::KeyEnter) || Edge(C::KeySpace);
@@ -127,6 +165,8 @@ public:
 		const bool bStickEdgeUp = Latch(PrevStickUp, Now.LeftY), bStickEdgeDown = Latch(PrevStickDown, -Now.LeftY);
 		In.MoveX = ((bRight || bStickEdgeRight) ? 1 : 0) - ((bLeft || bStickEdgeLeft) ? 1 : 0);
 		In.MoveY = ((bUp || bStickEdgeUp) ? 1 : 0) - ((bDown || bStickEdgeDown) ? 1 : 0);
+		// ARCADE initials (Arcade/GTArcadeScores.h): the up or down that is HELD now, on the same controls as the step above. Only the Debrief reads it, to keep a letter turning.
+		In.InitialsHoldY = ((Now.IsDown(C::PadDUp) || Now.IsDown(C::KeyUp) || Now.IsDown(C::KeyW) || PrevStickUp) ? 1 : 0) - ((Now.IsDown(C::PadDDown) || Now.IsDown(C::KeyDown) || Now.IsDown(C::KeyS) || PrevStickDown) ? 1 : 0);
 		In.bToggleFloor = Edge(C::PadY) || Edge(C::KeyT);
 		// [Gemini GEM-35] Y on gamepad or V on keyboard toggles 1st/3rd person camera during flight.
 		In.bToggleCamera = Edge(C::PadY) || Edge(C::KeyV);
@@ -171,6 +211,8 @@ public:
 		constexpr float kPadAxisDeadzone = 0.3f;
 		if (std::fabs(Now.LeftX) > kPadAxisDeadzone || std::fabs(Now.LeftY) > kPadAxisDeadzone || std::fabs(Now.RightX) > kPadAxisDeadzone || std::fabs(Now.RightY) > kPadAxisDeadzone
 			|| Now.LeftTrigger > kPadAxisDeadzone || Now.RightTrigger > kPadAxisDeadzone) { LastDevice = EGTAcqDevice::Pad; }
+		// ARCADE: a side's 8 buttons stand for the pad's 8 inputs, so the cabinet is the pad here until it has glyphs of its own (Start alone would otherwise read as a keyboard).
+		if (Device.bArcadeProfile && GTArcade::CabinetDown(Device, ArcadePlayer)) { LastDevice = EGTAcqDevice::Pad; }
 		In.AcqPressMask = Mask;
 		In.AcqDevice = LastDevice;
 		Prev = Now;
@@ -205,6 +247,9 @@ public:
 	bool bSquareFlightStick = true;
 	double DeadZone = StickDeadZone;
 	double Expo = 1.5;
+	/** ARCADE: the side of the cabinet this mapper flies while FGTRawInput::bArcadeProfile is set (-1 both, 0 = P1, 1 = P2), and whether the development devices count as well. */
+	int ArcadePlayer = -1;
+	bool bArcadeDevDevices = true;
 
 	/**
 	 * Gamepad and keyboard to the pilot's axes (each -1..1).
@@ -222,9 +267,13 @@ public:
 	 *   RT / LT, Space/Shift & Ctrl                           climb up / descend down
 	 * Both sticks pass through a 2D scaled radial deadzone (StickDeadZone = 0.12, expo 1.5, tiny cardinal snap inside R < 0.22).
 	 */
-	FGTPilotInput Update(const FGTRawInput& Raw, bool bFixedWing, double DeltaSeconds)
+	FGTPilotInput Update(const FGTRawInput& Device, bool bFixedWing, double DeltaSeconds)
 	{
 		using C = EGTControl;
+		// ARCADE: the cabinet's digital 8-way stick arrives as the arrow keys and flies through the ramped key path below with the profile's fixed rates, inside the unit circle.
+		FGTRawInput Folded;
+		const FGTRawInput& Raw = GTArcade::FoldForFlight(Device, ArcadePlayer, bFixedWing, bArcadeDevDevices, Folded);   // the booth: Raw is Device itself
+		const FGTDigitalStick Stick = Device.bArcadeProfile ? GTArcade::DigitalStick() : FGTDigitalStick();           // the booth: 7 and 8 on both axes, no unit circle
 		auto Key = [&](C Positive, C PositiveAlt, C Negative, C NegativeAlt) { return (Raw.IsDown(Positive) || Raw.IsDown(PositiveAlt) ? 1.0 : 0.0) - (Raw.IsDown(Negative) || Raw.IsDown(NegativeAlt) ? 1.0 : 0.0); };
 		double LX = 0.0, LY = 0.0, RX = 0.0, RY = 0.0;
 		ShapeStick(Raw.LeftX, Raw.LeftY, LX, LY, DeadZone, Expo);
@@ -240,8 +289,10 @@ public:
 			const double Speed = (Raw.IsDown(C::KeyShift) || Raw.IsDown(C::KeyE) ? 1.0 : 0.0) - (Raw.IsDown(C::KeyCtrl) || Raw.IsDown(C::KeyQ) ? 1.0 : 0.0);
 			const double Rudder = (Raw.IsDown(C::PadRB) ? 1.0 : 0.0) - (Raw.IsDown(C::PadLB) ? 1.0 : 0.0);
 			const double LookKeyX = Key(C::KeyL, C::KeyL, C::KeyJ, C::KeyJ);
-			KeyRight = Ramp(KeyRight, Right, DeltaSeconds);
-			KeyClimb = Ramp(KeyClimb, Climb, DeltaSeconds);
+			const double Diagonal = DiagonalScale(Stick, Right, Climb);
+			KeyRight = Ramp(KeyRight, Right * Diagonal, DeltaSeconds, Stick.BankAttack, Stick.BankRelease);
+			KeyClimb = Ramp(KeyClimb, Climb * Diagonal, DeltaSeconds, Stick.PitchAttack, Stick.PitchRelease);
+			if (Stick.bUnitCircle) { LimitToUnitCircle(KeyRight, KeyClimb); }
 			KeyForward = Ramp(KeyForward, Speed, DeltaSeconds);
 			KeyYaw = Ramp(KeyYaw, Rudder, DeltaSeconds);
 			if (bSquareFlightStick) { SquareStick(LX, LY); }
@@ -260,8 +311,10 @@ public:
 			const double Turn = Key(C::KeyE, C::KeyE, C::KeyQ, C::KeyQ);
 			const double Lift = (Raw.IsDown(C::KeySpace) || Raw.IsDown(C::KeyShift) ? 1.0 : 0.0) - (Raw.IsDown(C::KeyCtrl) ? 1.0 : 0.0);
 			const double GlanceX = Clamp((Raw.IsDown(C::PadRB) ? 1.0 : 0.0) - (Raw.IsDown(C::PadLB) ? 1.0 : 0.0) + Key(C::KeyL, C::KeyL, C::KeyJ, C::KeyJ));
-			KeyRight = Ramp(KeyRight, Right, DeltaSeconds);
-			KeyForward = Ramp(KeyForward, Move, DeltaSeconds);
+			const double Diagonal = DiagonalScale(Stick, Right, Move);
+			KeyRight = Ramp(KeyRight, Right * Diagonal, DeltaSeconds, Stick.BankAttack, Stick.BankRelease);
+			KeyForward = Ramp(KeyForward, Move * Diagonal, DeltaSeconds, Stick.PitchAttack, Stick.PitchRelease);
+			if (Stick.bUnitCircle) { LimitToUnitCircle(KeyRight, KeyForward); }
 			KeyYaw = Ramp(KeyYaw, Turn, DeltaSeconds);
 			KeyClimb = Ramp(KeyClimb, Lift, DeltaSeconds);
 			KeyLookX = Ramp(KeyLookX, GlanceX, DeltaSeconds);
@@ -333,12 +386,21 @@ public:
 
 private:
 	static double Clamp(double V) { return GT::Clamp(V, -1.0, 1.0); }
-	static double Ramp(double Current, double Target, double Dt)
+	static double Ramp(double Current, double Target, double Dt, double Attack = 7.0, double Release = 8.0)
 	{
 		// [Gemini GEM-FLIGHT] Faster keyboard attack ramp (4.0 -> 7.0) for crisp WASD/arrow feel without stacking lag on core smoothing.
-		const double Rate = std::fabs(Target) > std::fabs(Current) ? 7.0 : 8.0;
+		// ARCADE: the cabinet's stick passes its own fixed rates (FGTDigitalStick); the defaults are the keyboard's 7 and 8.
+		const double Rate = std::fabs(Target) > std::fabs(Current) ? Attack : Release;
 		const double Step = Rate * (Dt > 0.0 ? Dt : 0.0);
 		return Current + GT::Clamp(Target - Current, -Step, Step);
+	}
+	/** ARCADE: with two directions held and the unit circle on, each axis aims at 0.71, so the pair is one unit of deflection. 1 otherwise, and always 1 in the booth. */
+	static double DiagonalScale(const FGTDigitalStick& Stick, double A, double B) { return (Stick.bUnitCircle && A != 0.0 && B != 0.0) ? 0.70710678118654752 : 1.0; }
+	/** ARCADE: the ramped pair never leaves the unit circle, also while one axis is still on its way down and the other on its way up. */
+	static void LimitToUnitCircle(double& A, double& B)
+	{
+		const double R = std::hypot(A, B);
+		if (R > 1.0) { A /= R; B /= R; }
 	}
 
 	double KeyForward = 0.0, KeyRight = 0.0, KeyYaw = 0.0, KeyClimb = 0.0, KeyLookX = 0.0;
@@ -374,8 +436,9 @@ public:
 	{
 		const bool bEscEdge = Raw.IsDown(EGTControl::KeyEsc) && !bPrevEsc;
 		bPrevEsc = Raw.IsDown(EGTControl::KeyEsc);
-		const bool bChord = (Raw.IsDown(EGTControl::PadBack) && Raw.IsDown(EGTControl::PadStart)) ||
-			(Raw.IsDown(EGTControl::KeyCtrl) && Raw.IsDown(EGTControl::KeyShift) && Raw.IsDown(EGTControl::KeyQ));
+		// ARCADE (FGTRawInput::bArcadeProfile): the chord is the cabinet's two admin buttons, or the pad's Back and Start. Ctrl, Shift and Q are three player buttons there.
+		const bool bChord = Raw.bArcadeProfile ? GTArcade::StaffChordDown(Raw) : ((Raw.IsDown(EGTControl::PadBack) && Raw.IsDown(EGTControl::PadStart)) ||
+			(Raw.IsDown(EGTControl::KeyCtrl) && Raw.IsDown(EGTControl::KeyShift) && Raw.IsDown(EGTControl::KeyQ)));
 		if (bChord) { Held += DeltaSeconds > 0.0 ? DeltaSeconds : 0.0; }
 		else { Held = 0.0; bLatched = false; }
 		if (!bLatched && Held >= HoldSeconds - 1.0e-9)
@@ -383,7 +446,7 @@ public:
 			bLatched = true;
 			return EGTQuitReason::StaffChord;
 		}
-		if (!bKiosk && bEscEdge) { return EGTQuitReason::DevEscape; }
+		if (!bKiosk && bEscEdge && !Raw.bArcadeProfile) { return EGTQuitReason::DevEscape; }   // ARCADE: Esc never quits while the cabinet profile is on
 		return EGTQuitReason::None;
 	}
 
@@ -398,3 +461,6 @@ private:
 	bool bLatched = false;
 	double Held = 0.0;
 };
+
+// ARCADE: the definitions of the GTArcade functions declared near the top (the cabinet's controls translated into the booth's). Last, because they use every type in this file.
+#include "Arcade/GTArcadeInputFold.h"
