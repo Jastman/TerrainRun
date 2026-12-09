@@ -24,6 +24,8 @@
 #include <utility>
 #include <vector>
 
+#include "Arcade/GTArcadeDifficulty.h"
+#include "Arcade/GTArcadeGateSize.h"
 #include "Flight/GTAircraft.h"
 #include "Flight/GTCorridor.h"
 #include "Flight/GTMission.h"
@@ -1127,6 +1129,11 @@ inline bool GTLoadGreyboxMission(const std::string& MissionsJsonText, const FGTR
 			}
 		}
 		if (Result != EGTGatesLoad::Loaded) { Spec.Gates.clear(); }
+		else
+		{
+			if (GTArcade::GateSize::LoadEnabled()) { GTArcade::GateSize::Apply(Spec.Gates, GTArcade::GateSize::ClassOf(Spec.Aircraft)); }   // ARCADE gate size: class base + per-gate tier (Arcade/GTArcadeGateSize.h)
+			GTArcade::ApplyGateDifficulty(Spec.Gates, GTArcade::SessionDifficulty(0));
+		}   // ARCADE: Easy widens, Hard tightens (Normal: unchanged)
 	}
 	GTApplyFloorShape(Out.Floor, Out.Ground, Spec.Route, Out.FloorShape, &Spec.Gates);
 

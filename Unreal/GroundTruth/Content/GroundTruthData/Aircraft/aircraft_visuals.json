@@ -588,7 +588,7 @@
   },
   "ANTIPODE": {
    "source_model": "SM_Jet_Nightjar",
-   "note": "TERRAIN RUN ARCADE: ANTIPODE, the session-unlock jet (Arcade/GTArcadeUnlocks.h): a 20.7 m supersonic high-altitude aircraft, twin engines, no propellers. An original design built procedurally in Blender by ArtSource/Aircraft/Nightjar/build_nightjar.py; not an FOB model and not written by aircraft_gen_visuals.py. Scripts/aircraft_import_nightjar.py imported it (bounds and material slots checked against ArtSource/Aircraft/Nightjar/nightjar_meshes.json). No moving surfaces yet.",
+   "note": "TERRAIN RUN ARCADE: ANTIPODE, the session-unlock jet (Arcade/GTArcadeUnlocks.h): a 20.7 m supersonic high-altitude aircraft, twin engines, no propellers. An original design built procedurally in Blender by ArtSource/Aircraft/Nightjar/build_nightjar.py; not an FOB model and not written by aircraft_gen_visuals.py. Scripts/aircraft_import_nightjar.py imported it (bounds and material slots checked against ArtSource/Aircraft/Nightjar/nightjar_meshes.json). Four elevons and two rudders are cut out as moving surfaces (build_nightjar.py: SM_Jet_Nightjar_Cut + ElevonIL/OL/IR/OR + RudderL/R); the uncut model is the fallback.",
    "visual_scale": 1.0,
    "length_m": 20.73,
    "span_m": 9.2,
@@ -609,7 +609,142 @@
       0
      ]
     }
-   ]
+   ],
+   "body_without_surfaces": {
+    "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Jet_Nightjar_Cut/StaticMeshes/SM_Jet_Nightjar_Cut.SM_Jet_Nightjar_Cut",
+    "location_cm": [
+     0,
+     0,
+     0
+    ]
+   },
+   "surfaces": [
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Jet_Nightjar_ElevonIL/StaticMeshes/SM_Jet_Nightjar_ElevonIL.SM_Jet_Nightjar_ElevonIL",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -695.0,
+      -306.0,
+      -7.47
+     ],
+     "hinge_b_cm": [
+      -695.0,
+      -186.0,
+      -1.97
+     ],
+     "pitch_deg": 14,
+     "roll_deg": -16,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Jet_Nightjar_ElevonOL/StaticMeshes/SM_Jet_Nightjar_ElevonOL.SM_Jet_Nightjar_ElevonOL",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -695.0,
+      -430.0,
+      -17.56
+     ],
+     "hinge_b_cm": [
+      -695.0,
+      -316.0,
+      -8.14
+     ],
+     "pitch_deg": 10,
+     "roll_deg": -20,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Jet_Nightjar_ElevonIR/StaticMeshes/SM_Jet_Nightjar_ElevonIR.SM_Jet_Nightjar_ElevonIR",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -695.0,
+      186.0,
+      -1.97
+     ],
+     "hinge_b_cm": [
+      -695.0,
+      306.0,
+      -7.47
+     ],
+     "pitch_deg": 14,
+     "roll_deg": 16,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Jet_Nightjar_ElevonOR/StaticMeshes/SM_Jet_Nightjar_ElevonOR.SM_Jet_Nightjar_ElevonOR",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -695.0,
+      316.0,
+      -8.14
+     ],
+     "hinge_b_cm": [
+      -695.0,
+      430.0,
+      -17.56
+     ],
+     "pitch_deg": 10,
+     "roll_deg": 20,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Jet_Nightjar_RudderL/StaticMeshes/SM_Jet_Nightjar_RudderL.SM_Jet_Nightjar_RudderL",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -806.64,
+      -233.25,
+      151.57
+     ],
+     "hinge_b_cm": [
+      -704.64,
+      -161.07,
+      15.82
+     ],
+     "yaw_deg": 16,
+     "max_deg": 22
+    },
+    {
+     "mesh": "/Game/GroundTruth/Aircraft/Meshes/SM_Jet_Nightjar_RudderR/StaticMeshes/SM_Jet_Nightjar_RudderR.SM_Jet_Nightjar_RudderR",
+     "location_cm": [
+      0,
+      0,
+      0
+     ],
+     "hinge_a_cm": [
+      -806.64,
+      233.25,
+      151.57
+     ],
+     "hinge_b_cm": [
+      -704.64,
+      161.07,
+      15.82
+     ],
+     "yaw_deg": 16,
+     "max_deg": 22
+    }
+   ],
+   "surface_seconds": 0.08
   }
  }
 }

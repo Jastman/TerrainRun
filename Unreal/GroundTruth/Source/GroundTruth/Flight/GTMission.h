@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "Arcade/GTArcadePowerUps.h"
 #include "Flight/GTAircraft.h"
 #include "Radar/GTRadar.h"
 #include "Scoring/GTGates.h"
@@ -85,6 +86,8 @@ struct FGTMissionSpec
 	bool bSkim = false;
 	/** TERRAIN RUN ARCADE, longer missions (ARCADE.md feature 8): mid-run checkpoints in route order (see FGTCheckpoint). Empty: none, and the goal is live from the start. */
 	std::vector<FGTCheckpoint> Checkpoints;
+	/** TERRAIN RUN ARCADE power-ups (Arcade/GTArcadePowerUps.h): pickups along the line. Empty (the booth, the tests, Free Fly): none. */
+	std::vector<GTArcade::PowerUps::FPickup> PowerUps;
 	/** The countdown clock at the start, seconds; each checkpoint passed adds its BonusSeconds, and the run times out when the clock runs down. 0 (the booth): no countdown,
 	 *  only RunLimitSeconds. RunLimitSeconds stays the hard limit and should be the clock plus every bonus (the flow's own Fly cap follows it). */
 	double ClockSeconds = 0.0;

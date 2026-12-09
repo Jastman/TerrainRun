@@ -862,6 +862,19 @@ void FGTUIScreenKit::Fly()
 		P.Text(Chip, EGTUIFont::Mono, 26.0f, FVector2f(ChipPos.X + 0.5f * ChipSize.X, ChipPos.Y + 8.0f), Cyan, EGTUIAlign::Center, 0.06f, true);
 	}
 
+	if (L.PowerUpDoubleSeconds > 0.0 || L.PowerUpToastKind >= 0)
+	{
+		// ARCADE power-ups (Arcade/GTArcadePowerUps.h): a second chip under the skim chip's spot. "2X SCORE 9s" while DOUBLE runs; the pickup's name flashes for a moment after any pickup.
+		const FPanelRect GP = GatesPanelRect();
+		const bool bToast = L.PowerUpToastKind >= 0;
+		const FString Chip = bToast ? FString(UTF8_TO_TCHAR(GTArcade::PowerUps::Name(static_cast<GTArcade::PowerUps::EKind>(L.PowerUpToastKind)))) + TEXT("!") : FString::Printf(TEXT("2X SCORE %.0fs"), L.PowerUpDoubleSeconds);
+		const FRgba Magenta = Hex(0xFF59E6);
+		const FVector2f ChipSize(GP.W, 44.0f);
+		const FVector2f ChipPos(GP.X, GP.Y + GP.H + 8.0f + 52.0f);
+		P.RoundRect(ChipPos, ChipSize, 10.0f, WithAlpha(Night, 0.78f), Magenta, 2.0f);
+		P.Text(Chip, EGTUIFont::Mono, 24.0f, FVector2f(ChipPos.X + 0.5f * ChipSize.X, ChipPos.Y + 9.0f), Magenta, EGTUIAlign::Center, 0.06f, true);
+	}
+
 	// The radar margin: the one number that matters when the radar is part of the run (radar rules only), above the minimap.
 	Enter(3);
 	if (GTRadarRules())

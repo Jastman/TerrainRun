@@ -154,6 +154,9 @@ public:
 	}
 	/** ARCADE terrain skim (Arcade/GTArcadeSkim.h): level 0..1 and what it pays now (the HUD chip shows Multiplier while IsActive). Level stays 0 unless FGTMissionSpec::bSkim. */
 	const GTArcade::Skim::FState& GetSkim() const { return Skim; }
+	/** ARCADE power-ups (Arcade/GTArcadePowerUps.h): which are taken, the DOUBLE timer, the last pickup (HUD toast, pickup drawing). Empty unless FGTMissionSpec::PowerUps. */
+	const GTArcade::PowerUps::FTracker& GetPowerUps() const { return PowerUps; }
+	const std::vector<GTArcade::PowerUps::FPickup>& GetPickups() const { return Mission.PowerUps; }
 	/** 0..1 of the aircraft's peak thrust (engine load), for the engine sound. */
 	double GetThrustFraction() const
 	{
@@ -204,6 +207,7 @@ private:
 	FGTPilot Pilot;
 	FGTBoostMeter Boost;
 	GTArcade::Skim::FState Skim;
+	GTArcade::PowerUps::FTracker PowerUps;
 	FGTTerrainAssist Assist;
 	FGTAssistOutput AssistOut;
 	EGTAssistMode AssistMode = EGTAssistMode::Off;

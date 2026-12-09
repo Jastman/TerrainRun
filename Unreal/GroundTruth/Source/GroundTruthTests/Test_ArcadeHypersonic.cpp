@@ -161,3 +161,35 @@ GT_TEST(arcade_hypersonic_audio_layers_whistle_at_mach_one_duck_the_highs_on_the
 	GT_CHECK(Duck.Get().HighDuck < 0.1);
 	GT_CHECK(Top.Get().Creak > 0.2);
 }
+
+GT_TEST(arcade_hypersonic_the_surfaces_lose_authority_flutter_and_the_rudders_split_as_the_mach_climbs)
+{
+	using namespace GTArcade;
+	GT_CHECK(HyperSurfaceAuthority(0.8) == 1.0 && HyperSurfaceAuthority(1.9) == 1.0);
+	GT_CHECK(HyperSurfaceAuthority(10.1) < 0.56 && HyperSurfaceAuthority(10.1) > 0.5);
+	GT_CHECK(HyperSurfaceAuthority(5.0) < HyperSurfaceAuthority(3.0));
+	GT_CHECK(HyperRudderToeOutDeg(3.0) == 0.0 && HyperRudderToeOutDeg(10.1) > 8.9 && HyperRudderToeOutDeg(6.0) > 0.0 && HyperRudderToeOutDeg(6.0) < HyperRudderToeOutDeg(9.0));
+	// flutter: a buzz at the transonic crossing, quiet in between, big at the top
+	GT_CHECK(HyperFlutterTargetDeg(1.0, 0.0) > 0.6 && HyperFlutterTargetDeg(2.5, 0.0) < 0.01 && HyperFlutterTargetDeg(10.0, 0.0) > 1.4);
+	GT_CHECK(HyperFlutterTargetDeg(3.0, 1.0) > 0.45);
+	// the waveform is bounded, and no two surfaces move together
+	double Max = 0.0, Diff = 0.0;
+	for (int K = 0; K < 2000; ++K)
+	{
+		const double T = K * 0.004;
+		for (int I = 0; I < 6; ++I) { Max = std::max(Max, std::fabs(HyperFlutterWave(T, I))); }
+		Diff = std::max(Diff, std::fabs(HyperFlutterWave(T, 4) - HyperFlutterWave(T, 5)));
+	}
+	GT_CHECK(Max <= 1.0 && Max > 0.7 && Diff > 0.5);
+	// the driver: at Mach 9 the authority is low, the flutter is up and the rudders are toed out; at Mach 1.5 nothing; inactive eases back to the neutral values
+	FHyperDriver Top, Low;
+	Run(Top, 9.0, 8.0, 1.0);
+	Run(Low, 1.5, 8.0);
+	GT_CHECK(Top.Get().SurfaceAuthority < 0.65 && Top.Get().FlutterDeg > 1.0 && Top.Get().RudderToeOutDeg > 6.0);
+	GT_CHECK(Low.Get().SurfaceAuthority > 0.99 && Low.Get().FlutterDeg < 0.05 && Low.Get().RudderToeOutDeg < 0.01);
+	FHyperInput Off;
+	Off.Dt = 0.05;
+	for (int K = 0; K < 80; ++K) { Top.Update(Off); }
+	GT_CHECK(Top.Get().SurfaceAuthority > 0.99 && Top.Get().FlutterDeg < 0.01 && Top.Get().RudderToeOutDeg < 0.01);
+	GT_CHECK(FHyperDriver().Get().SurfaceAuthority == 1.0);
+}

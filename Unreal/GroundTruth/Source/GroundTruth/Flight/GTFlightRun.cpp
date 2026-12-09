@@ -48,6 +48,7 @@ void FGTFlightRun::Start(const FGTMissionSpec& InMission, const IGTGroundQuery* 
 		Mission.BoostRefillSecondsOverride > 0.0 ? Mission.BoostRefillSecondsOverride : Spec->BoostRefillSeconds);
 	CorridorStats = FGTCorridorStats();
 	Skim.Reset();
+	PowerUps.Reset(Mission.PowerUps);
 	Cues.Reset();
 	if (Corridor && Corridor->IsValid()) { Cues.Config = Corridor->Assist; Cues.MinSpeedForCuesMps = Spec->IsFixedWing() ? Spec->MinSpeedMps : 6.0; }
 	Outcome = EGTRunOutcome::None;
@@ -172,6 +173,7 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 		Skim.Tick(StepSeconds, GTArcade::Skim::Effect(GTArcade::Skim::ProximityM(bAgl, Agl, bWall, WallM)), bSkimOn);
 	}
 	GateTracker.SkimMultiplier = Skim.Multiplier();
+	GateTracker.BonusMultiplier = PowerUps.Multiplier();   // ARCADE power-up DOUBLE (1 when none)
 	Pilot.SpeedScale = Skim.SpeedScale();
 	Boost.RefillRateScale = Skim.RechargeScale();
 
@@ -278,6 +280,13 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 	UpdateCorridorCues(bWallContactThisTick, WallContact.Side);
 	// 4b. Gates (optional; the segment test so a fast aircraft cannot skip one) and close and hidden.
 	GateTracker.Tick(Mission.Gates, PreviousPosition, Model.PositionM, GetElapsedSeconds(), Radar.bSeen);
+	if (!Mission.PowerUps.empty())
+	{
+		// ARCADE power-ups (Arcade/GTArcadePowerUps.h): only the boost bar and the score, never the flight model.
+		PowerUps.Tick(Mission.PowerUps, PreviousPosition, Model.PositionM, StepSeconds, GetElapsedSeconds());
+		if (PowerUps.TakeBoostRefill()) { Boost.Energy = 1.0; Boost.bLocked = false; }
+		GateTracker.AddBonusPoints(PowerUps.TakeCashPoints());
+	}
 	{
 		double NearestWall = std::numeric_limits<double>::infinity();
 		if (Corridor && Corridor->IsValid())

@@ -124,6 +124,79 @@ void AGTGateRingsActor::BuildFinaleAerial(const FGTVec3& CentreM, const FGTVec3&
 	}
 }
 
+void AGTGateRingsActor::BuildPickups(const std::vector<GTArcade::PowerUps::FPickup>& Pickups, const FGTGeoMapper& Mapper)
+{
+	PickupLocal.Reset();
+	PickupKind.Reset();
+	PickupTaken.Reset();
+	if (Frames.IsEmpty()) { return; }   // the origin is the first gate's
+	for (const GTArcade::PowerUps::FPickup& P : Pickups)
+	{
+		PickupLocal.Add(Mapper.CoreToWorld(P.CentreM) - Origin);
+		PickupKind.Add(static_cast<uint8>(P.Kind));
+		PickupTaken.Add(0);
+	}
+}
+
+void AGTGateRingsActor::ApplyPickups(const GTArcade::PowerUps::FTracker& Tracker)
+{
+	for (int32 I = 0; I < PickupTaken.Num(); ++I) { PickupTaken[I] = Tracker.IsTaken(static_cast<size_t>(I)) ? 1 : 0; }
+}
+
+void AGTGateRingsActor::AppendPickups(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocalCm, double Now, bool bOverview) const
+{
+	for (int32 I = 0; I < PickupLocal.Num(); ++I)
+	{
+		if (PickupTaken[I]) { continue; }
+		FLinearColor Base(1.0f, 0.85f, 0.2f);   // CASH (gold)
+		if (PickupKind[I] == static_cast<uint8>(GTArcade::PowerUps::EKind::Boost)) { Base = FLinearColor(0.2f, 1.0f, 0.45f); }
+		else if (PickupKind[I] == static_cast<uint8>(GTArcade::PowerUps::EKind::Double)) { Base = FLinearColor(1.0f, 0.35f, 0.9f); }
+		const float A = bOverview ? 0.35f : 0.9f;
+		const FVector C = PickupLocal[I] + FVector(0.0, 0.0, 120.0 * FMath::Sin(Now * 2.0 + I));   // bobs 1.2 m
+		const double Spin = Now * 1.6 + I;
+		const double S = 800.0;   // 8 m octahedron radius
+		const FVector Dir(FMath::Cos(Spin), FMath::Sin(Spin), 0.0), Side(-FMath::Sin(Spin), FMath::Cos(Spin), 0.0);
+		const FVector3f Top(C + FVector(0, 0, S * 1.3)), Bottom(C - FVector(0, 0, S * 1.3));
+		const FVector3f Eq[4] = { FVector3f(C + Dir * S), FVector3f(C + Side * S), FVector3f(C - Dir * S), FVector3f(C - Side * S) };
+		const FColor Bright = ToColour(Base.R, Base.G, Base.B, A);
+		const FColor Dim = ToColour(Base.R * 0.7f, Base.G * 0.7f, Base.B * 0.7f, A * 0.55f);
+		const auto Tri = [&](const FVector3f& P0, const FVector3f& P1, const FVector3f& P2, const FColor& C0, const FColor& C1, const FColor& C2)
+		{
+			const uint32 First = static_cast<uint32>(Vertices.Num());
+			FGTCueVertex V;
+			V.Position = P0; V.Color = C0; Vertices.Add(V);
+			V.Position = P1; V.Color = C1; Vertices.Add(V);
+			V.Position = P2; V.Color = C2; Vertices.Add(V);
+			Indices.Append({First, First + 1, First + 2, First, First + 2, First + 1});   // both faces, the material is unlit
+		};
+		for (int32 K = 0; K < 4; ++K)
+		{
+			Tri(Top, Eq[K], Eq[(K + 1) % 4], Bright, Dim, Dim);
+			Tri(Bottom, Eq[K], Eq[(K + 1) % 4], Bright, Dim, Dim);
+		}
+		// Two flat rings round it (a horizontal one, and one tilted), and a thin beam of crossed quads reaching up so it can be found from far away.
+		FGateFrame Flat;
+		Flat.CentreLocal = C;
+		Flat.Frame = FQuat::FindBetweenNormals(FVector::XAxisVector, FVector::ZAxisVector);   // ring axis (local X) straight up
+		AppendFlatRing(Vertices, Indices, Flat, 14.0, 0.7, ToColour(Base.R, Base.G, Base.B, A));
+		Flat.Frame = FQuat::FindBetweenNormals(FVector::XAxisVector, (Dir * 0.8 + FVector::ZAxisVector * 0.6).GetSafeNormal());   // a tilted ring that turns with the icon
+		AppendFlatRing(Vertices, Indices, Flat, 11.0, 0.5, ToColour(Base.R, Base.G, Base.B, A * 0.7f));
+		const FColor BeamTop(Bright.R, Bright.G, Bright.B, 0);
+		const FColor BeamBase(Bright.R, Bright.G, Bright.B, static_cast<uint8>(Bright.A * 0.35f));
+		for (int32 K = 0; K < 2; ++K)
+		{
+			const FVector Across = (K == 0 ? FVector::XAxisVector : FVector::YAxisVector) * 90.0;
+			const uint32 First = static_cast<uint32>(Vertices.Num());
+			FGTCueVertex V;
+			V.Position = FVector3f(C - Across); V.Color = BeamBase; Vertices.Add(V);
+			V.Position = FVector3f(C + Across); V.Color = BeamBase; Vertices.Add(V);
+			V.Position = FVector3f(C - Across + FVector(0, 0, 9000.0)); V.Color = BeamTop; Vertices.Add(V);
+			V.Position = FVector3f(C + Across + FVector(0, 0, 9000.0)); V.Color = BeamTop; Vertices.Add(V);
+			Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
+		}
+	}
+}
+
 void AGTGateRingsActor::ApplyStates(const std::vector<EGTGateState>& NewStates)
 {
 	if (static_cast<int32>(NewStates.size()) != Frames.Num()) { return; }
@@ -554,6 +627,7 @@ void AGTGateRingsActor::Tick(float DeltaSeconds)
 			}
 		}
 	}
+	if (bGatesDrawn) { AppendPickups(Vertices, Indices, CameraLocation - Origin, Now, bOverview); }
 	// ARCADE (EASY missions): the chevron stream from the active gate to the next one in the sequence.
 	if (bChevronTrail && bGatesDrawn && !bOverview && Next != INDEX_NONE && Next >= 0 && Next < Frames.Num() && Hint != INDEX_NONE && Hint >= 0 && Hint < Frames.Num() && Hint != Next)
 	{

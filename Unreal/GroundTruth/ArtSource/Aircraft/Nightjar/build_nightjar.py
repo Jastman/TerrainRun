@@ -41,6 +41,8 @@ ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 AIRCRAFT = "NIGHTJAR"
 BODY_NAME = "SM_Jet_Nightjar"
 GEAR_NAME = "SM_Jet_Nightjar_Gear"
+CUT_NAME = "Cut"                         # SM_Jet_Nightjar_Cut: the airframe without its moving surfaces
+SURFACE_PREFIX = "SM_Jet_Nightjar_"      # SM_Jet_Nightjar_ElevonIL ... _RudderR
 
 # ---------------------------------------------------------------------------------------------------------------- materials
 # The slot names follow the existing aircraft (MI_*): the game binds a slot to the material instance of the same name. "emis_str" is the figure the
@@ -547,19 +549,38 @@ FIN_TE = (-8.00, -8.55)
 FIN_THICKNESS = 0.042        # of the chord
 
 
-def build_fin(side):
-    part = Part("fin")
+FIN_CHORD_PTS = [0.0, 0.02, 0.08, 0.2, 0.35, 0.5, 0.68, 0.70, 0.85, 1.0]
+FIN_SPAN_PTS = [0.0, 0.10, 0.115, 0.3, 0.5, 0.7, 0.865, 0.88, 1.0]
+RUDDER_T = (0.115, 0.865)    # span of the moving rudder as a fraction of the fin span; its hinge is the chord line at 0.70
+RUDDER_XI = 0.70
+
+
+def fin_point(side, t, xi, sgn):
     span_dir = np.array([0.0, side * math.sin(FIN_CANT), math.cos(FIN_CANT)])
     normal = np.array([0.0, side * math.cos(FIN_CANT), -math.sin(FIN_CANT)])
-    chord_pts = [0.0, 0.02, 0.08, 0.2, 0.35, 0.5, 0.68, 0.70, 0.85, 1.0]
-    span_pts = [0.0, 0.10, 0.115, 0.3, 0.5, 0.7, 0.865, 0.88, 1.0]
+    le = FIN_LE[0] + (FIN_LE[1] - FIN_LE[0]) * t
+    te = FIN_TE[0] + (FIN_TE[1] - FIN_TE[0]) * t
+    chord = le - te
+    h = sgn * max(0.5 * FIN_THICKNESS * chord, 0.006) * 4.0 * xi * (1.0 - xi)
+    return np.array([le - xi * chord, side * FIN_Y, FIN_Z]) + span_dir * (t * FIN_SPAN) + normal * h
 
-    def point(t, xi, sgn):
-        le = FIN_LE[0] + (FIN_LE[1] - FIN_LE[0]) * t
-        te = FIN_TE[0] + (FIN_TE[1] - FIN_TE[0]) * t
-        chord = le - te
-        h = sgn * max(0.5 * FIN_THICKNESS * chord, 0.006) * 4.0 * xi * (1.0 - xi)
-        return np.array([le - xi * chord, side * FIN_Y, FIN_Z]) + span_dir * (t * FIN_SPAN) + normal * h
+
+def is_rudder_cell(i, j):
+    return FIN_SPAN_PTS[i] >= RUDDER_T[0] - 1e-9 and FIN_SPAN_PTS[i + 1] <= RUDDER_T[1] + 1e-9 and j >= 7
+
+
+def rudder_hinge(side):
+    """The rudder hinge line in Blender metres, ordered so that a positive turn is the trailing edge to the pilot's right: from the top of the rudder to its root."""
+    top, root = fin_point(side, RUDDER_T[1], RUDDER_XI, 0.0), fin_point(side, RUDDER_T[0], RUDDER_XI, 0.0)
+    return top, root
+
+
+def build_fin(side, split=False):
+    """The fin. With split=True: (the fin with the rudder cut out and the cut closed, the rudder as its own closed part)."""
+    part = Part("fin")
+    rud = Part("rudder")
+    span_dir = np.array([0.0, side * math.sin(FIN_CANT), math.cos(FIN_CANT)])
+    chord_pts, span_pts = FIN_CHORD_PTS, FIN_SPAN_PTS
 
     def material(i, j):
         t0, t1, x0, x1 = span_pts[i], span_pts[i + 1], chord_pts[j], chord_pts[j + 1]
@@ -576,14 +597,43 @@ def build_fin(side):
             return PANEL
         return SKIN
 
+    # The orientation the closed full fin needs (the original build turned every face outward by the signed volume).
+    probe = Part("probe")
     for sgn in (1.0, -1.0):
-        pts = [[point(t, xi, sgn) for xi in chord_pts] for t in span_pts]
-        part.grid(np.array(pts), material, flip=sgn > 0.0)
-    # close the tip and the root
+        probe.grid(np.array([[fin_point(side, t, xi, sgn) for xi in chord_pts] for t in span_pts]), material, flip=sgn > 0.0)
     for t, flip in ((1.0, True), (0.0, False)):
-        pts = [[point(t, xi, 1.0) for xi in chord_pts], [point(t, xi, -1.0) for xi in chord_pts]]
-        part.grid(np.array(pts), EDGE if t == 1.0 else SKIN, flip=flip)
-    return part.outward()
+        probe.grid(np.array([[[fin_point(side, t, xi, 1.0) for xi in chord_pts], [fin_point(side, t, xi, -1.0) for xi in chord_pts]]][0]), EDGE if t == 1.0 else SKIN, flip=flip)
+    turn = probe.signed_volume() < 0.0
+
+    def mat_fin(i, j):
+        return None if (split and is_rudder_cell(i, j)) else material(i, j)
+
+    def mat_rud(i, j):
+        return material(i, j) if is_rudder_cell(i, j) else None
+
+    for sgn in (1.0, -1.0):
+        pts = np.array([[fin_point(side, t, xi, sgn) for xi in chord_pts] for t in span_pts])
+        part.grid(pts, mat_fin, flip=(sgn > 0.0) != turn)
+        if split:
+            rud.grid(pts, mat_rud, flip=(sgn > 0.0) != turn)
+    for t, flip in ((1.0, True), (0.0, False)):
+        pts = [[fin_point(side, t, xi, 1.0) for xi in chord_pts], [fin_point(side, t, xi, -1.0) for xi in chord_pts]]
+        part.grid(np.array(pts), EDGE if t == 1.0 else SKIN, flip=flip != turn)
+    if not split:
+        return part
+    # close the cut: the inboard and outboard sides and the hinge face, once for the rudder (facing out of it) and once for the fin (facing into the notch)
+    xs = [xi for xi in chord_pts if xi >= RUDDER_XI - 1e-9]
+    spans = [t for t in span_pts if RUDDER_T[0] - 1e-9 <= t <= RUDDER_T[1] + 1e-9]
+    front = np.array([1.0, 0.0, 0.0])               # the hinge face looks forward (+X)
+    caps = [([[fin_point(side, RUDDER_T[0], xi, 1.0) for xi in xs], [fin_point(side, RUDDER_T[0], xi, -1.0) for xi in xs]], -span_dir),
+            ([[fin_point(side, RUDDER_T[1], xi, 1.0) for xi in xs], [fin_point(side, RUDDER_T[1], xi, -1.0) for xi in xs]], span_dir),
+            ([[fin_point(side, t, RUDDER_XI, 1.0) for t in spans], [fin_point(side, t, RUDDER_XI, -1.0) for t in spans]], front)]
+    for pts, out in caps:
+        for target, sign in ((rud, 1.0), (part, -1.0)):
+            arr = np.array(pts)
+            n = np.cross(arr[0][1] - arr[0][0], arr[1][0] - arr[0][0])
+            target.grid(arr, SKIN, flip=bool(np.dot(n, out * sign) > 0.0))
+    return part, rud
 
 
 # ---------------------------------------------------------------------------------------------------------------- small parts
@@ -723,6 +773,114 @@ def build_gear():
     return parts
 
 
+# ---------------------------------------------------------------------------------------------------------------- moving surfaces
+ELEVON_NAMES = {(1, 0): "ElevonIL", (1, 1): "ElevonOL", (-1, 0): "ElevonIR", (-1, 1): "ElevonOR"}   # (side of Blender y, inboard 0 / outboard 1); L = port
+ELEVON_Z_WINDOW = 0.35
+
+
+def wing_z(x, y):
+    return float(_zc(x)) + float(anhedral(np.array([y]))[0])
+
+
+def bm_to_part(name, bm, names):
+    """A Part (vertices, faces, one material name per face) from the faces of bm; names maps a face's material index to its name."""
+    part = Part(name)
+    index = {}
+    for f in bm.faces:
+        ids = []
+        for v in f.verts:
+            if v.index not in index:
+                index[v.index] = len(part.v)
+                part.v.append((v.co.x, v.co.y, v.co.z))
+            ids.append(index[v.index])
+        part.f.append(tuple(ids))
+        part.m.append(names[f.material_index])
+    return part
+
+
+def split_elevons(src_obj):
+    """Cuts the four elevons out of the airframe: bisects the wing at the hinge line and at the elevon edges, takes the faces between (details, panel patches and skin
+    alike), and closes each cut with a flat cap on both sides. Returns (the airframe without the elevons, {name: elevon part}, {name: (hinge a, hinge b)} in Blender metres)."""
+    me = src_obj.data
+    names = [m.name for m in me.materials]
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+
+    def candidate(face, x_max):
+        c = face.calc_center_median()
+        return c.x < x_max and 1.5 <= abs(c.y) <= 4.8 and abs(c.z - wing_z(c.x, c.y)) < ELEVON_Z_WINDOW
+
+    def bisect(x_max, plane_co, plane_no):
+        faces = [f for f in bm.faces if candidate(f, x_max)]
+        edges = list({e for f in faces for e in f.edges})
+        verts = list({v for f in faces for v in f.verts})
+        bmesh.ops.bisect_plane(bm, geom=verts + edges + faces, dist=1.0e-5, plane_co=plane_co, plane_no=plane_no)
+
+    bisect(X_HINGE + 0.6, (X_HINGE, 0.0, 0.0), (1.0, 0.0, 0.0))
+    for side in (1.0, -1.0):
+        for y0, y1 in ELEVONS:
+            for y in (y0, y1):
+                bisect(X_HINGE + 0.12, (0.0, side * y, 0.0), (0.0, 1.0, 0.0))
+    skin = names.index(SKIN)
+    pieces, hinges = {}, {}
+    for side in (1.0, -1.0):
+        for k, (y0, y1) in enumerate(ELEVONS):
+            key = (int(side), k)
+            faces = []
+            for f in bm.faces:
+                c = f.calc_center_median()
+                if c.x < X_HINGE - 1.0e-4 and y0 + 1.0e-4 < side * c.y < y1 - 1.0e-4 and abs(c.z - wing_z(c.x, c.y)) < ELEVON_Z_WINDOW:
+                    faces.append(f)
+            if not faces:
+                raise RuntimeError("no faces found for the elevon %s" % (key,))
+            # copy the faces out into their own bmesh, then delete them from the airframe
+            sub = bmesh.new()
+            vmap = {}
+            for f in faces:
+                vs = []
+                for v in f.verts:
+                    if v.index not in vmap:
+                        vmap[v.index] = sub.verts.new(v.co)
+                    vs.append(vmap[v.index])
+                nf = sub.faces.new(vs)
+                nf.material_index = f.material_index
+            bmesh.ops.delete(bm, geom=faces, context="FACES")
+            bm.verts.ensure_lookup_table()
+            # the cap polygons: the hinge face and the two side faces, from the exact height field (the cut edges lie on it)
+            def zt(x, y, top):
+                return float(body_z(x, np.array([y]), top)[0])
+            ys = np.linspace(y0, y1, 7)
+            hinge_poly = [(X_HINGE, side * y, zt(X_HINGE, y, True)) for y in ys] + [(X_HINGE, side * y, zt(X_HINGE, y, False)) for y in ys[::-1]]
+            polys = [(hinge_poly, np.array([1.0, 0.0, 0.0]))]
+            for y, out in ((y0, -1.0), (y1, 1.0)):
+                te = trailing_edge_x(y)
+                xs = np.linspace(X_HINGE, te, 6)
+                poly = [(float(x), side * y, zt(float(x), y, True)) for x in xs] + [(float(x), side * y, zt(float(x), y, False)) for x in xs[-2::-1]]
+                polys.append((poly, np.array([0.0, side * out, 0.0])))
+            for poly, out in polys:
+                for target, sgn in ((sub, 1.0), (bm, -1.0)):
+                    vs = [target.verts.new(p) for p in poly]
+                    nf = target.faces.new(vs)
+                    nf.material_index = skin
+                    nf.normal_update()
+                    if np.dot(np.array(nf.normal), out * sgn) < 0.0:
+                        nf.normal_flip()
+            sub.verts.index_update()
+            sub.faces.index_update()
+            pieces[ELEVON_NAMES[key]] = bm_to_part(ELEVON_NAMES[key], sub, names)
+            sub.free()
+            ya, yb = (y1, y0) if side > 0 else (y0, y1)          # a at the lower Unreal Y (Unreal Y is minus Blender Y)
+            ya_signed, yb_signed = side * ya, side * yb
+            hinges[ELEVON_NAMES[key]] = ((X_HINGE, ya_signed, 0.5 * (zt(X_HINGE, ya, True) + zt(X_HINGE, ya, False))),
+                                         (X_HINGE, yb_signed, 0.5 * (zt(X_HINGE, yb, True) + zt(X_HINGE, yb, False))))
+    bm.verts.index_update()
+    bm.faces.index_update()
+    rest = bm_to_part("airframe_cut", bm, names)
+    bm.free()
+    return rest, pieces, hinges
+
+
 # ---------------------------------------------------------------------------------------------------------------- Blender objects
 def make_object(name, parts, slots, materials, collection):
     verts, faces, names = [], [], []
@@ -746,6 +904,7 @@ def make_object(name, parts, slots, materials, collection):
     bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2.0e-5)
     bmesh.ops.dissolve_degenerate(bm, dist=1.0e-6, edges=bm.edges)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")     # unused grid points (cells left out as holes)
     bm.to_mesh(me)
     bm.free()
     me.validate()
@@ -820,10 +979,25 @@ def main():
 
     body = build_body()
     tree = body.bvh()
-    airframe = [body, build_details(tree)] + build_propulsion() + [build_fin(1.0), build_fin(-1.0)] + build_small_parts()
+    details, propulsion, small = build_details(tree), build_propulsion(), build_small_parts()
+    airframe = [body, details] + propulsion + [build_fin(1.0), build_fin(-1.0)] + small
     body_obj, body_slots = make_object(BODY_NAME, airframe, BODY_SLOTS, materials, collection)
     gear_obj, gear_slots = make_object(GEAR_NAME, build_gear(), GEAR_SLOTS, materials, collection)
     unwrap_and_shade(body_obj, {SEAM, LED_RED, LED_GREEN, LED_WHITE, GLASS})
+    # The airframe again with the two rudders and the four elevons cut out (the game shows it with the six moving surfaces; the uncut model above is the fallback).
+    fins = [build_fin(1.0, True), build_fin(-1.0, True)]
+    rudders = {"RudderL": fins[0][1], "RudderR": fins[1][1]}     # side +1 is port (left)
+    pre_obj, _ = make_object("_precut", [body, details] + propulsion + [fins[0][0], fins[1][0]] + small, BODY_SLOTS, materials, collection)
+    rest, elevons, elevon_hinges = split_elevons(pre_obj)
+    bpy.data.objects.remove(pre_obj)
+    surface_parts = {CUT_NAME: rest}
+    surface_parts.update(elevons)
+    surface_parts.update(rudders)
+    surface_objs = {}
+    for part_name in sorted(surface_parts):
+        obj, used = make_object(SURFACE_PREFIX + part_name if part_name != CUT_NAME else BODY_NAME + "_" + part_name, [surface_parts[part_name]], BODY_SLOTS, materials, collection)
+        unwrap_and_shade(obj, {SEAM, LED_RED, LED_GREEN, LED_WHITE, GLASS})
+        surface_objs[part_name] = (obj, used)
     unwrap_and_shade(gear_obj, {LED_WHITE})
     for o in (body_obj, gear_obj):
         o["aircraft"] = AIRCRAFT
@@ -843,6 +1017,16 @@ def main():
         "ground": [0.0, 0.0, Z_GROUND],
     }
     meshes = {BODY_NAME: mesh_stats(body_obj, body_slots), GEAR_NAME: mesh_stats(gear_obj, gear_slots)}
+    for part_name, (obj, used) in surface_objs.items():
+        meshes[obj.name] = mesh_stats(obj, used)
+    hinges_ue = {}
+    for key, (a, b) in elevon_hinges.items():
+        hinges_ue[key] = [[round(a[0] * 100.0, 2), round(-a[1] * 100.0, 2), round(a[2] * 100.0, 2)], [round(b[0] * 100.0, 2), round(-b[1] * 100.0, 2), round(b[2] * 100.0, 2)]]
+    for side, key in ((1.0, "RudderL"), (-1.0, "RudderR")):
+        top, root = rudder_hinge(side)
+        hinges_ue[key] = [[round(float(top[0]) * 100.0, 2), round(-float(top[1]) * 100.0, 2), round(float(top[2]) * 100.0, 2)],
+                          [round(float(root[0]) * 100.0, 2), round(-float(root[1]) * 100.0, 2), round(float(root[2]) * 100.0, 2)]]
+    meshes[BODY_NAME]["surface_hinges_ue_cm"] = hinges_ue
     meshes[BODY_NAME]["sockets"] = sockets
     meshes[GEAR_NAME]["sockets"] = {"ground": [0.0, 0.0, Z_GROUND]}
 
@@ -859,11 +1043,11 @@ def main():
 
     blend = os.path.join(HERE, AIRCRAFT + ".blend")
     bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
-    report = {"blend": blend, "meshes": {k: {kk: v[kk] for kk in ("tris", "verts", "bmin", "bmax", "dims", "slots")} for k, v in meshes.items()}}
+    report = {"hinges_ue_cm": hinges_ue, "blend": blend, "meshes": {k: {kk: v[kk] for kk in ("tris", "verts", "bmin", "bmax", "dims", "slots")} for k, v in meshes.items()}}
     if "--no-export" not in ARGS:
         folder = os.path.join(HERE, "export")
         os.makedirs(folder, exist_ok=True)
-        report["exports"] = [export(body_obj, folder), export(gear_obj, folder)]
+        report["exports"] = [export(body_obj, folder), export(gear_obj, folder)] + [export(o, folder) for o, _ in surface_objs.values()]
     print("NIGHTJAR_BUILD " + json.dumps(report))
 
 

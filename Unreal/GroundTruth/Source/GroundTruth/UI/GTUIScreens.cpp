@@ -1,5 +1,6 @@
 #include "UI/GTUIScreens.h"
 #include "Arcade/GTArcadeCreditFade.h"
+#include "Arcade/GTArcadeDifficulty.h"
 
 #include "UI/GTUIScreenKit.h"
 #include "Scoring/GTScoring.h"
@@ -515,23 +516,13 @@ void FGTUIScreenKit::Wall()
 	// The hero render fills the frame when its file is present (the jet sits right, the headline on open terrain); without it the live
 	// flythrough shows through as before. Scrims for legibility: left for the headline, bottom for the prompt.
 	// The Wall loop movie (UI/GTWallMovie.h, WALL_LOOP.md section 4) replaces the hero still while its frames are arriving; the UI below stays live over it.
-	// KEY ART (ArtSource/KeyArt, UI/Splash/terrain_run_key_art_4k.jpg) is the still when present, else the old hero render. Over the loop movie it is a title card: shown for the
-	// first kKeyArtHoldSeconds of every pass, fading out, and fading back in over the last kKeyArtLeadSeconds before the loop restarts (needs the movie's length; without it, the first pass only).
+	// KEY ART (ArtSource/KeyArt, UI/Splash/terrain_run_key_art_4k.jpg) is the still when present, else the old hero render. It only replaces that still (Jake, 2026-12-09): it is never layered over the loop movie.
 	const FGTUILogo& Hero = C.Logos.KeyArt.IsValid() ? C.Logos.KeyArt : C.Logos.WallHero;
 	const bool bMovie = C.Logos.WallMovieBrush != nullptr;
 	const bool bHero = bMovie || Hero.IsValid();
 	if (bMovie)
 	{
 		P.ImageCover(C.Logos.WallMovieBrush, C.Logos.WallMovieAspect, White);
-		if (C.Logos.KeyArt.IsValid())
-		{
-			const float kKeyArtHoldSeconds = 5.0f, kKeyArtFadeSeconds = 1.2f, kKeyArtLeadSeconds = 1.5f;
-			const float T = C.Logos.WallMovieSeconds;
-			const float Len = C.Logos.WallMovieLoopSeconds;
-			float Card = 1.0f - SmoothStep(Clamp01((T - kKeyArtHoldSeconds) / kKeyArtFadeSeconds));
-			if (Len > kKeyArtHoldSeconds + 3.0f) { Card = FMath::Max(Card, SmoothStep(Clamp01((T - (Len - kKeyArtLeadSeconds)) / kKeyArtLeadSeconds))); }
-			if (Card > 0.004f) { P.ImageCover(C.Logos.KeyArt.Brush.Get(), C.Logos.KeyArt.Aspect, WithAlpha(White, Card)); }
-		}
 	}
 	else if (bHero)
 	{
@@ -1319,6 +1310,23 @@ void FGTUIScreenKit::Brief()
 		{
 			const int32 SecLeft = FMath::Max(1, FMath::CeilToInt(static_cast<float>(M.AutoLaunchSecondsRemaining)));
 			P.Text(FString::Printf(TEXT("AUTO-START IN %d S"), SecLeft), EGTUIFont::Mono, kMinTextPx, FVector2f(LeftX + StartSz.X + 18.0f + BackSz.X + 28.0f, PillY + 22.0f), Label, EGTUIAlign::Left, 0.05f);
+		}
+		if (M.bShowDifficulty)
+		{
+			// ARCADE difficulty (Arcade/GTArcadeDifficulty.h): three round lamps, 1 / 2 / 3 lit for Easy / Normal / Hard, the stick left and right moves them. The word stays small under the lamps.
+			const int32 Lit = FMath::Clamp(M.DifficultyLevel, 0, 2) + 1;
+			const float Right = LeftX + PanelW;
+			constexpr float Step = 46.0f;
+			const float CY = 90.0f;
+			P.Text(TEXT("<"), EGTUIFont::Display, 34.0f, FVector2f(Right - 22.0f - 2.0f * Step - 36.0f, CY - 22.0f), Mute, EGTUIAlign::Center, 0.0f, true);
+			P.Text(TEXT(">"), EGTUIFont::Display, 34.0f, FVector2f(Right - 22.0f + 36.0f, CY - 22.0f), Mute, EGTUIAlign::Center, 0.0f, true);
+			for (int32 I = 0; I < 3; ++I)
+			{
+				const FVector2f C0(Right - (2 - I) * Step - 22.0f, CY);
+				if (I < Lit) { P.Dot(C0, 15.0f, Amber); } else { P.Circle(C0, 15.0f, Mute, 3.0f); }
+			}
+			const char* Word = GTArcade::Label(GTArcade::DifficultyFromIndex(M.DifficultyLevel));
+			P.Label(U(Word), FVector2f(Right - 22.0f - Step, CY + 30.0f), Label, EGTUIAlign::Center);
 		}
 	}
 	EndEnter();

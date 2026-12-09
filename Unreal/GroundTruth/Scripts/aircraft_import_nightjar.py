@@ -36,6 +36,10 @@ VISUALS = os.path.join(PROJ, "Content", "GroundTruthData", "Aircraft", "aircraft
 REPORT = os.path.join(PROJ, "Saved", "GroundTruth", "AircraftImport", "report_nightjar.json")
 EMISSIVE_GAIN = 9.0     # as Scripts/aircraft_import.py: the exported emission strength times 9
 OWN_PREFIX = "MI_Jet_"  # the only material instances this script may create or write
+PANEL_DETAIL = {   # per skin instance: PanelTilt (random normal tilt per panel), PanelRough, PanelGroove (dark rough panel borders), GlintStrength / GlintRoughness (polished panels), CellSize (cm)
+    "MI_Jet_SkinBlack": {"PanelTilt": 0.07, "PanelRough": 0.4, "PanelGroove": 0.7, "GlintStrength": 0.8, "GlintRoughness": 0.16, "CellSize": 150.0},
+    "MI_Jet_PanelGraphite": {"PanelTilt": 0.05, "PanelRough": 0.3, "PanelGroove": 0.6, "GlintStrength": 0.6, "GlintRoughness": 0.14, "CellSize": 90.0},
+}
 FAILURES = []
 REPORT_DATA = {"meshes": {}, "materials": [], "shared_materials": []}
 
@@ -90,6 +94,9 @@ def instances(materials, slots_used):
                 MEL.set_material_instance_scalar_parameter_value(mi, "EmissiveStrength", float(s.get("emis_str", 0.0)) * EMISSIVE_GAIN)
             else:
                 MEL.set_material_instance_scalar_parameter_value(mi, "EmissiveStrength", 0.0)
+            if name in PANEL_DETAIL:   # panel detail and sun glint (M_GT_AircraftSolid, Scripts/hypersonic_make_materials.py); the parameters default to 0 elsewhere
+                for pname, pval in PANEL_DETAIL[name].items():
+                    MEL.set_material_instance_scalar_parameter_value(mi, pname, float(pval))
             if not EAL.save_loaded_asset(mi):
                 raise RuntimeError("could not save")
             REPORT_DATA["materials"].append(path)
@@ -144,6 +151,8 @@ def meshes(built, visual):
         raise RuntimeError("the static mesh editor subsystem is not available")
     wanted = {"SM_Jet_Nightjar": visual["body"]["mesh"]}
     for part in visual.get("ground_parts", []):
+        wanted[part["mesh"].split(".")[-1]] = part["mesh"]
+    for part in visual.get("surfaces", []) + ([visual["body_without_surfaces"]] if "body_without_surfaces" in visual else []):   # elevons, rudders and the cut airframe
         wanted[part["mesh"].split(".")[-1]] = part["mesh"]
     for name in sorted(wanted):
         visual_path = wanted[name]

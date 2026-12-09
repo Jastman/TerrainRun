@@ -178,6 +178,9 @@ struct FGTMissionBrief
 	bool bRadarFloorVisible = true;
 	EGTLens Lens = EGTLens::Exposure;
 	/** Seconds until the Brief auto-launches. */
+	/** ARCADE: the Brief shows the Easy / Normal / Hard pips (0, 1, 2 = GTArcade::EDifficulty) when bShowDifficulty. */
+	bool bShowDifficulty = false;
+	int DifficultyLevel = 1;
 	double AutoLaunchSecondsRemaining = 0.0;
 };
 
@@ -281,6 +284,9 @@ struct FGTLiveFlight
 	/** ARCADE terrain skim (Arcade/GTArcadeSkim.h): the gate-points multiplier from low flying, and whether the "SKIM x2.4" chip shows (only while skimming). */
 	double SkimMultiplier = 1.0;
 	bool bSkimActive = false;
+	/** ARCADE power-ups (Arcade/GTArcadePowerUps.h): the DOUBLE seconds left (0: none) and the last pickup's kind (-1: none, else EKind) while its toast shows. */
+	double PowerUpDoubleSeconds = 0.0;
+	int PowerUpToastKind = -1;
 	std::vector<FGTScorePop> ScorePops;
 	/** Next-gate edge marker (2026-11-19): where the next open gate's centre falls on the screen, as -1..1 from the screen centre (+Y up; a gate behind
 	 *  the camera gets X = +-2). bNextGateMarker is true when the centre is near or past the frame edge, so the ring itself is cropped or not in view. */

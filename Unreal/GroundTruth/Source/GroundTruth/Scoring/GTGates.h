@@ -33,6 +33,8 @@ struct FGTGate
 	double OffsetM = 0.0;
 	double HeightAglM = 0.0;
 	double RadiusM = 18.0;
+	/** ARCADE gate size tier (Arcade/GTArcadeGateSize.h): a factor on the points of this gate (a tight gate pays more). 1 (always, outside the arcade) changes nothing. */
+	double PointScale = 1.0;
 	/** Centre in the flight core's frame (absolute Z). */
 	FGTVec3 CentreM;
 	/** Unit vector of the intended direction of flight through the gate. */
@@ -160,6 +162,15 @@ public:
 	double PrecisionSum = 0.0;
 	/** ARCADE terrain skim (Arcade/GTArcadeSkim.h): the extra multiplier on the points of a gate passed now, 1 .. 3. The run sets it every tick; 1 (always, outside the arcade) changes nothing. */
 	double SkimMultiplier = 1.0;
+	/** ARCADE power-up DOUBLE (Arcade/GTArcadePowerUps.h): the extra multiplier on the points of a gate passed now, 1 or 2. The run sets it every tick; 1 changes nothing. */
+	double BonusMultiplier = 1.0;
+	/** ARCADE power-up CASH: points added straight onto the line score. */
+	void AddBonusPoints(int Points)
+	{
+		if (Points <= 0) { return; }
+		LinePointsExact += Points;
+		LinePoints = static_cast<int>(std::lround(LinePointsExact));
+	}
 
 private:
 	void MarkPassed(const FGTGate& G, int Index, double TimeSeconds, double MissM)
@@ -173,7 +184,7 @@ private:
 		E.Precision = GTGatePrecision(MissM, G.RadiusM);
 		E.bBullseye = MissM <= GTGateConstants::BullseyeFraction * G.RadiusM;
 		E.Multiplier = GetCurrentMultiplier();
-		const double Exact = (GTGateConstants::PassPoints + GTGateConstants::PrecisionMaxPoints * E.Precision) * E.Multiplier * SkimMultiplier;
+		const double Exact = (GTGateConstants::PassPoints + GTGateConstants::PrecisionMaxPoints * E.Precision) * E.Multiplier * SkimMultiplier * BonusMultiplier * G.PointScale;
 		E.Points = static_cast<int>(std::lround(Exact));
 		LinePointsExact += Exact;
 		LinePoints = static_cast<int>(std::lround(LinePointsExact));

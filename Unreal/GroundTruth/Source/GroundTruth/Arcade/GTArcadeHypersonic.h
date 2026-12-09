@@ -62,6 +62,25 @@ namespace GTArcade
 		return {K[5].R, K[5].G, K[5].B, K[5].Gain};
 	}
 
+	// ---- the control surfaces (ANTIPODE's elevons and split rudders) -----------------------------------------------------------------------------------------
+
+	/** Fraction of the normal deflection the surfaces are driven to: full below Mach 2, 0.55 at Mach 10 (the same angle moves a lot more air up there). */
+	inline double HyperSurfaceAuthority(double Mach) { return HyperLerp(1.0, 0.55, HyperSmooth01(2.0, 10.0, Mach)); }
+	/** Both rudders toe out (the left one trailing edge left, the right one right: a split-rudder air brake) from Mach 3.5, 9 degrees by Mach 9.5. */
+	inline double HyperRudderToeOutDeg(double Mach) { return 9.0 * HyperSmooth01(kHyperEngineSwitchMach, 9.5, Mach); }
+	/** Flutter amplitude target in degrees: a buzz at the transonic crossing, then growing from Mach 5 to 1.5 degrees at Mach 10; a mode-change kick (0..1) adds a burst. */
+	inline double HyperFlutterTargetDeg(double Mach, double Kick)
+	{
+		const double Transonic = std::exp(-std::pow((Mach - 1.0) / 0.14, 2.0)) * 0.7;
+		return 1.5 * HyperSmooth01(5.0, 10.0, Mach) + Transonic + 0.5 * std::min(std::max(Kick, 0.0), 1.0);
+	}
+	/** The flutter waveform of surface Index at time T, -1..1: two unrelated frequencies (about 11 and 17 Hz) so no two surfaces move together. */
+	inline double HyperFlutterWave(double T, int Index)
+	{
+		const double Tau = 6.283185307179586;
+		return 0.6 * std::sin(Tau * (11.0 + 1.7 * Index) * T + 1.3 * Index) + 0.4 * std::sin(Tau * (17.3 + 0.9 * Index) * T + 2.1 * Index);
+	}
+
 	// ---- the driver ---------------------------------------------------------------------------------------------------------------------------------------
 
 	struct FHyperInput
@@ -100,6 +119,10 @@ namespace GTArcade
 		double HighDuck = 0.0;       // highs ducked (outrunning the sound)
 		double SubBass = 0.0;
 		double Creak = 0.0;
+		// control surfaces (see HyperSurfaceAuthority and friends)
+		double SurfaceAuthority = 1.0;   // 1 for every other aircraft
+		double FlutterDeg = 0.0;
+		double RudderToeOutDeg = 0.0;
 		// one-shots: counters, so a slow consumer never misses one and a fast one never repeats one
 		uint32_t BoomCount = 0;
 		uint32_t ModeSwitchCount = 0;
@@ -182,6 +205,11 @@ namespace GTArcade
 			Out.Haze = HyperFollow(Out.Haze, (0.30 + 0.70 * Slow) * (0.5 + 0.5 * Power), Dt, 0.3, 0.6);
 			Out.HazeLengthM = HyperLerp(7.0, 22.0, Slow) * (0.7 + 0.3 * Power);
 
+			// control surfaces: less authority at speed, flutter, and the rudders splitting
+			Out.SurfaceAuthority = HyperFollow(Out.SurfaceAuthority, HyperSurfaceAuthority(Mach), Dt, 0.6, 0.6);
+			Out.FlutterDeg = HyperFollow(Out.FlutterDeg, HyperFlutterTargetDeg(Mach, Kick), Dt, 0.5, 1.0);
+			Out.RudderToeOutDeg = HyperFollow(Out.RudderToeOutDeg, HyperRudderToeOutDeg(Mach), Dt, 1.0, 1.5);
+
 			// vapour: the wingtip vortices and the sheets over the upper wings in hard turns at lower altitude (more with G, less with height)
 			const double Alt = (In.AglM >= 0.0) ? 1.0 - HyperSmooth01(1500.0, 6000.0, In.AglM) : 0.5;
 			const double Moving = HyperSmooth01(0.3, 0.9, Mach);
@@ -210,8 +238,9 @@ namespace GTArcade
 			bHavePrev = false;
 			const double F = Dt > 0.0 ? std::exp(-Dt / 0.25) : 0.0;
 			double* Fields[] = {&Out.Plasma, &Out.SurgeM, &Out.FovExtraDeg, &Out.ShakeRightM, &Out.ShakeUpM, &Out.ShakeRollDeg, &Out.Buffet, &Out.BoomPulse, &Out.Haze, &Out.Vortex,
-				&Out.VaporSheet, &Out.Dust, &Out.Whistle, &Out.HighDuck, &Out.SubBass, &Out.Creak, &Out.HeatLevel, &Out.EngineMode};
+				&Out.VaporSheet, &Out.Dust, &Out.Whistle, &Out.HighDuck, &Out.SubBass, &Out.Creak, &Out.HeatLevel, &Out.EngineMode, &Out.FlutterDeg, &Out.RudderToeOutDeg};
 			for (double* P : Fields) { *P *= F; }
+			Out.SurfaceAuthority = 1.0 - (1.0 - Out.SurfaceAuthority) * F;
 			Out.Heat = HeatGlowAtLevel(Out.HeatLevel);
 			Surge *= F; Kick *= F; BoomEnv *= F; ModeFlash *= F; Duck *= F; Accel *= F;
 		}

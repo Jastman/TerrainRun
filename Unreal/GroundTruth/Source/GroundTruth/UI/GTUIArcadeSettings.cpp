@@ -72,7 +72,7 @@ void FGTUIScreenKit::ArcadeSettingsMenu()
 		P.Text(U(V.NotesLines[static_cast<size_t>(I)]), EGTUIFont::Mono, 28.0f, FVector2f(NotesPos.X + 24.0f, NotesPos.Y + 12.0f + 38.0f * static_cast<float>(I)), White, EGTUIAlign::Left, 0.02f);
 	}
 
-	P.Text(TEXT("STICK UP DOWN  SELECT     STICK LEFT RIGHT  SCROLL     BUTTON 1  PRESS     BUTTON 2  BACK"), EGTUIFont::Mono, 22.0f, FVector2f(Left, BoxY + 928.0f), Label, EGTUIAlign::Left, 0.02f);
+	P.Text(TEXT("STICK UP DOWN  SELECT     STICK LEFT RIGHT  SCROLL     BUTTON A  PRESS     BUTTON B  BACK"), EGTUIFont::Mono, 22.0f, FVector2f(Left, BoxY + 928.0f), Label, EGTUIAlign::Left, 0.02f);
 	// Credit footer (fixed): the creator line, and under it the URL. The URL is a pointer target (opens the browser) except in kiosk, where it is plain text.
 	P.Text(TEXT("Creator: Jake Steinerman (jastman)"), EGTUIFont::Sans, 24.0f, FVector2f(Left, BoxY + 962.0f), Label, EGTUIAlign::Left, 0.02f);
 	const FVector2f UrlPos(Left, BoxY + 994.0f);

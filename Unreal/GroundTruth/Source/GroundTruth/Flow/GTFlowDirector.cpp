@@ -1,6 +1,8 @@
 #include "Flow/GTFlowDirector.h"
 
+#include "Arcade/GTArcadeDifficulty.h"
 #include "Arcade/GTArcadeFlow.h"
+#include "Arcade/GTArcadeGhost.h"
 #include "Arcade/GTArcadeGuest.h"
 #include "Arcade/GTArcadeNightjar.h"
 #include "Arcade/GTArcadeStickTuning.h"
@@ -90,7 +92,7 @@ static bool GTScriptDebrief()
 // every row saved. Easy / Normal / Hard (ARCADE.md feature 7) is not built yet; when it is, return the session's choice here and all three follow.
 static std::string GTBoardDifficulty()
 {
-	return GTArcade::kDefaultDifficulty;
+	return GTArcade::Word(GTArcade::SessionDifficulty(0));   // the session's Easy / Normal / Hard (Arcade/GTArcadeDifficulty.h); Normal on the Wall
 }
 
 // The arcade's score file inside Saved/GroundTruth/Arcade (GTArcade::kScoresFolder / kScoresFile: scores_arcade.tsv, never the booth's Leaderboard/leaderboard.tsv). ARCADE checks only:
@@ -2156,6 +2158,10 @@ void AGTFlowDirector::FillLive()
 		L.CloseHiddenMultiplier = Ch.GetMultiplier();
 		L.bSkimActive = bRunning && R.GetSkim().IsActive();   // ARCADE terrain skim chip (Arcade/GTArcadeSkim.h)
 		L.SkimMultiplier = R.GetSkim().Multiplier();
+		L.PowerUpDoubleSeconds = bRunning ? R.GetPowerUps().GetDoubleLeftSeconds() : 0.0;
+		L.PowerUpToastKind = -1;
+		GTArcade::PowerUps::FEvent PU;
+		if (bRunning && R.GetPowerUps().GetLastEvent(PU) && R.GetElapsedSeconds() - PU.TimeSeconds < GTArcade::PowerUps::kToastSeconds) { L.PowerUpToastKind = static_cast<int>(PU.Kind); }
 	}
 	{
 		const FGTGateTracker& G = R.GetGateTracker();
@@ -2479,7 +2485,8 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	const FGTFlowEvents Events = Flow.Tick(Dt, FrameInput, Host);
 	UpdateGhostIntro(DeltaSeconds, Events, FrameInput);   // ARCADE: the ghost intro before the countdown (Flow/GTFlowDirectorArcadeCamera.cpp)
 
-	if (Events.bNewSession || Events.bEndSession) { GTArcade::ResetSessionStickSettings(); }   // ARCADE: INVERT PITCH is remembered for one session only
+	if (Events.bNewSession || Events.bEndSession) { GTArcade::ResetSessionStickSettings(); GTArcade::ResetSessionDifficulty(); }   // ARCADE: INVERT PITCH and the difficulty are remembered for one session only
+	GTArcade::GhostOptions().Difficulty = GTArcade::Word(GTArcade::SessionDifficulty(0));   // ghost slots are per difficulty too
 	if (Events.bNewSession) { BeginSession(); }
 	if (Events.bLoadMission) { if (Flow.IsFreeFly()) { LoadFreeFlyMission(); } else { LoadMissionForSelection(); } }   // ARCADE Free Fly: a flight built from the chosen place and aircraft
 	UpdateFreeFly(Events);

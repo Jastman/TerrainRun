@@ -179,7 +179,7 @@ namespace GTUI
 	 *  from the profile's button table (Arcade/GTArcadeProfile.h) instead of the booth's keys and pad buttons; the small second line is empty. False (-GTInputProfile=booth): unchanged. */
 	bool CabinetPrompts();
 	void SetCabinetPrompts(bool bOn);
-	/** The cabinet's word for a pad glyph ("A" -> "BUTTON 1", "LS" -> "STICK"); the glyph itself when the cabinet has no control for it. */
+	/** The cabinet's word for a pad glyph ("A" -> "A" (button 1 wears the letter A), "LS" -> "STICK"); the glyph itself when the cabinet has no control for it. */
 	std::string CabinetFace(const std::string& PadGlyph);
 	/** A fixed action prompt (label empty): "confirm" (A), "lens" (X), "floor" (Y), "back" (B), "choose" (LS), "letters" (LS). */
 	FPrompt ActionPrompt(const std::string& Action);

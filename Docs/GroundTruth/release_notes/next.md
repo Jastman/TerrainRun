@@ -8,6 +8,10 @@ HOW TO (delete nothing; this comment is dropped when the release is cut):
 -->
 ## What's new
 
-- WRITE ME: the biggest change, in one plain sentence.
-- WRITE ME: the next one.
-- WRITE ME: a fix people will have noticed.
+- Pick Easy, Normal or Hard on the briefing screen: Easy has bigger gates and a longer scan window, Hard has smaller gates and a shorter one.
+- Gates now come in different sizes, flying through the middle scores more, and the first floating power-ups are in.
+- The panel buttons now show as letters A to H on screen, matching the new printable stickers.
+- The ANTIPODE jet now has moving elevons and rudders that flex with your control input.
+- The Wall shows the loop movie on its own again, with no title card over it.
+- The data credit no longer appears on the debrief screen.
+- Games are quieter on screen: fewer overlays, same controls guide.

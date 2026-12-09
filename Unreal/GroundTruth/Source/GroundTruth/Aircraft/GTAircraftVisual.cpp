@@ -1,6 +1,7 @@
 // Ground Truth aircraft visual (gt-assets). See GTAircraftVisual.h.
 
 #include "Aircraft/GTAircraftVisual.h"
+#include "Arcade/GTArcadeHypersonic.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -442,16 +443,29 @@ void UGTAircraftVisualComponent::UpdateSurfaces(float DeltaTime)
 {
 	if (Surfaces.Num() == 0 || DeltaTime <= 0.0f) { return; }
 	const double Alpha = 1.0 - FMath::Exp(-static_cast<double>(DeltaTime) / FMath::Max(0.01, SurfaceSeconds));
+	FxClock += DeltaTime;
+	int32 Index = -1;
 	for (FSurface& Surface : Surfaces)
 	{
+		++Index;
 		UStaticMeshComponent* Component = Surface.Component.Get();
 		if (!Component) { continue; }
-		const double Target = GTSurfaceTargetDeg(Surface.Spec, SurfaceDemand);
-		const double Previous = Surface.AngleDeg;
+		const double Target = GTSurfaceTargetDeg(Surface.Spec, SurfaceDemand) * FxAuthority;
 		Surface.AngleDeg += (Target - Surface.AngleDeg) * Alpha;
-		if (FMath::Abs(Surface.AngleDeg - Previous) < 1.0e-4) { continue; }
+		// ANTIPODE at speed: flutter on top of the servo angle (the rudders flutter harder and in opposition: split), and the rudders toe out as an air brake.
+		double Extra = 0.0;
+		if (FxFlutterDeg > 0.001f || FxToeOutDeg > 0.001f)
+		{
+			const bool bRudder = Surface.Spec.YawDeg != 0.0 && Surface.Spec.PitchDeg == 0.0 && Surface.Spec.RollDeg == 0.0;
+			const double Side = Surface.HingeA.Y < 0.0 ? -1.0 : 1.0;   // Unreal Y is right: the left rudder is negative
+			Extra = FxFlutterDeg * GTArcade::HyperFlutterWave(FxClock, Index) * (bRudder ? 1.6 * Side : 1.0);
+			if (bRudder) { Extra += Side * FxToeOutDeg; }
+		}
+		const double Shown = Surface.AngleDeg + Extra;
+		if (FMath::Abs(Shown - Surface.ShownDeg) < 1.0e-4) { continue; }
+		Surface.ShownDeg = Shown;
 		// Turn about the hinge line: T(A) * R(axis, angle) * T(-A), applied to the part's own placement (the aircraft frame, before the visual scale).
-		const FQuat Turn(Surface.Axis, FMath::DegreesToRadians(Surface.AngleDeg));
+		const FQuat Turn(Surface.Axis, FMath::DegreesToRadians(Shown));
 		Component->SetRelativeLocationAndRotation(Surface.HingeA + Turn.RotateVector(Surface.Location - Surface.HingeA), Turn * Surface.Rotation);
 	}
 }

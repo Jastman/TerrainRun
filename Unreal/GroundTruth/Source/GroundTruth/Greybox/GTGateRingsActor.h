@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "Arcade/GTArcadePowerUps.h"
 #include "Scoring/GTGates.h"
 
 #include "GTGateRingsActor.generated.h"
@@ -58,6 +59,10 @@ public:
 	void SetGatesDrawn(bool bDrawn) { bGatesDrawn = bDrawn; }
 	/** ARCADE, EASY missions only (Arcade/GTArcadeCamera.h ChevronTrail): a faint holographic chevron stream from the active gate to the next one, so the player can pre-align the bank. Picture only. */
 	void SetChevronTrail(bool bOn) { bChevronTrail = bOn; }
+	/** ARCADE power-ups (Arcade/GTArcadePowerUps.h): holographic pickups along the line (a spinning octahedron, two rings and a thin beam in the kind's colour). Call after Build (it uses the same origin). */
+	void BuildPickups(const std::vector<GTArcade::PowerUps::FPickup>& Pickups, const FGTGeoMapper& Mapper);
+	/** Which pickups are taken (hidden), every frame like ApplyStates. */
+	void ApplyPickups(const GTArcade::PowerUps::FTracker& Tracker);
 	/** The run's gate states (the pawn calls this every frame). */
 	void ApplyStates(const std::vector<EGTGateState>& States);
 
@@ -70,6 +75,10 @@ public:
 
 private:
 	bool bFinaleSuppressed = false;
+	TArray<FVector> PickupLocal;          // relative to the actor origin, centimetres
+	TArray<uint8> PickupKind;             // GTArcade::PowerUps::EKind
+	TArray<uint8> PickupTaken;
+	void AppendPickups(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocalCm, double Now, bool bOverview) const;
 	bool bChevronTrail = false;
 	int32 ChevronLoggedGate = -2;
 	void AppendChevronTrail(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& FromLocalCm, const FVector& ToLocalCm, const FVector& CameraLocalCm, double Now) const;

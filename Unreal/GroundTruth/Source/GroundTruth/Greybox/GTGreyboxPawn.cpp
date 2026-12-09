@@ -209,6 +209,7 @@ bool AGTGreyboxPawn::LoadMission(const FString& AircraftName, const FString& Mis
 	FloorQuery.Reset();
 	Mission.Reset();
 	Settings = GTGreyboxReadSettings();
+	GTArcade::GateSize::LoadEnabled() = GTArcadeCabinetProfileOn();   // ARCADE gate size (Arcade/GTArcadeGateSize.h): the loader applies it only for the cabinet
 
 	const FString JsonPath = FPaths::Combine(FPaths::ProjectConfigDir(), TEXT("missions.json"));
 	FString JsonText;
@@ -339,6 +340,7 @@ void AGTGreyboxPawn::PrepareRun()
 	Spec.bLightPullUp = Settings.bPullUp;
 	Spec.bSkim = GTArcadeCabinetProfileOn() && !Spec.bFreeFly;   // ARCADE terrain skim (Arcade/GTArcadeSkim.h): never in Free Fly, never in the booth
 	Spec.BoostSecondsOverride = Settings.BoostSeconds;
+	Spec.PowerUps = (GTArcadeCabinetProfileOn() && !Spec.bFreeFly && Settings.bGates) ? GTArcade::PowerUps::Layout(Spec.Gates) : std::vector<GTArcade::PowerUps::FPickup>();   // ARCADE power-ups (Arcade/GTArcadePowerUps.h)
 	Spec.BoostRefillSecondsOverride = Settings.BoostRefillSeconds;
 	if (!Settings.bGates) { Spec.Gates.clear(); }
 	if (Settings.bStartHidden && Settings.bRadarRules && GroundQuery.IsValid() && FloorQuery.IsValid())
@@ -566,7 +568,11 @@ void AGTGreyboxPawn::RebuildGateRings()
 	if (!GateRings) { return; }
 	GateRings->SetFinaleSuppressed(bFinaleSuppressed);
 	GateRings->SetChevronTrail(GTArcade::kModeSelect && GTArcade::IsEasyAircraft(Mission->Spec.Aircraft) && !FParse::Param(FCommandLine::Get(), TEXT("GTNoChevrons")));   // ARCADE, EASY missions only
-	if (bDrawGates) { GateRings->Build(Mission->Spec.Gates, Mapper); }
+	if (bDrawGates)
+	{
+		GateRings->Build(Mission->Spec.Gates, Mapper);
+		if (GTArcadeCabinetProfileOn() && !Mission->Spec.bFreeFly) { GateRings->BuildPickups(GTArcade::PowerUps::Layout(Mission->Spec.Gates), Mapper); }   // ARCADE power-ups
+	}
 	if (bDrawFinale)
 	{
 		double GoalGroundM = 0.0;
@@ -605,7 +611,7 @@ void AGTGreyboxPawn::SetFinaleSuppressed(bool bSuppressed)
 void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
 {
 	if (!Mission.IsValid()) { return; }
-	if (GateRings) { GateRings->ApplyStates(Run.GetGateTracker().GetStates()); }
+	if (GateRings) { GateRings->ApplyStates(Run.GetGateTracker().GetStates()); GateRings->ApplyPickups(Run.GetPowerUps()); }
 	const FGTVec3 Position = Run.GetRenderPosition();
 	// The aircraft model and the chase camera roll with the turn, a little MORE than the flight model banks (FGTChaseCameraSettings::VisualRollScale): presentation only.
 	const FGTChaseCameraSettings& CameraSettings = ChaseCamera.Settings;
@@ -687,6 +693,7 @@ void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
 		HyperDriver.Update(HI);
 		const GTArcade::FHyperOutput& HO = HyperDriver.Get();
 		AircraftVisual->SetEngineMode(static_cast<float>(HO.EngineMode));
+		AircraftVisual->SetSurfaceFx(static_cast<float>(HO.SurfaceAuthority), static_cast<float>(HO.FlutterDeg), static_cast<float>(HO.RudderToeOutDeg));
 		if (HO.bActive && !bHasCinematicPose && !bFirstPerson)
 		{
 			const FGTVec3 CamRight = Pose.ForwardDir.Cross(Pose.UpDir).GetSafeNormal();

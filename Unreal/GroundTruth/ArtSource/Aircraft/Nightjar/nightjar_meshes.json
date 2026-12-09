@@ -88,8 +88,225 @@
      -0.04
     ]
    },
+   "surface_hinges_ue_cm": {
+    "ElevonIL": [
+     [
+      -695.0,
+      -306.0,
+      -7.47
+     ],
+     [
+      -695.0,
+      -186.0,
+      -1.97
+     ]
+    ],
+    "ElevonIR": [
+     [
+      -695.0,
+      186.0,
+      -1.97
+     ],
+     [
+      -695.0,
+      306.0,
+      -7.47
+     ]
+    ],
+    "ElevonOL": [
+     [
+      -695.0,
+      -430.0,
+      -17.56
+     ],
+     [
+      -695.0,
+      -316.0,
+      -8.14
+     ]
+    ],
+    "ElevonOR": [
+     [
+      -695.0,
+      316.0,
+      -8.14
+     ],
+     [
+      -695.0,
+      430.0,
+      -17.56
+     ]
+    ],
+    "RudderL": [
+     [
+      -806.64,
+      -233.25,
+      151.57
+     ],
+     [
+      -704.64,
+      -161.07,
+      15.82
+     ]
+    ],
+    "RudderR": [
+     [
+      -806.64,
+      233.25,
+      151.57
+     ],
+     [
+      -704.64,
+      161.07,
+      15.82
+     ]
+    ]
+   },
    "tris": 52858,
    "verts": 28892
+  },
+  "SM_Jet_Nightjar_Cut": {
+   "bmax": [
+    11.56,
+    4.6,
+    1.7699
+   ],
+   "bmin": [
+    -9.17,
+    -4.6,
+    -0.98
+   ],
+   "dims": [
+    20.73,
+    9.2,
+    2.7499
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Jet_SkinBlack",
+    "MI_Jet_PanelGraphite",
+    "MI_Jet_EdgeCarbon",
+    "MI_Jet_Seam",
+    "MI_Jet_HeatWarm",
+    "MI_Jet_HeatHot",
+    "MI_Jet_IntakeDark",
+    "MI_Jet_NozzleMetal",
+    "MI_Jet_NozzleGlow",
+    "MI_Jet_NozzleCore",
+    "MI_Glass_Dark",
+    "MI_LED_Red",
+    "MI_LED_Green",
+    "MI_LED_White"
+   ],
+   "tris": 50559,
+   "verts": 27893
+  },
+  "SM_Jet_Nightjar_ElevonIL": {
+   "bmax": [
+    -6.95,
+    3.06,
+    0.102
+   ],
+   "bmin": [
+    -8.0823,
+    1.86,
+    -0.1571
+   ],
+   "dims": [
+    1.1323,
+    1.2,
+    0.2591
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Jet_SkinBlack",
+    "MI_Jet_PanelGraphite",
+    "MI_Jet_Seam"
+   ],
+   "tris": 1012,
+   "verts": 667
+  },
+  "SM_Jet_Nightjar_ElevonIR": {
+   "bmax": [
+    -6.95,
+    -1.86,
+    0.102
+   ],
+   "bmin": [
+    -8.0823,
+    -3.06,
+    -0.1571
+   ],
+   "dims": [
+    1.1323,
+    1.2,
+    0.2592
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Jet_SkinBlack",
+    "MI_Jet_PanelGraphite",
+    "MI_Jet_Seam"
+   ],
+   "tris": 1012,
+   "verts": 667
+  },
+  "SM_Jet_Nightjar_ElevonOL": {
+   "bmax": [
+    -6.95,
+    4.3,
+    -0.004
+   ],
+   "bmin": [
+    -7.7438,
+    3.16,
+    -0.1963
+   ],
+   "dims": [
+    0.7938,
+    1.14,
+    0.1923
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Jet_SkinBlack",
+    "MI_Jet_PanelGraphite",
+    "MI_Jet_EdgeCarbon",
+    "MI_Jet_Seam"
+   ],
+   "tris": 842,
+   "verts": 559
+  },
+  "SM_Jet_Nightjar_ElevonOR": {
+   "bmax": [
+    -6.95,
+    -3.16,
+    -0.0039
+   ],
+   "bmin": [
+    -7.7438,
+    -4.3,
+    -0.1963
+   ],
+   "dims": [
+    0.7938,
+    1.14,
+    0.1924
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Jet_SkinBlack",
+    "MI_Jet_PanelGraphite",
+    "MI_Jet_EdgeCarbon",
+    "MI_Jet_Seam"
+   ],
+   "tris": 842,
+   "verts": 559
   },
   "SM_Jet_Nightjar_Gear": {
    "bmax": [
@@ -126,6 +343,56 @@
    },
    "tris": 4874,
    "verts": 2485
+  },
+  "SM_Jet_Nightjar_RudderL": {
+   "bmax": [
+    -7.0464,
+    2.3537,
+    1.527
+   ],
+   "bmin": [
+    -8.4757,
+    1.5579,
+    0.1301
+   ],
+   "dims": [
+    1.4293,
+    0.7959,
+    1.3969
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Jet_SkinBlack",
+    "MI_Jet_PanelGraphite"
+   ],
+   "tris": 46,
+   "verts": 25
+  },
+  "SM_Jet_Nightjar_RudderR": {
+   "bmax": [
+    -7.0464,
+    -1.5579,
+    1.527
+   ],
+   "bmin": [
+    -8.4757,
+    -2.3537,
+    0.1301
+   ],
+   "dims": [
+    1.4293,
+    0.7959,
+    1.3969
+   ],
+   "glass": false,
+   "masked": false,
+   "slots": [
+    "MI_Jet_SkinBlack",
+    "MI_Jet_PanelGraphite"
+   ],
+   "tris": 46,
+   "verts": 25
   }
  },
  "schema": "groundtruth.aircraft_meshes/1"

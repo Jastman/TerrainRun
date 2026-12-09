@@ -197,7 +197,7 @@ namespace GTUI
 	namespace
 	{
 		bool GCabinetPrompts = false;
-		std::string CabinetButton(int Index0) { return Index0 < 0 ? std::string() : "BUTTON " + std::to_string(Index0 + 1); }
+		std::string CabinetButton(int Index0) { return Index0 < 0 ? std::string() : std::string(1, static_cast<char>('A' + (Index0 > 7 ? 7 : Index0))); }   // the cabinet's buttons wear the letters A to H (2026-12-09, Jake: stickers on the panel)
 	}
 
 	bool CabinetPrompts() { return GCabinetPrompts; }

@@ -165,17 +165,77 @@ def vparam(m, name, rgba, x, y):
 
 
 def rim_solid():
-    """M_GT_AircraftSolid (the jets' PBR master) rebuilt in place, identical to aircraft_import.py master_solid() plus a Fresnel rim light: emissive += Fresnel(RimPower) * RimColor * RimStrength.
+    """M_GT_AircraftSolid (the jets' PBR master) rebuilt in place, identical to aircraft_import.py master_solid() plus a Fresnel rim light: emissive += Fresnel(RimPower) * RimColor * RimStrength, plus the panel detail and sun glint below.
     RimStrength defaults to 0, so every other aircraft renders as before; ANTIPODE's skin instances get a strength from GTHypersonicFx so the black jet separates from bright terrain."""
     path = "/Game/GroundTruth/Aircraft/Materials/M_GT_AircraftSolid"
     m = unreal.load_asset(path)
     if not m:
         raise RuntimeError("no " + path)
     MEL.delete_all_material_expressions(m)
-    MEL.connect_material_property(vparam(m, "BaseColor", (0.5, 0.5, 0.5, 1), -600, -200), "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
-    MEL.connect_material_property(scalar(m, "Roughness", 0.5, -600, 0), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    base_color = vparam(m, "BaseColor", (0.5, 0.5, 0.5, 1), -600, -200)
+    rough = scalar(m, "Roughness", 0.5, -600, 0)
+    spec = scalar(m, "Specular", 0.5, -600, 200)
+    # ---- panel detail and sun glint (2026-12-09), all driven by scalar parameters that default to 0 so the other aircraft render exactly as before ----
+    # The airframe is cut into panels about CellSize centimetres across (object space, so the pattern rides on the jet). Per panel a hash gives (a) a tiny random normal tilt
+    # (PanelTilt), (b) a roughness wobble (PanelRough) and (c) whether it is a polished panel (GlintStrength): a polished panel drops to GlintRoughness and full Specular, so the sun
+    # flashes off different panels as the jet turns. The panel borders are a groove (PanelGroove): darker and rougher.
+    try:
+        lp = expr(m, unreal.MaterialExpressionLocalPosition, -1400, 900)
+    except Exception:  # noqa: BLE001
+        note("MaterialExpressionLocalPosition missing: world position minus object position is used (panels swim as the jet turns)")
+        lp = binop(m, unreal.MaterialExpressionSubtract, expr(m, unreal.MaterialExpressionWorldPosition, -1600, 900), expr(m, unreal.MaterialExpressionObjectPositionWS, -1600, 1000), -1400, 900)
+    p = binop(m, unreal.MaterialExpressionDivide, lp, scalar(m, "CellSize", 150.0, -1400, 1000), -1200, 900)
+    cell = expr(m, unreal.MaterialExpressionFloor, -1000, 880)
+    link(p, "", cell, "")
+    fr = expr(m, unreal.MaterialExpressionFrac, -1000, 1000)
+    link(p, "", fr, "")
+
+    def hashed(k, x, y):
+        d = binop(m, unreal.MaterialExpressionDotProduct, cell, vec3(m, 12.9898 + k, 78.233 - k * 3.1, 37.719 + k * 1.7, x - 200, y + 100), x, y)
+        sn = expr(m, unreal.MaterialExpressionSine, x + 150, y, period=6.283185307)
+        link(d, "", sn, "")
+        big = binop(m, unreal.MaterialExpressionMultiply, sn, const(m, 43758.5453, x + 150, y + 100), x + 300, y)
+        out = expr(m, unreal.MaterialExpressionFrac, x + 450, y)
+        link(big, "", out, "")
+        return out
+
+    h1 = hashed(0.0, -800, 880)
+    h2 = hashed(5.0, -800, 1100)
+    centred = lambda h, x, y: binop(m, unreal.MaterialExpressionSubtract, h, const(m, 0.5, x - 100, y + 60), x, y)
+    tilt_x = binop(m, unreal.MaterialExpressionMultiply, centred(h1, -250, 880), scalar(m, "PanelTilt", 0.0, -350, 960), -50, 880)
+    tilt_y = binop(m, unreal.MaterialExpressionMultiply, centred(h2, -250, 1100), scalar(m, "PanelTilt", 0.0, -350, 1180), -50, 1100)
+    xy = binop(m, unreal.MaterialExpressionAppendVector, tilt_x, tilt_y, 100, 980)
+    xyz = binop(m, unreal.MaterialExpressionAppendVector, xy, const(m, 1.0, 100, 1080), 250, 1000)
+    nrm = expr(m, unreal.MaterialExpressionNormalize, 400, 1000)
+    link(xyz, "", nrm, "")
+    MEL.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
+    # groove: how close this point is to a panel border (the larger of the x and y distances from the panel centre), 0 inside, 1 on the line
+    dc = expr(m, unreal.MaterialExpressionAbs, -800, 1260)
+    link(binop(m, unreal.MaterialExpressionSubtract, fr, const(m, 0.5, -1000, 1300), -900, 1260), "", dc, "")
+    near = binop(m, unreal.MaterialExpressionMax, mask(m, dc, -650, 1240, r=True), mask(m, dc, -650, 1320, g=True), -450, 1280)
+    groove = expr(m, unreal.MaterialExpressionSaturate, -100, 1280)
+    link(binop(m, unreal.MaterialExpressionDivide, binop(m, unreal.MaterialExpressionSubtract, near, const(m, 0.45, -450, 1380), -300, 1330), const(m, 0.05, -300, 1420), -200, 1330), "", groove, "")
+    groove_k = binop(m, unreal.MaterialExpressionMultiply, groove, scalar(m, "PanelGroove", 0.0, -100, 1380), 60, 1300)
+    polished = expr(m, unreal.MaterialExpressionSaturate, 100, 760)
+    link(binop(m, unreal.MaterialExpressionDivide, binop(m, unreal.MaterialExpressionSubtract, h1, const(m, 0.55, -250, 740), -80, 760), const(m, 0.10, -80, 820), 20, 780), "", polished, "")
+    glint = binop(m, unreal.MaterialExpressionMultiply, polished, scalar(m, "GlintStrength", 0.0, 100, 840), 260, 780)
+    wobble = binop(m, unreal.MaterialExpressionAdd, const(m, 1.0, 100, 560), binop(m, unreal.MaterialExpressionMultiply, centred(h2, 100, 600), scalar(m, "PanelRough", 0.0, 100, 680), 300, 620), 460, 580)
+    rough_p = binop(m, unreal.MaterialExpressionMultiply, rough, wobble, 600, 560)
+    rough_g = expr(m, unreal.MaterialExpressionLinearInterpolate, 800, 640)
+    link(rough_p, "", rough_g, "A")
+    link(scalar(m, "GlintRoughness", 0.18, 600, 720), "", rough_g, "B")
+    link(glint, "", rough_g, "Alpha")
+    rough_f = binop(m, unreal.MaterialExpressionAdd, rough_g, binop(m, unreal.MaterialExpressionMultiply, groove_k, const(m, 0.3, 700, 1300), 840, 1300), 1000, 640)
+    spec_g = expr(m, unreal.MaterialExpressionLinearInterpolate, 800, 220)
+    link(spec, "", spec_g, "A")
+    link(const(m, 1.0, 700, 300), "", spec_g, "B")
+    link(glint, "", spec_g, "Alpha")
+    dark = binop(m, unreal.MaterialExpressionSubtract, const(m, 1.0, 400, 1380), binop(m, unreal.MaterialExpressionMultiply, groove_k, const(m, 0.4, 300, 1440), 520, 1420), 640, 1380)
+    base_f = binop(m, unreal.MaterialExpressionMultiply, base_color, dark, 900, -200, "RGB", "")
+    MEL.connect_material_property(base_f, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(rough_f, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(scalar(m, "Metallic", 0.0, -600, 100), "", unreal.MaterialProperty.MP_METALLIC)
-    MEL.connect_material_property(scalar(m, "Specular", 0.5, -600, 200), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.connect_material_property(spec_g, "", unreal.MaterialProperty.MP_SPECULAR)
     em = binop(m, unreal.MaterialExpressionMultiply, vparam(m, "EmissiveColor", (0, 0, 0, 1), -700, 300), scalar(m, "EmissiveStrength", 0.0, -700, 420), -400, 330, "RGB", "")
     fres = expr(m, unreal.MaterialExpressionFresnel, -700, 560)
     link(scalar(m, "RimPower", 3.0, -900, 560), "", fres, "ExponentIn")
@@ -195,7 +255,10 @@ def rim_solid():
 def main():
     ok = True
     try:
-        build()
+        try:
+            build()
+        except Exception:  # noqa: BLE001   (the haze asset is optional here: a failed save of it must not stop the airframe master)
+            note("M_GT_HeatHaze not rebuilt: " + traceback.format_exc().splitlines()[-1])
         rim_solid()
     except Exception:  # noqa: BLE001
         ok = False

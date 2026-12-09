@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "Arcade/GTArcadeDifficulty.h"
 #include "Arcade/GTArcadeFreeFly.h"
 #include "Arcade/GTArcadeModes.h"
 #include "Arcade/GTArcadeScores.h"
@@ -325,7 +326,7 @@ public:
 	/** Real-time length of the whole Acquire state if nobody presses anything: enter + show + window + result hold. */
 	double GetAcquireNominalSeconds() const
 	{
-		const FGTAcqConfig& C = Config.Acquisition;
+		const FGTAcqConfig& C = bAcqAttempted ? AcqRun : Config.Acquisition;
 		return C.EnterSeconds + C.ShowSeconds + C.WindowSeconds + C.ResultSeconds;
 	}
 
@@ -399,6 +400,8 @@ public:
 		}
 		Out.Mission.bRadarFloorVisible = bFloorVisible;
 		Out.Mission.Lens = Lens;
+		Out.Mission.bShowDifficulty = Config.bModeSelect;
+		Out.Mission.DifficultyLevel = static_cast<int>(GTArcade::SessionDifficulty(0));
 		Out.Mission.AutoLaunchSecondsRemaining = State == EGTFlowState::Brief ? std::max(0.0, Config.BriefSeconds - StateSeconds) : 0.0;
 		Out.Live.bClockRunning = State == EGTFlowState::Fly;
 		if (State == EGTFlowState::Launch)
@@ -430,7 +433,7 @@ public:
 		Out.AcquisitionTimingWindowSeconds = Config.Acquisition.TimingWindowSeconds;
 		// One glyph family at a time (Jake, 2026-11-18: a pad player saw the keyboard key "U"). While the sequence is live the glyphs follow the device in
 		// use NOW; the Debrief shows the device it was entered with.
-		if (bAcqAttempted) { Out.AcquisitionLabels = GTAcqSequenceLabels(Config.Acquisition, State == EGTFlowState::Acquire ? LiveAcqDevice : Acq.GetResult().Device, Acq.GetSequence()); }
+		if (bAcqAttempted) { Out.AcquisitionLabels = GTAcqSequenceLabels(AcqRun, State == EGTFlowState::Acquire ? LiveAcqDevice : Acq.GetResult().Device, Acq.GetSequence()); }
 		const double Progress = State == EGTFlowState::Scan ? Clamp01(StateSeconds / Config.ScanSeconds) : (State == EGTFlowState::Debrief || State == EGTFlowState::Recap ? 1.0 : 0.0);
 		Out.Scan.Progress = Progress;
 		Out.Scan.StructuresTotal = ScanTotal;
@@ -615,6 +618,8 @@ public:
 				break;
 			}
 			// (2026-11-13 r7: the Radar floor and Lens buttons are gone from the Brief; the T and X keys do nothing here.)
+			// ARCADE: the stick, left and right, picks Easy / Normal / Hard (Arcade/GTArcadeDifficulty.h). The booth loop (bModeSelect off) never changes it.
+			if (Config.bModeSelect && !bAttractDemo && Input.MoveX != 0) { GTArcade::SessionDifficulty(0) = GTArcade::Step(GTArcade::SessionDifficulty(0), Input.MoveX); }
 			if ((Input.bConfirm && StateSeconds >= Config.BriefGuardSeconds) || StateSeconds >= (bAttractDemo ? std::min(Config.BriefSeconds, 3.5) : Config.BriefSeconds))
 			{
 				// [Gemini GEM-R2] Crash retry skips Drop (mission already loaded) straight to Launch; normal runs trigger mission load and Drop now.
@@ -649,7 +654,10 @@ public:
 				{
 					Acq.Reset();
 					AcqFeedback.Reset();
-					Acq.Configure(Config.Acquisition);
+					AcqRun = Config.Acquisition;
+					// ARCADE: the scan shows the cabinet cap numbers and the level window (Arcade/GTArcadeDifficulty.h).
+					if (Config.bModeSelect) { GTArcade::ApplyScanConfig(AcqRun, Config.Acquisition.WindowSeconds, GTArcade::SessionDifficulty(0)); }
+					Acq.Configure(AcqRun);
 					Acq.Arm(Host.AcquisitionSeed, Input.AcqDevice, bHavePrevAcq ? &PrevAcqSequence : nullptr);
 					bAcqAttempted = true;
 					PrevAcqSequence = Acq.GetSequence();
@@ -1190,6 +1198,7 @@ private:
 	bool bMissionFailed = false;
 	double FlyEndedSeconds = 0.0;
 	FGTAcquisition Acq;
+	FGTAcqConfig AcqRun;   // the config of the scan in play: Config.Acquisition, or its arcade version
 	FGTAcqFeedback AcqFeedback;
 	bool bAcqAttempted = false;
 	EGTAcqDevice LiveAcqDevice = EGTAcqDevice::Pad;   // the device in use this frame (the glyphs while Acquire is live)

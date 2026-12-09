@@ -59,9 +59,12 @@ public:
 	/** Control surface demand this frame, each -1..1 (pitch up, roll right, yaw right positive; GTSurfaceDemandFrom). Aircraft with moving surfaces
 	 *  (HALCYON's elevons and rudders) turn them toward the mixed deflection with a short servo lag. Zero centres them. */
 	void SetSurfaceDemand(const FGTSurfaceDemand& Demand) { SurfaceDemand = Demand; }
+	/** ANTIPODE only (2026-12-09), from GTArcade::FHyperDriver: Authority scales the demanded deflection, FlutterDeg is the amplitude of the high-Mach flutter and ToeOutDeg the
+	 *  split-rudder air brake (the left rudder trailing edge left, the right one right). 1, 0, 0 for everything else. */
+	void SetSurfaceFx(float Authority, float FlutterDeg, float ToeOutDeg) { FxAuthority = Authority; FxFlutterDeg = FlutterDeg; FxToeOutDeg = ToeOutDeg; }
 	int32 GetSurfaceCount() const { return Surfaces.Num(); }
 	/** Current deflection of surface Index, degrees (positive = trailing edge up for an elevon, right for a rudder). Zero for a bad index. */
-	double GetSurfaceAngleDegrees(int32 Index) const { return Surfaces.IsValidIndex(Index) ? Surfaces[Index].AngleDeg : 0.0; }
+	double GetSurfaceAngleDegrees(int32 Index) const { return Surfaces.IsValidIndex(Index) ? Surfaces[Index].ShownDeg : 0.0; }
 
 	/** Shows or hides the ground parts (skids, landing gear). Default hidden (flying). */
 	UFUNCTION(BlueprintCallable, Category = "GroundTruth|Aircraft")
@@ -111,8 +114,11 @@ private:
 		FVector Axis = FVector::YAxisVector;
 		FVector Location = FVector::ZeroVector;
 		FQuat Rotation = FQuat::Identity;
-		double AngleDeg = 0.0;
+		double AngleDeg = 0.0;        // the servo angle
+		double ShownDeg = 0.0;        // AngleDeg plus the hypersonic flutter and toe-out
 	};
+	float FxAuthority = 1.0f, FxFlutterDeg = 0.0f, FxToeOutDeg = 0.0f;
+	double FxClock = 0.0;
 
 	void Rebuild();
 	void UpdateSurfaces(float DeltaTime);
