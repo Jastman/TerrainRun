@@ -655,7 +655,7 @@ public:
 					Acq.Reset();
 					AcqFeedback.Reset();
 					AcqRun = Config.Acquisition;
-					// ARCADE: the scan shows the cabinet cap numbers and the level window (Arcade/GTArcadeDifficulty.h).
+					// ARCADE: the scan uses the level window (its glyphs follow GTUI::CabinetFace in the UI) (Arcade/GTArcadeDifficulty.h).
 					if (Config.bModeSelect) { GTArcade::ApplyScanConfig(AcqRun, Config.Acquisition.WindowSeconds, GTArcade::SessionDifficulty(0)); }
 					Acq.Configure(AcqRun);
 					Acq.Arm(Host.AcquisitionSeed, Input.AcqDevice, bHavePrevAcq ? &PrevAcqSequence : nullptr);

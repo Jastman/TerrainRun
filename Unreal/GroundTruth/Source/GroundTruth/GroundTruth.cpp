@@ -1,5 +1,6 @@
 #include "GroundTruth.h"
 #include "CesiumIonServer.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/CoreMisc.h"
@@ -123,10 +124,23 @@ public:
 
 		FString Token = FPlatformMisc::GetEnvironmentVariable(IonTokenEnvironmentVariable);
 		Token.TrimStartAndEndInline();
+		const TCHAR* TokenSource = TEXT("environment variable CESIUM_ION_TOKEN");
 		if (Token.IsEmpty())
 		{
-			FFileHelper::LoadFileToString(Token, *FPaths::Combine(FPaths::ProjectConfigDir(), IonTokenPrivateFile));
+			const FString PrivatePath = FPaths::Combine(FPaths::ProjectConfigDir(), IonTokenPrivateFile);
+			const bool bFileExists = IFileManager::Get().FileExists(*PrivatePath);
+			FFileHelper::LoadFileToString(Token, *PrivatePath);
 			Token.TrimStartAndEndInline();
+			TokenSource = TEXT("Config/Private/cesium_ion_token.txt");
+			// One non-secret line saying where the lookup ended (never the value): the first thing to read when terrain does not stream.
+			if (Token.IsEmpty())
+			{
+				UE_LOG(LogGroundTruth, Warning, TEXT("Cesium ion token: NOT FOUND (CESIUM_ION_TOKEN is unset; %s is %s)."), *PrivatePath, bFileExists ? TEXT("present but empty") : TEXT("missing"));
+			}
+		}
+		if (!Token.IsEmpty())
+		{
+			UE_LOG(LogGroundTruth, Display, TEXT("Cesium ion token: found in %s (value not logged)."), TokenSource);
 		}
 		if (Token.IsEmpty())
 		{

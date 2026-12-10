@@ -242,6 +242,37 @@ function Import-ArcadeTokens {
   return , $set
 }
 
+function Sync-ArcadeGameToken {
+  <# The game itself reads the Cesium ion token from <install>\GroundTruth\Config\Private\cesium_ion_token.txt when CESIUM_ION_TOKEN is not set, so an exe started without the
+     launcher (Start-Arcade.cmd, a double click, an old shortcut) still streams. This puts it there from <install>\Tokens\cesium_ion_token, else (only when the game has none yet)
+     from the user's .config\groundtruth. The value is only ever moved: written whitespace-free, never printed, logged or returned. A swap replaces GroundTruth\Config, so this runs
+     after every swap and at every launcher start. Returns a NON-SECRET state: "bundled" (copied or already current from Tokens), "profile", "kept" (an existing file, no source) or "none". #>
+  param([Parameter(Mandatory = $true)][string]$InstallRoot, [string]$ProfileDir = (Join-Path $env:USERPROFILE ".config\groundtruth"))
+  $cfg = Join-Path $InstallRoot "GroundTruth\Config"
+  if (-not (Test-Path -LiteralPath (Join-Path $InstallRoot "GroundTruth") -PathType Container)) { return "none" }
+  $dst = Join-Path $cfg "Private\cesium_ion_token.txt"
+  $have = (Test-Path -LiteralPath $dst -PathType Leaf) -and ((Get-Item -LiteralPath $dst -Force).Length -gt 0)
+  $state = "none"; $value = $null
+  try {
+    $b = Join-Path $InstallRoot "Tokens\cesium_ion_token"
+    if (Test-Path -LiteralPath $b -PathType Leaf) { $value = ([IO.File]::ReadAllText($b)) -replace '[\s﻿]', ''; if ($value) { $state = "bundled" } }
+    if (-not $value -and -not $have -and $ProfileDir) {
+      $f = Join-Path $ProfileDir "cesium_ion_token"
+      if (Test-Path -LiteralPath $f -PathType Leaf) { $value = ([IO.File]::ReadAllText($f)) -replace '[\s﻿]', ''; if ($value) { $state = "profile" } }
+    }
+    if ($value) {
+      $cur = $null
+      if ($have) { $cur = ([IO.File]::ReadAllText($dst)) -replace '[\s﻿]', '' }
+      if ($cur -cne $value) {
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $dst))
+        [IO.File]::WriteAllText($dst, $value + "`n", (New-Object Text.UTF8Encoding($false)))
+      }
+    } elseif ($have) { $state = "kept" }
+  } catch { Write-ArcadeUpdateLog $InstallRoot "could not place the Cesium ion token for the game itself ($($_.Exception.GetType().Name))"; $state = "failed" }
+  $value = $null; $cur = $null
+  return $state
+}
+
 # ---------------------------------------------------------------- the window
 
 function Test-UpdateWindow {
@@ -453,7 +484,7 @@ function Download-ReleaseParts {
     $joined = (Test-Path -LiteralPath $whole -PathType Leaf) -and ((Get-Item -LiteralPath $whole).Length -eq [long]$p.size)
     $missing = @($files | Where-Object { -not $assets.ContainsKey([string]$_.file) })
     if ($missing.Count -gt 0 -and -not $joined) {
-      if ($p.optional) { continue }
+      if ($p.optional) { if ($p.default) { Write-ArcadeUpdateLog $InstallRoot ("release {0}: the default part '{1}' is listed in version.json but its asset is not in the release; skipped" -f $Release.Tag, $p.name) }; continue }
       throw "release $($Release.Tag): the asset $($missing[0].file) of the required part '$($p.name)' is not in the release"
     }
     foreach ($f in $files) {
@@ -519,7 +550,7 @@ function Expand-ArcadeStage {
     $whole = Join-Path $dl ([string]$p.file)
     $chunks = @($p.chunks | Where-Object { $null -ne $_ })
     $have = (Test-Path -LiteralPath $whole -PathType Leaf) -or ($chunks.Count -gt 0 -and (Test-Path -LiteralPath (Join-Path $dl ([string]$chunks[0].file)) -PathType Leaf))
-    if (-not $have) { if ($p.optional) { continue }; throw "stage ${Tag}: the part '$($p.name)' was not downloaded" }
+    if (-not $have) { if ($p.optional) { if ($p.default) { Write-ArcadeUpdateLog $InstallRoot ("stage {0}: the default part '{1}' was not downloaded; skipped" -f $Tag, $p.name) }; continue }; throw "stage ${Tag}: the part '$($p.name)' was not downloaded" }
     $parts += , $p
     $mark = Join-Path $dir ("x." + $p.name)
     if (Test-Path -LiteralPath $mark) { continue }
@@ -672,6 +703,8 @@ function Apply-Update {
   else { $st.phase = "idle"; $st.tag = "" }
   Set-ArcadeUpdateState $InstallRoot $st
   try { $notesFile = Join-Path $InstallRoot ("Updates\notes\" + $Tag + ".md"); if (Test-Path -LiteralPath $notesFile) { Copy-Item -LiteralPath $notesFile -Destination (Join-Path $InstallRoot "release_notes.md") -Force } } catch { }   # the notes of the installed version, beside it
+  $tokState = Sync-ArcadeGameToken -InstallRoot $InstallRoot   # the swap replaced GroundTruth\Config: put the game's own copy of the ion token back
+  Write-ArcadeUpdateLog $InstallRoot ("Cesium ion token for the game: {0}" -f $tokState)
   if ($oldTag) { Write-ArcadeUpdateLog $InstallRoot ("applied {0} (was {1}); the previous version is kept in Previous" -f $Tag, $oldTag) } else { Write-ArcadeUpdateLog $InstallRoot ("installed {0}" -f $Tag) }
   if (-not $oldTag) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
   return $true

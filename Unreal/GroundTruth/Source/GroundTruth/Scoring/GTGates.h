@@ -124,7 +124,10 @@ public:
 		for (size_t I = 0; I < States.size(); ++I)
 		{
 			if (States[I] != EGTGateState::Open) { continue; }
-			const FGTGate& G = Gates[I];
+			FGTGate Wide;
+			const FGTGate* GP = &Gates[I];
+			if (RadiusScale != 1.0) { Wide = Gates[I]; Wide.RadiusM *= RadiusScale; GP = &Wide; }
+			const FGTGate& G = *GP;
 			double Miss = 0.0, T = 0.0;
 			const bool bInside = GTSegmentPassesGate(From, To, G.CentreM, G.RadiusM, &Miss, &T);
 			if (bInside || PendingMissM[I] >= 0.0)
@@ -164,6 +167,8 @@ public:
 	double SkimMultiplier = 1.0;
 	/** ARCADE power-up DOUBLE (Arcade/GTArcadePowerUps.h): the extra multiplier on the points of a gate passed now, 1 or 2. The run sets it every tick; 1 changes nothing. */
 	double BonusMultiplier = 1.0;
+	/** ARCADE power-up WIDE: factor on every gate radius for the pass test and the precision, 1 or 1.5. The run sets it every tick. */
+	double RadiusScale = 1.0;
 	/** ARCADE power-up CASH: points added straight onto the line score. */
 	void AddBonusPoints(int Points)
 	{

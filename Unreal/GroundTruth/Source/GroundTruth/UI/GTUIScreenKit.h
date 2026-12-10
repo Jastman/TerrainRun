@@ -98,6 +98,8 @@ private:
 	void DrawScorePops();
 	/** ARCADE Versus Battle (UI/GTUIScreensArcade.cpp): the 1P and 2P tags on the mission list's aircraft card, both players fly the mission's aircraft. Pos: the top left of the pair (124 x 34). */
 	void DrawVersusChips(FVector2f Pos);
+	/** ARCADE Versus Battle: the in-flight score bar (both pilots, round pips, effects, the gap). Nothing unless a Versus round is live. */
+	void DrawVersusHud();
 
 	FGTUIPainter& P;
 	const FGTUIPaintContext& C;

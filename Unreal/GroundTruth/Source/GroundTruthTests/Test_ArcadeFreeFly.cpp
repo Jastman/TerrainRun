@@ -828,22 +828,16 @@ GT_TEST(arcade_single_player_is_the_mission_list_as_before_with_one_pilot)
 	GT_CHECK(C.GetNumPlayers() == 1);
 }
 
-GT_TEST(arcade_versus_battle_stays_coming_soon_until_the_preview_flag_opens_it)
+GT_TEST(arcade_versus_battle_is_open_with_or_without_the_preview_flag)
 {
-	FGTFlowController Off = GTFFMake(true, false);
-	GT_CHECK(!Off.IsModeAvailable(1));
-	GT_CHECK(Off.IsModeAvailable(0) && Off.IsModeAvailable(2));
-	GT_CHECK(!Off.IsModeAvailable(-1) && !Off.IsModeAvailable(3));
-	GTFFToCards(Off);
-	GT_CHECK(!GTFFSnap(Off).Mode.bAvailable[1]);
-	GTFFTick(Off, GTFFRight());
-	GTFFTick(Off, GTFFConfirm());
-	GT_CHECK(Off.IsModeStage());                                            // COMING SOON: the card only shakes
-	GT_CHECK(Off.GetNumPlayers() == 1);
-	FGTFlowController On = GTFFMake(true, true);
-	GT_CHECK(On.IsModeAvailable(1));
-	GTFFToCards(On);
-	GT_CHECK(GTFFSnap(On).Mode.bAvailable[0] && GTFFSnap(On).Mode.bAvailable[1] && GTFFSnap(On).Mode.bAvailable[2]);
+	for (int Preview = 0; Preview < 2; ++Preview)
+	{
+		FGTFlowController C = GTFFMake(true, Preview == 1);
+		GT_CHECK(C.IsModeAvailable(0) && C.IsModeAvailable(1) && C.IsModeAvailable(2));
+		GT_CHECK(!C.IsModeAvailable(-1) && !C.IsModeAvailable(3));
+		GTFFToCards(C);
+		GT_CHECK(GTFFSnap(C).Mode.bAvailable[0] && GTFFSnap(C).Mode.bAvailable[1] && GTFFSnap(C).Mode.bAvailable[2]);
+	}
 }
 
 GT_TEST(arcade_versus_preview_is_mission_list_then_brief_then_flight_with_two_players_on_one_aircraft)

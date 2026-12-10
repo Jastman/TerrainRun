@@ -454,7 +454,7 @@ namespace GTArcade
 	inline double EarthLaps(double Km) { return Km / kEarthCircumferenceKm; }
 
 	// ---- Upload to the insights site (INSIGHTS_STATS_HANDOFF.md): the payload and the timing rules, plain C++ ---------------------------
-	inline constexpr const char* kStatsDefaultUrl = "https://terrainrun-insights.netlify.app/api/stats";
+	inline constexpr const char* kStatsDefaultUrl = "https://terrainrun.netlify.app/api/stats";
 	inline constexpr double kStatsUploadIntervalSeconds = 1800.0;   // at most every 30 minutes (and once on a clean quit)
 	inline constexpr size_t kStatsUploadDailyRows = 400;            // the newest dates only, so the body stays small
 

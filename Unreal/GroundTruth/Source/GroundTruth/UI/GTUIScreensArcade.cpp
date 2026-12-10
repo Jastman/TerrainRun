@@ -2,6 +2,7 @@
 
 #include "UI/GTUIScreenKit.h"
 #include "Arcade/GTArcadeFreeFly.h"
+#include "Arcade/GTArcadeVersus.h"
 #include "Arcade/GTArcadeMach.h"
 #include "Arcade/GTArcadeLocations.h"
 #include "Arcade/GTArcadeUnlocks.h"
@@ -508,5 +509,55 @@ void FGTUIScreenKit::DrawVersusChips(FVector2f Pos)
 		const FVector2f TagPos(Pos.X + static_cast<float>(Player) * 66.0f, Pos.Y);
 		P.RoundRect(TagPos, FVector2f(58.0f, 34.0f), 8.0f, Colour, Colour, 0.0f);
 		P.Text(FString::Printf(TEXT("%dP"), Player + 1), EGTUIFont::Mono, 24.0f, FVector2f(TagPos.X + 29.0f, TagPos.Y + 2.0f), Hex(0x10161C), EGTUIAlign::Center, 0.04f);
+	}
+}
+
+// ---- Versus Battle: the in-flight bar (Docs/GroundTruth/ARCADE_VERSUS.md) ---------------------------------------------------------
+
+void FGTUIScreenKit::DrawVersusHud()
+{
+	using namespace GTUI;
+	namespace V = GTArcade::Versus;
+	const V::FStatus& St = V::StatusRef();
+	if (!St.bActive) { return; }
+	const float W = 760.0f, H = 74.0f;
+	const FVector2f Pos(0.5f * (kDesignWidth - W), kDesignHeight - H - 28.0f);
+	P.Glass(Pos, FVector2f(W, H));
+	for (int32 Who = 0; Who < 2; ++Who)
+	{
+		const FRgba Colour = GTFFUIPlayerColour(Who);
+		const float Sx = Who == 0 ? Pos.X + 18.0f : Pos.X + W - 18.0f;
+		const EGTUIAlign Align = Who == 0 ? EGTUIAlign::Left : EGTUIAlign::Right;
+		// A jammed pilot sees scrambled numbers (the HUD jam); the gate chevrons and the aircraft are untouched.
+		const bool bJam = St.bJammed[Who];
+		const int32 Seed = static_cast<int32>(A.TimeSeconds * 12.0);
+		const FString Score = bJam ? FString::Printf(TEXT("%05d"), (Seed * 7919 + Who * 104729) % 99999) : FString::Printf(TEXT("%d"), St.Score[Who]);
+		const FString Gates = bJam ? TEXT("?? / ??") : FString::Printf(TEXT("%d / %d"), St.Gates[Who], St.GateTotal);
+		P.Text(FString::Printf(TEXT("P%d"), Who + 1), EGTUIFont::Mono, 22.0f, FVector2f(Sx, Pos.Y + 6.0f), Colour, Align, 0.06f, true);
+		P.Text(Score, EGTUIFont::Mono, 34.0f, FVector2f(Sx, Pos.Y + 26.0f), Colour, Align, 0.04f, true);
+		P.Text(Gates, EGTUIFont::Mono, 20.0f, FVector2f(Who == 0 ? Sx + 190.0f : Sx - 190.0f, Pos.Y + 38.0f), Hex(0xC8D3DC), Align, 0.04f);
+		FString Fx;
+		if (St.bSqueezed[Who]) { Fx += TEXT("SQUEEZED "); }
+		if (St.bJammed[Who]) { Fx += TEXT("JAMMED "); }
+		if (St.bCloaked[Who]) { Fx += TEXT("BLIND "); }
+		if (St.bFinished[Who]) { Fx = TEXT("FINISHED"); }
+		if (!Fx.IsEmpty()) { P.Text(Fx, EGTUIFont::Mono, 18.0f, FVector2f(Sx, Pos.Y + H + 4.0f), Hex(0xFF59E6), Align, 0.04f, true); }
+	}
+	// Centre: the round and the pips (a filled dot per round won), then the gap to the other pilot unless pilot 1 is blind to it.
+	const float Cx = Pos.X + 0.5f * W;
+	P.Text(FString::Printf(TEXT("ROUND %d"), FMath::Max(1, St.RoundNumber)), EGTUIFont::Mono, 20.0f, FVector2f(Cx, Pos.Y + 6.0f), Hex(0xC8D3DC), EGTUIAlign::Center, 0.06f, true);
+	FString Pips;
+	for (int32 I = 0; I < 2; ++I) { Pips += St.Wins[0] > I ? TEXT("o") : TEXT("."); }
+	Pips += TEXT("  ");
+	for (int32 I = 0; I < 2; ++I) { Pips += St.Wins[1] > I ? TEXT("o") : TEXT("."); }
+	P.Text(Pips, EGTUIFont::Mono, 24.0f, FVector2f(Cx, Pos.Y + 28.0f), Amber, EGTUIAlign::Center, 0.1f, true);
+	if (St.bRivalVisible && !St.bCloaked[0] && St.RivalDistanceM > 1.0)
+	{
+		P.Text(FString::Printf(TEXT("P2 %s %.0f M"), St.bRivalAhead ? TEXT("AHEAD") : TEXT("BEHIND"), St.RivalDistanceM), EGTUIFont::Mono, 18.0f, FVector2f(Cx, Pos.Y + 52.0f), GTFFUIPlayerColour(1), EGTUIAlign::Center, 0.04f);
+	}
+	if (St.LastTakenAgeS < 3.0 && St.LastTakenKind >= 0)
+	{
+		const FString Toast = FString::Printf(TEXT("P%d: %s!"), St.LastTakenBy + 1, UTF8_TO_TCHAR(V::SabotageName(static_cast<V::ESabotage>(St.LastTakenKind))));
+		P.Text(Toast, EGTUIFont::Mono, 30.0f, FVector2f(Cx, Pos.Y - 44.0f), GTFFUIPlayerColour(St.LastTakenBy), EGTUIAlign::Center, 0.06f, true);
 	}
 }

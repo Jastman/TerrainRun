@@ -286,6 +286,7 @@ struct FGTLiveFlight
 	bool bSkimActive = false;
 	/** ARCADE power-ups (Arcade/GTArcadePowerUps.h): the DOUBLE seconds left (0: none) and the last pickup's kind (-1: none, else EKind) while its toast shows. */
 	double PowerUpDoubleSeconds = 0.0;
+	double PowerUpWideSeconds = 0.0;
 	int PowerUpToastKind = -1;
 	std::vector<FGTScorePop> ScorePops;
 	/** Next-gate edge marker (2026-11-19): where the next open gate's centre falls on the screen, as -1..1 from the screen centre (+Y up; a gate behind

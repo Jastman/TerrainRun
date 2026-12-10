@@ -151,3 +151,30 @@ GT_TEST(arcade_powerups_no_pickups_changes_nothing)
 	GT_CHECK(Run.GetPowerUps().GetTotal() == 0 && Run.GetPowerUps().Collected == 0);
 	GT_CHECK_NEAR(Run.GetPowerUps().Multiplier(), 1.0, 1e-12);
 }
+
+GT_TEST(arcade_powerups_wide_widens_every_gate_for_10_s_and_then_stops)
+{
+	const std::vector<PU::FPickup> P{PUAt(PU::EKind::Wide, 100.0)};
+	PU::FTracker T;
+	T.Reset(P);
+	GT_CHECK_NEAR(T.WideScale(), 1.0, 1e-12);
+	T.Tick(P, FGTVec3(0, 90, 100), FGTVec3(0, 110, 100), 0.1, 1.0);
+	GT_CHECK(T.IsWideActive());
+	GT_CHECK_NEAR(T.WideScale(), PU::kWideScale, 1e-12);
+	for (int I = 0; I < 101; ++I) { T.Tick(P, FGTVec3(0, 0, 0), FGTVec3(0, 0, 0), 0.1, 2.0 + I * 0.1); }
+	GT_CHECK(!T.IsWideActive());
+	GT_CHECK_NEAR(T.WideScale(), 1.0, 1e-12);
+	// A pass 25 m off a 20 m gate misses at scale 1 and passes at 1.5 (30 m), with precision measured on the wider radius.
+	FGTGate G;
+	G.CentreM = FGTVec3(0.0, 100.0, 50.0);
+	G.RadiusM = 20.0;
+	const std::vector<FGTGate> Gates{G};
+	FGTGateTracker Narrow, Wide;
+	Narrow.Reset(Gates);
+	Wide.Reset(Gates);
+	Wide.RadiusScale = PU::kWideScale;
+	Narrow.Tick(Gates, FGTVec3(25.0, 90.0, 50.0), FGTVec3(25.0, 110.0, 50.0), 1.0, false);
+	Wide.Tick(Gates, FGTVec3(25.0, 90.0, 50.0), FGTVec3(25.0, 110.0, 50.0), 1.0, false);
+	GT_CHECK(Narrow.Passed == 0);
+	GT_CHECK(Wide.Passed == 1 && Wide.LinePoints >= 500);
+}

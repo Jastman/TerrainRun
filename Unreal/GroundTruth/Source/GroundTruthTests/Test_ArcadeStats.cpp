@@ -193,5 +193,5 @@ GT_TEST(arcade_stats_upload_key_and_timing_rules)
 	GT_CHECK(!GTArcade::UploadDue(5000.0, 0.0, false, false));       // nothing new: nothing sent
 	GT_CHECK(!GTArcade::UploadDue(1000.0, 0.0, true, true));         // less than 30 minutes since the last attempt
 	GT_CHECK(GTArcade::UploadDue(1800.0, 0.0, true, true));
-	GT_CHECK(std::string(GTArcade::kStatsDefaultUrl) == "https://terrainrun-insights.netlify.app/api/stats");
+	GT_CHECK(std::string(GTArcade::kStatsDefaultUrl) == "https://terrainrun.netlify.app/api/stats");
 }

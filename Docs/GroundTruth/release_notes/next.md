@@ -8,6 +8,8 @@ HOW TO (delete nothing; this comment is dropped when the release is cut):
 -->
 ## What's new
 
-- WRITE ME: the biggest change, in one plain sentence.
-- WRITE ME: the next one.
-- WRITE ME: a fix people will have noticed.
+- Fix for missing terrain: the install now puts the Cesium token where the game looks for it, so Zion, NYC and the other places no longer come up as ocean. The game also logs whether it found a token.
+- New Versus mode (first version): two players race the same course, score gates, and can sabotage each other with power-ups. Best of three rounds. It has not been played through a full round yet.
+- The finale scan now uses round cabinet buttons, and the briefing screen's Easy / Normal / Hard picker is clearer.
+- Gates now have a bullseye ring showing the center, and there are more floating power-ups.
+- The usage stats now upload to the working public address.

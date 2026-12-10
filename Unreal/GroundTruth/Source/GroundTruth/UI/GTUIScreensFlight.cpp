@@ -28,15 +28,19 @@ namespace
 	void GTUIDrawInputGlyph(FGTUIPainter& P, const FGTUILogos& Logos, const std::string& Name, FVector2f Mid, const GTUI::FRgba& Tint)
 	{
 		using namespace GTUI;
-		const FString GlyphText = FString(UTF8_TO_TCHAR(Name.c_str()));
+		// ARCADE: on the cabinet every pad glyph is the round cap that carries it (GTUI::CabinetFace, the same letters as the prompt pills), drawn like A B X Y, never the Xbox art.
+		const bool bCabinet = GTUI::CabinetPrompts();
+		const std::string Face = bCabinet ? GTUI::CabinetFace(Name) : Name;
+		const bool bCabinetCap = bCabinet && Face.size() == 1 && Face[0] >= 'A' && Face[0] <= 'H';
+		const FString GlyphText = FString(UTF8_TO_TCHAR(Face.c_str()));
 		// [Gemini GEM-R2] Render real Xbox Series button PNG (A/B/X/Y/LB/RB/LT/RT) when loaded; keyboard keys (I/J/K/L/U/O/N/M) fall through to key cap.
-		if (const FGTUILogo* XboxIcon = Logos.FindXboxIcon(GlyphText.ToUpper()))
+		if (const FGTUILogo* XboxIcon = bCabinetCap ? nullptr : Logos.FindXboxIcon(GlyphText.ToUpper()))
 		{
 			P.ImageFitRect(XboxIcon->Brush.Get(), XboxIcon->Aspect, Mid - FVector2f(42.0f, 42.0f), FVector2f(84.0f, 84.0f), Tint);
 			return;
 		}
 		const FRgba Soft = WithAlpha(Tint, 0.20f);
-		if (Name == "A" || Name == "B" || Name == "X" || Name == "Y")
+		if (bCabinetCap || Name == "A" || Name == "B" || Name == "X" || Name == "Y")
 		{
 			P.Dot(Mid, 36.0f, Soft);
 			P.Circle(Mid, 36.0f, Tint, 4.0f, 40);
@@ -862,18 +866,20 @@ void FGTUIScreenKit::Fly()
 		P.Text(Chip, EGTUIFont::Mono, 26.0f, FVector2f(ChipPos.X + 0.5f * ChipSize.X, ChipPos.Y + 8.0f), Cyan, EGTUIAlign::Center, 0.06f, true);
 	}
 
-	if (L.PowerUpDoubleSeconds > 0.0 || L.PowerUpToastKind >= 0)
+	if (L.PowerUpDoubleSeconds > 0.0 || L.PowerUpWideSeconds > 0.0 || L.PowerUpToastKind >= 0)
 	{
 		// ARCADE power-ups (Arcade/GTArcadePowerUps.h): a second chip under the skim chip's spot. "2X SCORE 9s" while DOUBLE runs; the pickup's name flashes for a moment after any pickup.
 		const FPanelRect GP = GatesPanelRect();
 		const bool bToast = L.PowerUpToastKind >= 0;
-		const FString Chip = bToast ? FString(UTF8_TO_TCHAR(GTArcade::PowerUps::Name(static_cast<GTArcade::PowerUps::EKind>(L.PowerUpToastKind)))) + TEXT("!") : FString::Printf(TEXT("2X SCORE %.0fs"), L.PowerUpDoubleSeconds);
+		const FString Chip = bToast ? FString(UTF8_TO_TCHAR(GTArcade::PowerUps::Name(static_cast<GTArcade::PowerUps::EKind>(L.PowerUpToastKind)))) + TEXT("!") : (L.PowerUpDoubleSeconds > 0.0 && L.PowerUpWideSeconds > 0.0 ? FString::Printf(TEXT("2X %.0fs  WIDE %.0fs"), L.PowerUpDoubleSeconds, L.PowerUpWideSeconds) : (L.PowerUpDoubleSeconds > 0.0 ? FString::Printf(TEXT("2X SCORE %.0fs"), L.PowerUpDoubleSeconds) : FString::Printf(TEXT("WIDE GATES %.0fs"), L.PowerUpWideSeconds)));
 		const FRgba Magenta = Hex(0xFF59E6);
 		const FVector2f ChipSize(GP.W, 44.0f);
 		const FVector2f ChipPos(GP.X, GP.Y + GP.H + 8.0f + 52.0f);
 		P.RoundRect(ChipPos, ChipSize, 10.0f, WithAlpha(Night, 0.78f), Magenta, 2.0f);
 		P.Text(Chip, EGTUIFont::Mono, 24.0f, FVector2f(ChipPos.X + 0.5f * ChipSize.X, ChipPos.Y + 9.0f), Magenta, EGTUIAlign::Center, 0.06f, true);
 	}
+
+	DrawVersusHud();   // ARCADE Versus Battle score bar (nothing outside a Versus round)
 
 	// The radar margin: the one number that matters when the radar is part of the run (radar rules only), above the minimap.
 	Enter(3);

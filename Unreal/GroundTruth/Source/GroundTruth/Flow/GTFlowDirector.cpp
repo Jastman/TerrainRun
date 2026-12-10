@@ -2159,6 +2159,7 @@ void AGTFlowDirector::FillLive()
 		L.bSkimActive = bRunning && R.GetSkim().IsActive();   // ARCADE terrain skim chip (Arcade/GTArcadeSkim.h)
 		L.SkimMultiplier = R.GetSkim().Multiplier();
 		L.PowerUpDoubleSeconds = bRunning ? R.GetPowerUps().GetDoubleLeftSeconds() : 0.0;
+		L.PowerUpWideSeconds = bRunning ? R.GetPowerUps().GetWideLeftSeconds() : 0.0;
 		L.PowerUpToastKind = -1;
 		GTArcade::PowerUps::FEvent PU;
 		if (bRunning && R.GetPowerUps().GetLastEvent(PU) && R.GetElapsedSeconds() - PU.TimeSeconds < GTArcade::PowerUps::kToastSeconds) { L.PowerUpToastKind = static_cast<int>(PU.Kind); }

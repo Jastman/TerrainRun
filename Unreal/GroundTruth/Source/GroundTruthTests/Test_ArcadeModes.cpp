@@ -48,7 +48,7 @@ namespace
 	}
 }
 
-GT_TEST(arcade_modes_table_has_three_modes_and_versus_battle_is_not_built_yet)
+GT_TEST(arcade_modes_table_has_three_modes_and_all_are_built)
 {
 	GT_CHECK(GTArcade::kModeCount == 3);
 	GT_CHECK(std::string(GTArcade::ModeInfo(0).Name) == "SINGLE PLAYER");
@@ -58,7 +58,7 @@ GT_TEST(arcade_modes_table_has_three_modes_and_versus_battle_is_not_built_yet)
 	GT_CHECK(GTArcade::ModeInfo(1).Mode == EGTPlayMode::VersusBattle);
 	GT_CHECK(GTArcade::ModeInfo(2).Mode == EGTPlayMode::FreeFly);
 	GT_CHECK(GTArcade::ModeAvailable(0));
-	GT_CHECK(!GTArcade::ModeAvailable(1));    // flips when the 2P split screen lands (ARCADE.md Task 6); FGTFlowConfig::bVersusPreview opens its path before that (Test_ArcadeFreeFly.cpp)
+	GT_CHECK(GTArcade::ModeAvailable(1));     // Versus Battle: one screen, two pilots (Docs/GroundTruth/ARCADE_VERSUS.md)
 	GT_CHECK(GTArcade::ModeAvailable(2));     // Free Fly: the globe, the aircraft select and a flight at the chosen place (Arcade/GTArcadeFreeFly.h)
 	GT_CHECK(!GTArcade::ModeAvailable(-1) && !GTArcade::ModeAvailable(3));
 	for (int I = 0; I < GTArcade::kModeCount; ++I)
@@ -178,21 +178,15 @@ GT_TEST(arcade_modes_left_and_right_move_and_wrap)
 	GT_CHECK(GTAMSnap(C).Mode.Index == 2);
 }
 
-GT_TEST(arcade_modes_a_mode_not_built_yet_only_shakes)
+GT_TEST(arcade_modes_versus_battle_opens_its_path_with_two_players)
 {
 	FGTFlowController C = GTAMMake(true);
 	GTAMToCards(C);
 	GTAMTick(C, GTAMRight());                                              // Versus Battle
-	GT_CHECK(GTAMSnap(C).Mode.ShakeAgeSeconds < 0.0);
 	GTAMTick(C, GTAMConfirm());
-	GT_CHECK(C.IsModeStage());                                             // still on the cards
-	GT_CHECK(C.GetModeIndex() == 1);
-	GT_CHECK(GTAMSnap(C).Mode.ShakeAgeSeconds >= 0.0);                     // the card shakes ...
-	for (int I = 0; I < 40; ++I) { GTAMTick(C); }
-	GT_CHECK(GTAMSnap(C).Mode.ShakeAgeSeconds < 0.0);                      // ... for half a second
-	GT_CHECK(C.GetPlayMode() == EGTPlayMode::SinglePlayer);                // nothing was chosen
-	GT_CHECK(!GTAMSnap(C).Mode.bAvailable[1]);                             // the screen reads COMING SOON from here
-	GT_CHECK(GTAMSnap(C).Mode.bAvailable[0] && GTAMSnap(C).Mode.bAvailable[2]);
+	GT_CHECK(!C.IsModeStage());                                            // no longer a locked card: it opens the mission list
+	GT_CHECK(C.GetPlayMode() == EGTPlayMode::VersusBattle && C.GetNumPlayers() == 2);
+	GT_CHECK(GTAMSnap(C).Mode.bAvailable[0] && GTAMSnap(C).Mode.bAvailable[1] && GTAMSnap(C).Mode.bAvailable[2]);
 }
 
 GT_TEST(arcade_modes_confirm_needs_the_guard_so_the_wall_press_cannot_skip_the_cards)
@@ -213,10 +207,12 @@ GT_TEST(arcade_modes_pointer_highlights_on_hover_and_confirms_on_click)
 	GT_CHECK(Hover.Input.ModeSelect == 1 && !Hover.Input.bConfirm);
 	GTAMTick(C, Hover.Input);
 	GT_CHECK(C.GetModeIndex() == 1 && C.IsModeStage());
-	const FGTUIActionResult ClickLocked = GTUITargetToAction(GTUIMakeTarget(EGTUITargetKind::ChooseMode, 1), true);   // Versus Battle: not built yet
-	GT_CHECK(ClickLocked.Input.ModeSelect == 1 && ClickLocked.Input.bConfirm);
-	GTAMTick(C, ClickLocked.Input);
-	GT_CHECK(C.IsModeStage());                                             // locked: a shake
+	const FGTUIActionResult ClickVersus = GTUITargetToAction(GTUIMakeTarget(EGTUITargetKind::ChooseMode, 1), true);   // Versus Battle: built
+	GT_CHECK(ClickVersus.Input.ModeSelect == 1 && ClickVersus.Input.bConfirm);
+	FGTFlowController C2 = GTAMMake(true);
+	GTAMToCards(C2);
+	GTAMTick(C2, ClickVersus.Input);
+	GT_CHECK(!C2.IsModeStage() && C2.GetPlayMode() == EGTPlayMode::VersusBattle);
 	const FGTUIActionResult ClickSingle = GTUITargetToAction(GTUIMakeTarget(EGTUITargetKind::ChooseMode, 0), true);
 	GTAMTick(C, ClickSingle.Input);
 	GT_CHECK(!C.IsModeStage() && C.GetState() == EGTFlowState::Choose);    // Single Player in one click

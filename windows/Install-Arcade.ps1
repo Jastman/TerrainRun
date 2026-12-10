@@ -74,6 +74,13 @@ $now = Get-InstalledVersion $InstallRoot
 if (-not $now) { throw "the install did not complete: no version.json in $InstallRoot" }
 if ($tagDone) { Write-Host ("Installed {0}{1}." -f $now.tag, $(if ($before) { " (was " + $before.tag + ")" } else { "" })) } else { Write-Host ("Already installed: {0}. Nothing newer was found (-Reinstall installs it again)." -f $now.tag) }
 
+# The Cesium ion token: the release's Tokens part carries it; the game also reads GroundTruth\Config\Private\cesium_ion_token.txt when started without the launcher. Only states are printed.
+$tokState = if ($ConfigDir) { Sync-ArcadeGameToken -InstallRoot $InstallRoot -ProfileDir $ConfigDir } else { Sync-ArcadeGameToken -InstallRoot $InstallRoot }
+$tokBundled = Join-Path $InstallRoot "Tokens\cesium_ion_token"
+$tokBytes = if (Test-Path -LiteralPath $tokBundled -PathType Leaf) { (Get-Item -LiteralPath $tokBundled).Length } else { 0 }
+if ($tokState -eq "bundled" -or $tokState -eq "profile" -or $tokState -eq "kept") { Write-Host ("Cesium ion token: in place for the game ({0}, {1} bytes in Tokens)." -f $tokState, $tokBytes) }
+else { Write-Host "WARNING: no Cesium ion token was installed (the release's tokens part is missing or empty). Terrain will NOT stream: only ocean, no obstacles. Copy the token file cesium_ion_token into $InstallRoot\Tokens and run this script again with -Reinstall, or run windows\Setup-TerrainRun.ps1 -PromptToken." -ForegroundColor Yellow }
+
 function New-ArcadeShortcut {
   param([string]$Dir)
   [void][IO.Directory]::CreateDirectory($Dir)

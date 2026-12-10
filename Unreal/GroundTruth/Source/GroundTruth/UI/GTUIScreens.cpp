@@ -1318,8 +1318,8 @@ void FGTUIScreenKit::Brief()
 			const float Right = LeftX + PanelW;
 			constexpr float Step = 46.0f;
 			const float CY = 90.0f;
-			P.Text(TEXT("<"), EGTUIFont::Display, 34.0f, FVector2f(Right - 22.0f - 2.0f * Step - 36.0f, CY - 22.0f), Mute, EGTUIAlign::Center, 0.0f, true);
-			P.Text(TEXT(">"), EGTUIFont::Display, 34.0f, FVector2f(Right - 22.0f + 36.0f, CY - 22.0f), Mute, EGTUIAlign::Center, 0.0f, true);
+			P.Text(TEXT("<"), EGTUIFont::Display, 40.0f, FVector2f(Right - 22.0f - 2.0f * Step - 36.0f, CY - 22.0f), Amber, EGTUIAlign::Center, 0.0f, true);
+			P.Text(TEXT(">"), EGTUIFont::Display, 40.0f, FVector2f(Right - 22.0f + 36.0f, CY - 22.0f), Amber, EGTUIAlign::Center, 0.0f, true);
 			for (int32 I = 0; I < 3; ++I)
 			{
 				const FVector2f C0(Right - (2 - I) * Step - 22.0f, CY);

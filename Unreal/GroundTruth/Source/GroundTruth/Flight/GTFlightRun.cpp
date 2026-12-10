@@ -173,6 +173,7 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 		Skim.Tick(StepSeconds, GTArcade::Skim::Effect(GTArcade::Skim::ProximityM(bAgl, Agl, bWall, WallM)), bSkimOn);
 	}
 	GateTracker.SkimMultiplier = Skim.Multiplier();
+	GateTracker.RadiusScale = PowerUps.WideScale();
 	GateTracker.BonusMultiplier = PowerUps.Multiplier();   // ARCADE power-up DOUBLE (1 when none)
 	Pilot.SpeedScale = Skim.SpeedScale();
 	Boost.RefillRateScale = Skim.RechargeScale();

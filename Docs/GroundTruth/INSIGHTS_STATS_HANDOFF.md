@@ -4,7 +4,7 @@ The cabinet (and optionally the booth) uploads aggregate usage counts. Add them 
 Mac monorepo (`Site/netlify/functions`); this repo cannot deploy it. Cabinet side is done (`Arcade/GTArcadeStats.h`, `GTArcadeStatsRuntime.cpp`). Counts only: no initials, scores, hostnames.
 
 ## Cabinet behaviour
-- POST `https://terrainrun-insights.netlify.app/api/stats` (override: `-GTStatsUrl=<url>` or `Saved\GroundTruth\stats_url.txt`), every 30 min while something changed (first attempt about 2 min after start; the app runs 24/7), and a final attempt at any exit incl. the updater quit flag.
+- POST `https://terrainrun.netlify.app/api/stats` (override: `-GTStatsUrl=<url>` or `Saved\GroundTruth\stats_url.txt`), every 30 min while something changed (first attempt about 2 min after start; the app runs 24/7), and a final attempt at any exit incl. the updater quit flag.
 - Header `X-Stats-Key: <key>`, read from `Tokens\stats_key`, env `GT_STATS_KEY`, or `%USERPROFILE%\.config\groundtruth\stats_key`. No key or offline: silent skip, retry next interval.
 - The last payload is kept at `Saved\GroundTruth\Arcade\stats_arcade.json.pending_upload` until a 2xx answer. `machineId` is a random id in `Saved\GroundTruth\Arcade\machine_id.txt`.
 - `product` is "arcade" for TerrainRunARCADE.exe; any other exe says "booth" and uploads only with `-GTStatsUpload` (booth is otherwise unchanged).

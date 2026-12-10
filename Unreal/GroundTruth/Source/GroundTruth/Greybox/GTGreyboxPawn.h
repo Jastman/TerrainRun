@@ -88,6 +88,8 @@ public:
 	/** External mode: whether the core is advanced (false stops the flight clock, as in the Scan). */
 	void SetFlightActive(bool bActive) { bFlightActive = bActive; }
 	bool IsFlightActive() const { return bFlightActive; }
+	/** ARCADE Versus Battle: which cabinet side steers this aircraft (0 = P1, 1 = P2; -1, the default, either side). */
+	void SetArcadePlayer(int Player) { FlightMapper.ArcadePlayer = Player; }
 	/** Places the camera from a cinematic pose (flight-core ENU frame) instead of the chase camera; null returns to the chase camera. */
 	void SetCinematicPose(const FGTChaseCameraPose* Pose);
 	void SetAircraftVisible(bool bVisible);

@@ -1,6 +1,6 @@
 #pragma once
 
-// TERRAIN RUN ARCADE: DIFFICULTY (ARCADE.md feature 7) and the finale scan's cabinet glyphs (feature 5), as pure C++ (no Unreal types), tested in GroundTruthTests/Test_ArcadeDifficulty.cpp.
+// TERRAIN RUN ARCADE: DIFFICULTY (ARCADE.md feature 7) and the finale scan (feature 5), as pure C++ (no Unreal types), tested in GroundTruthTests/Test_ArcadeDifficulty.cpp.
 //
 // FIRST VERSION (2026-12-09). Easy / Normal / Hard is chosen on the Brief (the last screen before Launch) with the stick, left and right, no wrap. Normal is today's tuning exactly (scale 1).
 // WIRED: the gates' radius (GTApplyGateDifficulty, applied where a mission's gates are loaded) and the finale scan's live window (GTScanWindowSeconds, applied to FGTAcqConfig).
@@ -82,14 +82,9 @@ namespace GTArcade
 	}
 	inline void ResetSessionDifficulty() { SessionDifficulty(0) = EDifficulty::Normal; SessionDifficulty(1) = EDifficulty::Normal; }
 
-	/** The cabinet's 8 caps in scan order, named by their number on the panel (button 1 .. 8). The scan draws each as a round cap, so the number is the glyph. The caps' real colours are unknown
-	 *  until the unit is verified (GTArcadeKeyMap.h), so no colour is promised here. */
-	inline std::array<std::string, GTAcqMaxPool> CabinetScanLabels() { return {"1", "2", "3", "4", "5", "6", "7", "8"}; }
-
-	/** Puts the cabinet glyphs and the level's window on a scan config (the scan's inputs for the cabinet's side are its 8 buttons, Flow/GTInputLayer.h). */
+	/** Puts the level's window on a scan config. The glyphs need no change here: the UI draws each pad label as the cabinet cap that carries it (GTUI::CabinetFace), so the scan, the prompt pills and the profile always agree. */
 	inline void ApplyScanConfig(FGTAcqConfig& C, double BaseWindowSeconds, EDifficulty D)
 	{
-		C.PadLabels = CabinetScanLabels();
 		C.WindowSeconds = ScanWindowSeconds(BaseWindowSeconds, D);
 	}
 }

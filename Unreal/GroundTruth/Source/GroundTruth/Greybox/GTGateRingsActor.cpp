@@ -151,6 +151,7 @@ void AGTGateRingsActor::AppendPickups(TArray<FGTCueVertex>& Vertices, TArray<uin
 		FLinearColor Base(1.0f, 0.85f, 0.2f);   // CASH (gold)
 		if (PickupKind[I] == static_cast<uint8>(GTArcade::PowerUps::EKind::Boost)) { Base = FLinearColor(0.2f, 1.0f, 0.45f); }
 		else if (PickupKind[I] == static_cast<uint8>(GTArcade::PowerUps::EKind::Double)) { Base = FLinearColor(1.0f, 0.35f, 0.9f); }
+		else if (PickupKind[I] == static_cast<uint8>(GTArcade::PowerUps::EKind::Wide)) { Base = FLinearColor(0.3f, 0.8f, 1.0f); }
 		const float A = bOverview ? 0.35f : 0.9f;
 		const FVector C = PickupLocal[I] + FVector(0.0, 0.0, 120.0 * FMath::Sin(Now * 2.0 + I));   // bobs 1.2 m
 		const double Spin = Now * 1.6 + I;
@@ -602,6 +603,16 @@ void AGTGateRingsActor::Tick(float DeltaSeconds)
 		if (Alpha > 0.01f)
 		{
 			AppendRing(Vertices, Indices, Gate, 1.0, Tube, Colour, bTube, HaloFade);
+			// ARCADE centre-of-gate cue (Jake 2026-12-07: "flying more in the center of the gate gets more points"): on the next gate (and the hint gate), the BULLSEYE ring (the
+			// full-precision zone, GTGateConstants::BullseyeFraction of the radius) and a centre dot, in a bright mint that fades in as the gate nears. Picture only.
+			if (!bOverview && States[I] == GTCue::kGateOpen && (I == Next || I == Hint) && GTArcade::kModeSelect)
+			{
+				const float Near = I == Next ? 1.0f : 0.45f;
+				const float BA = FMath::Min(1.0f, 0.95f * Near * NearFade * (0.8f + 0.2f * Pulse));
+				const FColor Mint = ToColour(0.35f, 1.0f, 0.65f, BA);
+				AppendFlatRing(Vertices, Indices, Gate, Gate.RadiusM * GTGateConstants::BullseyeFraction, FMath::Max(0.5, Gate.RadiusM * 0.06), Mint);
+				AppendFlatRing(Vertices, Indices, Gate, FMath::Max(0.9, Gate.RadiusM * 0.05), FMath::Max(0.25, Gate.RadiusM * 0.03), Mint);
+			}
 			// The last gate carries four pips that light as you close on it (the four inputs of the scan that follows, without saying which).
 			if (!bOverview && !bFinaleAerial && I == Frames.Num() - 1 && Frames.Num() >= 2 && States[I] == GTCue::kGateOpen && (I == Next || I == Hint))
 			{

@@ -96,17 +96,17 @@ GT_TEST(arcade_session_difficulty_is_per_player_and_resets_to_normal)
 	GT_CHECK(SessionDifficulty(0) == EDifficulty::Normal && SessionDifficulty(1) == EDifficulty::Normal);
 }
 
-GT_TEST(arcade_scan_config_uses_cabinet_cap_numbers_and_the_levels_window)
+GT_TEST(arcade_scan_config_uses_the_levels_window)
 {
 	using namespace GTArcade;
 	FGTAcqConfig C;
 	ApplyScanConfig(C, 6.0, EDifficulty::Hard);
-	GT_CHECK(GTAcqValidate(C).empty());                                  // eight distinct, non-empty labels
+	GT_CHECK(GTAcqValidate(C).empty());                                  // labels stay valid
 	GT_CHECK_NEAR(C.WindowSeconds, 3.9, 1e-9);
-	for (int I = 0; I < GTAcqMaxPool; ++I) { GT_CHECK(GTAcqInputLabel(C, EGTAcqDevice::Pad, I) == std::to_string(I + 1)); }
-	const FGTAcqSequence Seq = {2, 0, 5, 7};
-	const std::array<std::string, 4> Labels = GTAcqSequenceLabels(C, EGTAcqDevice::Pad, Seq);
-	GT_CHECK(Labels[0] == "3" && Labels[1] == "1" && Labels[2] == "6" && Labels[3] == "8");
+
+
+
+
 	// The window really is the level's: nothing pressed, the scan times out at 3.9 s of live time on Hard, not 6.
 	FGTAcquisition A;
 	A.Configure(C);

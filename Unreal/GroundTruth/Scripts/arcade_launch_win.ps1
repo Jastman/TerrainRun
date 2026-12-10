@@ -405,6 +405,10 @@ function Start-Game {
   $SetByInstall = @()
   try {
     # An installed release: its own Tokens folder comes first, through the updater's function (it returns the NAMES it set, never a value).
+    if ($script:Installed -and (Get-Command Sync-ArcadeGameToken -ErrorAction SilentlyContinue)) {
+      # Also leave a copy where the game itself looks (GroundTruth\Config\Private), so an exe started without this launcher still streams. State only, never the value.
+      try { $GameTok = Sync-ArcadeGameToken -InstallRoot $script:InstallRoot; Write-Launch "Cesium ion token for the game's own lookup (Config\Private): $GameTok." } catch { }
+    }
     if ($script:Installed -and (Get-Command Import-ArcadeTokens -ErrorAction SilentlyContinue)) {
       try { $Names = Import-ArcadeTokens -InstallRoot $script:InstallRoot; $SetByInstall = @($Names | ForEach-Object { $_ } | Where-Object { $_ -eq "CESIUM_ION_TOKEN" -or $_ -eq "GT_SPLAT_ION_TOKEN" }) } catch { $SetByInstall = @() }
     }
