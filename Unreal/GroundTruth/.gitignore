@@ -35,3 +35,5 @@ cesium_ion_token.*
 ._*
 __pycache__/
 *.pyc
+# the CA bundle the packaged game needs for HTTPS (Unreal's own cacert.pem; see DefaultGame.ini)
+!Content/Certificates/cacert.pem

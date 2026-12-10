@@ -95,6 +95,37 @@ function Write-Launch {
   } catch { }
 }
 
+# TLS for the game's HTTP (libcurl/OpenSSL). The engine already trusts the Windows ROOT store; a network that inspects HTTPS can still fail with libcurl error 60 (api.cesium.com).
+# Two optional, default-absent switches in <install>\Tokens: extra_ca\*.pem (extra trusted roots: copied into one bundle, the engine's own files are never touched; see windows\Export-TlsInterceptCa.ps1)
+# and tls_mode.txt containing "insecure" (peer verification off for the game's HTTP: only for a single-purpose cabinet whose network cannot be fixed). Returns the game switches; the state goes to the launch log.
+function Get-TlsArgs {
+  $Out = @(); $Dir = Join-Path $script:InstallRoot "Tokens"; $Mode = "verify"; $Count = 0
+  try {
+    $ModeFile = Join-Path $Dir "tls_mode.txt"
+    if (Test-Path -LiteralPath $ModeFile -PathType Leaf) { if ((Get-Content -LiteralPath $ModeFile -Raw -ErrorAction Stop).Trim() -ieq "insecure") { $Mode = "insecure" } }
+    $Pems = @(Get-ChildItem -LiteralPath (Join-Path $Dir "extra_ca") -Filter *.pem -File -ErrorAction SilentlyContinue | Sort-Object Name)
+    if ($Pems.Count -gt 0) {
+      $Text = ""
+      foreach ($P in $Pems) {
+        $T = Get-Content -LiteralPath $P.FullName -Raw -ErrorAction Stop
+        $N = ([regex]::Matches($T, '-----BEGIN CERTIFICATE-----')).Count
+        if ($N -gt 0) { $Count += $N; $Text += $T.TrimEnd() + "`n" }
+      }
+      if ($Count -gt 0) {
+        $BundleDir = Join-Path $script:InstallRoot "GroundTruth\Saved\Tls"
+        New-Item -ItemType Directory -Path $BundleDir -Force | Out-Null
+        $Bundle = Join-Path $BundleDir "extra_cacert.pem"
+        [System.IO.File]::WriteAllText($Bundle, ($Text -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+        # The engine loads this file in addition to the Windows store (non-shipping builds read SSL:OverrideCertificateBundlePath).
+        $Out += ("-ini:Engine:[SSL]:OverrideCertificateBundlePath=" + $Bundle.Replace('\', '/'))
+      }
+    }
+    if ($Mode -eq "insecure") { $Out += "-ini:Engine:[/Script/Engine.NetworkSettings]:n.VerifyPeer=False" }
+  } catch { Write-Launch "TLS setup problem (continuing with defaults): $($_.Exception.Message)" "WARN"; return @() }
+  Write-Launch ("TLS mode: peer verification {0}; extra trusted CAs from Tokens\extra_ca: {1} (plus the Windows root store)." -f $(if ($Mode -eq "insecure") { "OFF" } else { "on" }), $Count)
+  return $Out
+}
+
 # Game switches as one command line: a token with a space is quoted whole ("-Key=a b"; the engine moves the quote behind the = itself).
 function Join-GameArgs {
   param([string[]]$Tokens)
@@ -379,7 +410,8 @@ $KioskArgs = if ($NoKiosk) { @() } else { @("-GTKiosk") }
 # -GTArcadeStatus: the game writes the status file the updater reads and takes its request to leave (only while nobody plays). Passed only when the updater runs.
 $StatusArgs = if ($UseUpdater) { @("-GTArcadeStatus") } else { @() }
 # 60 FPS cap as at the booth (menu heat-soak, tearing on a 60 Hz monitor). -unattended: a crash exits instead of waiting behind a dialog box, so the watchdog can restart it.
-$ArgLine = Join-GameArgs (@($ExtraArgs) + $SplatArgs + $KioskArgs + $StatusArgs + @("-unattended", $Mode, "-ResX=$W", "-ResY=$H", '-ExecCmds="t.MaxFPS 60"'))
+$TlsArgs = @(Get-TlsArgs)
+$ArgLine = Join-GameArgs (@($ExtraArgs) + $TlsArgs + $SplatArgs + $KioskArgs + $StatusArgs + @("-unattended", $Mode, "-ResX=$W", "-ResY=$H", '-ExecCmds="t.MaxFPS 60"'))
 $Policy = if ($Once) { "once, no restart" } elseif ($RestartAlways) { "restart after every exit" } else { "restart after a crash (exit code other than 0)" }
 if ($UseUpdater) { $Policy += "; a restart the updater asks for comes at once" }
 
