@@ -104,6 +104,14 @@ public:
 
 	EPhase GetPhase() const { return Phase; }
 	bool IsRunning() const { return Phase == EPhase::Running; }
+	/** ARCADE Versus lives: with this on a crash does NOT end the run. The aircraft stays where it hit (frozen, IsDowned) until Respawn() puts it back on the route. */
+	void SetRespawnOnCrash(bool bOn) { bRespawnOnCrash = bOn; }
+	bool IsDowned() const { return bDowned; }
+	int GetCrashCount() const { return CrashCount; }
+	/** Puts a downed (or any running) aircraft at Pos flying along Forward (level, horizontal part used) at SpeedMps; the gates, the clock and the score go on. */
+	void Respawn(const FGTVec3& Pos, const FGTVec3& Forward, double SpeedMps);
+	/** Ends a running run now with this outcome (Versus: the other pilot lost every life). */
+	void ForceEnd(EGTRunOutcome InOutcome) { if (Phase == EPhase::Running) { bDowned = false; Finish(InOutcome); } }
 	bool IsFinished() const { return Phase == EPhase::Finished; }
 	EGTRunOutcome GetOutcome() const { return Outcome; }
 	uint64_t GetTickIndex() const { return TickIndex; }
@@ -118,6 +126,8 @@ public:
 	const FGTFlightModel& GetModel() const { return Model; }
 	const FGTPilot& GetPilot() const { return Pilot; }
 	FGTPilot& GetPilotMutable() { return Pilot; }
+	/** Debug (-GTStartAltFt=): lifts the aircraft to this altitude (metres) right after the start, level, so a still can be taken at 150,000 ft. */
+	void DebugRaiseTo(double AltitudeM) { Model.PositionM.Z = AltitudeM; Pilot.AltitudeTargetM = AltitudeM; }
 	const FGTTerrainAssist& GetAssist() const { return Assist; }
 	/** The height assist this run uses (resolved from the mission and the aircraft at Start; never Auto). */
 	EGTAssistMode GetAssistMode() const { return AssistMode; }
@@ -235,5 +245,8 @@ private:
 	bool bCrashThisTick = false;
 	FGTImpactWarning ImpactWarning;
 	FGTCrashInfo Crash;
+	bool bRespawnOnCrash = false;
+	bool bDowned = false;
+	int CrashCount = 0;
 	int WarningTicks = 0;
 };

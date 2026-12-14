@@ -287,6 +287,22 @@ if ($ok) { "TOKENS-OK" }
     Check ($h3 -and $h3.Tag -eq $Tags.B -and $h3.FromCache) "with the server gone (offline) the check fails quietly and the last known answer stands"
   }
 
+  Section "the usage-stats key rides in the tokens part (dummy key, release cut with and without it)"
+  $skTok = New-FakeTokens "S"; [IO.File]::WriteAllText((Join-Path $skTok "stats_key"), "DUMMY-STATS-KEY-S`n")
+  $skFeed = Join-Path $WorkDir "feed-S"; $skFeedNo = Join-Path $WorkDir "feed-SN"
+  $skPkg = New-FakePackage "A"
+  $rs = Run-Child @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $ReleaseScript + '"'), "-IgnoreNextNotes", "-Version", "arcade-2026.01.08-1", "-PackageDir", ('"' + $skPkg + '"'), "-OutDir", ('"' + $skFeed + '"'), "-AllowIncomplete", "-NoLock", "-TokenDir", ('"' + $skTok + '"'))
+  Check ($rs.Code -eq 0 -and $rs.Out -match "Tokens: 3 file\(s\)" -and $rs.Out -notmatch "DUMMY|stats_key") "a release cut with a stats_key counts it among the token files and prints no name or value"
+  $skInst = Join-Path $WorkDir "inst-stats"
+  $ri3 = Run-Child @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $InstallScript + '"'), "-InstallRoot", ('"' + $skInst + '"'), "-Feed", ('"' + $skFeed + '"'), "-NoShortcut", "-ConfigDir", ('"' + (Join-Path $WorkDir "cfg-stats-empty") + '"'))
+  Check ($ri3.Code -eq 0 -and (Test-Path (Join-Path $skInst "Tokens\stats_key")) -and (Get-ArcadeSha256 (Join-Path $skInst "Tokens\stats_key")) -eq (Get-ArcadeSha256 (Join-Path $skTok "stats_key"))) "the install puts Tokens\stats_key (where the game looks first) as the same bytes, past the stage check"
+  Check ($ri3.Out -notmatch "DUMMY-STATS") "the installer never shows the key"
+  $skTok2 = New-FakeTokens "T"
+  $rs2 = Run-Child @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $ReleaseScript + '"'), "-IgnoreNextNotes", "-Version", "arcade-2026.01.08-2", "-PackageDir", ('"' + $skPkg + '"'), "-OutDir", ('"' + $skFeedNo + '"'), "-AllowIncomplete", "-NoLock", "-TokenDir", ('"' + $skTok2 + '"'))
+  Check ($rs2.Code -eq 0 -and $rs2.Out -match "WARNING: no stats_key" -and $rs2.Out -match "Tokens: 2 file\(s\)") "a release cut without a stats_key warns and still succeeds"
+  $ri4 = Run-Child @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $InstallScript + '"'), "-InstallRoot", ('"' + $skInst + '"'), "-Feed", ('"' + $skFeedNo + '"'), "-NoShortcut", "-ConfigDir", ('"' + (Join-Path $WorkDir "cfg-stats-empty") + '"'))
+  Check ($ri4.Code -eq 0 -and (Get-ArcadeSha256 (Join-Path $skInst "Tokens\stats_key")) -eq (Get-ArcadeSha256 (Join-Path $skTok "stats_key"))) "updating to a release without a key keeps the key the cabinet has"
+
   Section "first install (windows\Install-Arcade.ps1 from the feed; shortcuts go to temp folders)"
   $desk = Join-Path $WorkDir "desktop"; $startDir = Join-Path $WorkDir "startup"
   $statsSrc = Join-Path $WorkDir "stats_key_source.txt"; $cfgDir = Join-Path $WorkDir "config_groundtruth"   # a dummy key made here, a temp config folder instead of the real profile

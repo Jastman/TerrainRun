@@ -87,6 +87,8 @@ public:
 	virtual ~IGTUIInputSink() = default;
 	virtual void OnUIPointerHover(const FGTUITarget& Target) = 0;
 	virtual void OnUIPointerClick(const FGTUITarget& Target) = 0;
+	/** ARCADE loading cutscene (Arcade/GTArcadeLoadingClip.h): true while the screen is showing (or about to show) a clip that has not played to its end; the flow must not start the reveal or release the Drop. */
+	virtual void OnUILoadingClipHold(bool /*bHold*/) {}
 };
 
 /** The clickable rectangles of the last painted frame, in design pixels. Later entries are on top. */

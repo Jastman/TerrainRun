@@ -3,6 +3,7 @@
 #include "UI/GTUIScreenKit.h"
 #include "Arcade/GTArcadeFreeFly.h"
 #include "Arcade/GTArcadeVersus.h"
+#include "Arcade/GTArcadeCeiling.h"
 #include "Arcade/GTArcadeMach.h"
 #include "Arcade/GTArcadeLocations.h"
 #include "Arcade/GTArcadeUnlocks.h"
@@ -439,7 +440,8 @@ void FGTUIScreenKit::FreeFlyHud()
 	Enter(4);
 	{
 		const bool bMulti = (Aircraft == EGTAircraftId::Lantern || Aircraft == EGTAircraftId::Moth || Aircraft == EGTAircraftId::Wren);
-		const FString Alt = FString::Printf(TEXT("ALT %d M"), FMath::RoundToInt(static_cast<float>(L.AltitudeM)));
+		const FString Alt = Aircraft == EGTAircraftId::Nightjar ? FString(TEXT("ALT ")) + UTF8_TO_TCHAR(GTArcade::FeetText(L.AltitudeM).c_str())   // ANTIPODE flies to 275,000 ft: feet
+			: FString::Printf(TEXT("ALT %d M"), FMath::RoundToInt(static_cast<float>(L.AltitudeM)));
 		const FString Speed = bMulti ? FString::Printf(TEXT("%d M/S"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps))))
 			: FString::Printf(TEXT("%d KTS"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps * 1.94384449))));
 		// Jets (HALCYON, ANTIPODE) also show the Mach number, amber, from M0.45 (ISA speed of sound at the aircraft's altitude, Arcade/GTArcadeMach.h).
@@ -514,6 +516,13 @@ void FGTUIScreenKit::DrawVersusChips(FVector2f Pos)
 
 // ---- Versus Battle: the in-flight bar (Docs/GroundTruth/ARCADE_VERSUS.md) ---------------------------------------------------------
 
+/** The split layout's whole-window canvas: 1080 design pixels high, as wide as the window's aspect makes it (no letterbox bars). */
+static float SplitCanvasW(const FGTUIPainter& P)
+{
+	const FVector2f W = P.GetLocalSize();
+	return GTUI::kDesignHeight * W.X / FMath::Max(1.0f, W.Y);
+}
+
 void FGTUIScreenKit::DrawVersusHud()
 {
 	using namespace GTUI;
@@ -521,7 +530,11 @@ void FGTUIScreenKit::DrawVersusHud()
 	const V::FStatus& St = V::StatusRef();
 	if (!St.bActive) { return; }
 	const float W = 760.0f, H = 74.0f;
-	const FVector2f Pos(0.5f * (kDesignWidth - W), kDesignHeight - H - 28.0f);
+	// Two views: the bar sits in the free band above them. One view: low centre, high enough that the DOWN / FINISHED label under it stays on screen.
+	const FVector2f Pos(0.5f * (kDesignWidth - W), kDesignHeight - H - 64.0f);
+	if (St.bSplit) { DrawVersusSplitBar(); }
+	else
+	{
 	P.Glass(Pos, FVector2f(W, H));
 	for (int32 Who = 0; Who < 2; ++Who)
 	{
@@ -536,28 +549,312 @@ void FGTUIScreenKit::DrawVersusHud()
 		P.Text(FString::Printf(TEXT("P%d"), Who + 1), EGTUIFont::Mono, 22.0f, FVector2f(Sx, Pos.Y + 6.0f), Colour, Align, 0.06f, true);
 		P.Text(Score, EGTUIFont::Mono, 34.0f, FVector2f(Sx, Pos.Y + 26.0f), Colour, Align, 0.04f, true);
 		P.Text(Gates, EGTUIFont::Mono, 20.0f, FVector2f(Who == 0 ? Sx + 190.0f : Sx - 190.0f, Pos.Y + 38.0f), Hex(0xC8D3DC), Align, 0.04f);
+		// The score is floored at 0, so a crash can read as nothing: show what the crashes have cost.
+		if (St.Crashes[Who] > 0) { P.Text(FString::Printf(TEXT("CRASH -%d"), St.Crashes[Who] * V::kCrashPenalty), EGTUIFont::Mono, 18.0f, FVector2f(Who == 0 ? Sx + 190.0f : Sx - 190.0f, Pos.Y + 12.0f), Hex(0xFF6B6B), Align, 0.04f, true); }
+		// Lives: three small aircraft; a lost life is grey AND crossed out.
+		for (int32 L = 0; L < V::kLives; ++L)
+		{
+			const bool bLost = L >= St.Lives[Who];
+			const float Ix = Who == 0 ? Sx + 4.0f + 34.0f * static_cast<float>(L) : Sx - 28.0f - 34.0f * static_cast<float>(L);
+			const float Iy = Pos.Y - 34.0f;
+			const FRgba Ic = bLost ? Hex(0x6B747C) : Colour;
+			P.FillTriangle(FVector2f(Ix + 12.0f, Iy), FVector2f(Ix + 24.0f, Iy + 24.0f), FVector2f(Ix, Iy + 24.0f), Ic);
+			P.Rect(FVector2f(Ix + 10.0f, Iy + 16.0f), FVector2f(4.0f, 10.0f), Ic);
+			if (bLost) { P.Line(FVector2f(Ix - 3.0f, Iy + 27.0f), FVector2f(Ix + 27.0f, Iy - 3.0f), Hex(0xFF4D4D), 3.0f); P.Line(FVector2f(Ix - 3.0f, Iy - 3.0f), FVector2f(Ix + 27.0f, Iy + 27.0f), Hex(0xFF4D4D), 3.0f); }
+		}
 		FString Fx;
 		if (St.bSqueezed[Who]) { Fx += TEXT("SQUEEZED "); }
 		if (St.bJammed[Who]) { Fx += TEXT("JAMMED "); }
 		if (St.bCloaked[Who]) { Fx += TEXT("BLIND "); }
+		if (St.bDown[Who]) { Fx = TEXT("DOWN"); }
 		if (St.bFinished[Who]) { Fx = TEXT("FINISHED"); }
 		if (!Fx.IsEmpty()) { P.Text(Fx, EGTUIFont::Mono, 18.0f, FVector2f(Sx, Pos.Y + H + 4.0f), Hex(0xFF59E6), Align, 0.04f, true); }
 	}
 	// Centre: the round and the pips (a filled dot per round won), then the gap to the other pilot unless pilot 1 is blind to it.
 	const float Cx = Pos.X + 0.5f * W;
 	P.Text(FString::Printf(TEXT("ROUND %d"), FMath::Max(1, St.RoundNumber)), EGTUIFont::Mono, 20.0f, FVector2f(Cx, Pos.Y + 6.0f), Hex(0xC8D3DC), EGTUIAlign::Center, 0.06f, true);
-	FString Pips;
-	for (int32 I = 0; I < 2; ++I) { Pips += St.Wins[0] > I ? TEXT("o") : TEXT("."); }
-	Pips += TEXT("  ");
-	for (int32 I = 0; I < 2; ++I) { Pips += St.Wins[1] > I ? TEXT("o") : TEXT("."); }
-	P.Text(Pips, EGTUIFont::Mono, 24.0f, FVector2f(Cx, Pos.Y + 28.0f), Amber, EGTUIAlign::Center, 0.1f, true);
 	if (St.bRivalVisible && !St.bCloaked[0] && St.RivalDistanceM > 1.0)
 	{
-		P.Text(FString::Printf(TEXT("P2 %s %.0f M"), St.bRivalAhead ? TEXT("AHEAD") : TEXT("BEHIND"), St.RivalDistanceM), EGTUIFont::Mono, 18.0f, FVector2f(Cx, Pos.Y + 52.0f), GTFFUIPlayerColour(1), EGTUIAlign::Center, 0.04f);
+		P.Text(FString::Printf(TEXT("P2 %s %.0f M"), St.bRivalAhead ? TEXT("AHEAD") : TEXT("BEHIND"), St.RivalDistanceM), EGTUIFont::Mono, 20.0f, FVector2f(Cx, Pos.Y + 36.0f), GTFFUIPlayerColour(1), EGTUIAlign::Center, 0.04f);
 	}
-	if (St.LastTakenAgeS < 3.0 && St.LastTakenKind >= 0)
+	if (St.LastTakenAgeS < 3.0 && St.LastTakenKind != -1 && St.LastTakenBy >= 0)
 	{
-		const FString Toast = FString::Printf(TEXT("P%d: %s!"), St.LastTakenBy + 1, UTF8_TO_TCHAR(V::SabotageName(static_cast<V::ESabotage>(St.LastTakenKind))));
-		P.Text(Toast, EGTUIFont::Mono, 30.0f, FVector2f(Cx, Pos.Y - 44.0f), GTFFUIPlayerColour(St.LastTakenBy), EGTUIAlign::Center, 0.06f, true);
+		FString Toast;
+		if (St.LastTakenKind == -2) { Toast = FString::Printf(TEXT("P%d CRASHED  -%d"), St.LastTakenBy + 1, V::kCrashPenalty); }
+		else if (St.LastTakenKind == -3) { Toast = FString::Printf(TEXT("P%d OUT OF LIVES"), St.LastTakenBy + 1); }
+		else { Toast = FString::Printf(TEXT("P%d: %s!"), St.LastTakenBy + 1, UTF8_TO_TCHAR(V::SabotageName(static_cast<V::ESabotage>(St.LastTakenKind)))); }
+		P.Text(Toast, EGTUIFont::Mono, 30.0f, FVector2f(Cx, Pos.Y - 80.0f), GTFFUIPlayerColour(St.LastTakenBy), EGTUIAlign::Center, 0.06f, true);
 	}
+	}   // single view
+	const float PauseDx = St.bSplit ? 0.5f * (SplitCanvasW(P) - kDesignWidth) : 0.0f;
+	if (St.bPaused)
+	{
+		// The pause: everything is frozen, each pilot has their own column and cursor (stick up/down, B1 to choose; START resumes). The music is ducked to half.
+		P.FullBleed(WithAlpha(Hex(0x05080C), 0.62f));
+		P.Text(TEXT("PAUSED"), EGTUIFont::Display, 92.0f, FVector2f(0.5f * kDesignWidth + PauseDx, 150.0f), White, EGTUIAlign::Center, 0.04f, true);
+		static const TCHAR* Items[4] = { TEXT("RESUME"), TEXT("INVERT PITCH"), TEXT("RESTART BATTLE"), TEXT("EXIT TO MENU") };
+		for (int32 Who = 0; Who < 2; ++Who)
+		{
+			const FRgba Colour = GTFFUIPlayerColour(Who);
+			const float Px = (Who == 0 ? 330.0f : 1030.0f) + PauseDx;
+			P.Text(FString::Printf(TEXT("PLAYER %d"), Who + 1), EGTUIFont::Mono, 34.0f, FVector2f(Px + 130.0f, 290.0f), Colour, EGTUIAlign::Center, 0.08f, true);
+			for (int32 I = 0; I < 4; ++I)
+			{
+				const bool bSel = St.PauseCursor[Who] == I;
+				const FVector2f Ip(Px, 350.0f + 86.0f * static_cast<float>(I));
+				P.RoundRect(Ip, FVector2f(260.0f, 68.0f), 12.0f, WithAlpha(Hex(0x10161C), 0.92f), bSel ? Colour : WithAlpha(White, 0.25f), bSel ? 4.0f : 1.5f);
+				FString ItemLabel = Items[I];
+				if (I == 1) { ItemLabel += St.bInvert[Who] ? TEXT("  ON") : TEXT("  OFF"); }
+				P.Text(ItemLabel, EGTUIFont::Mono, 22.0f, FVector2f(Ip.X + 130.0f, Ip.Y + 20.0f), bSel ? Colour : White, EGTUIAlign::Center, 0.05f, bSel);
+			}
+		}
+		P.Text(TEXT("STICK: MOVE    BUTTON A: CHOOSE    START: RESUME"), EGTUIFont::Mono, 22.0f, FVector2f(0.5f * kDesignWidth + PauseDx, 880.0f), WithAlpha(White, 0.8f), EGTUIAlign::Center, 0.06f);
+	}
+}
+
+void FGTUIScreenKit::DrawVersusResult(float Rx0, float Rw)
+{
+	using namespace GTUI;
+	namespace V = GTArcade::Versus;
+	const V::FStatus& St = V::StatusRef();
+	const int32 Win = St.RoundWinner;
+	const FRgba WinColour = Win >= 0 ? GTFFUIPlayerColour(Win) : Amber;
+	constexpr float Y = 560.0f;
+	P.RoundRect(FVector2f(Rx0, Y), FVector2f(Rw, 360.0f), 18.0f, WithAlpha(Night, 0.86f), WinColour, 3.0f);
+	const FString Head = Win >= 0 ? FString::Printf(TEXT("PLAYER %d WINS!"), Win + 1) : FString(TEXT("DEAD HEAT"));
+	P.Text(Head, EGTUIFont::Display, 70.0f, FVector2f(Rx0 + 0.5f * Rw, Y + 14.0f), WinColour, EGTUIAlign::Center, 0.02f, true);
+	if (St.bElimination) { P.Text(Win >= 0 ? FString::Printf(TEXT("PLAYER %d OUT OF LIVES"), 2 - Win) : FString(), EGTUIFont::Mono, 24.0f, FVector2f(Rx0 + 0.5f * Rw, Y + 98.0f), WithAlpha(White, 0.8f), EGTUIAlign::Center, 0.05f); }
+	for (int32 Who = 0; Who < 2; ++Who)
+	{
+		const float Rx = Who == 0 ? Rx0 + 24.0f : Rx0 + Rw - 24.0f;
+		const EGTUIAlign Al = Who == 0 ? EGTUIAlign::Left : EGTUIAlign::Right;
+		P.Text(FString::Printf(TEXT("P%d"), Who + 1), EGTUIFont::Mono, 26.0f, FVector2f(Rx, Y + 140.0f), GTFFUIPlayerColour(Who), Al, 0.06f, true);
+		P.Text(FString::Printf(TEXT("%d"), St.Score[Who]), EGTUIFont::Display, 54.0f, FVector2f(Rx, Y + 172.0f), GTFFUIPlayerColour(Who), Al, 0.02f, true);
+		P.Text(FString::Printf(TEXT("%d/%d GATES  %d LIVES"), St.Gates[Who], St.GateTotal, St.Lives[Who]), EGTUIFont::Mono, 20.0f, FVector2f(Rx, Y + 236.0f), WithAlpha(White, 0.85f), Al, 0.04f);
+	}
+	FPrompt Rematch = ActionPrompt("confirm");
+	PromptPill(Rematch, TEXT("REMATCH"), FVector2f(Rx0 + 24.0f, Y + 288.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+	FPrompt Exit = ActionPrompt("back");
+	PromptPill(Exit, TEXT("EXIT"), FVector2f(Rx0 + 0.5f * Rw + 20.0f, Y + 288.0f), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
+}
+
+// ---- Versus Battle: split screen ---------------------------------------------------------------------------------------------------
+// Two viewports, each exactly half the window, full height, edge to edge (UGTArcadeVersusSubsystem makes the second local player and sets the layout). Each view's HUD is laid out for a
+// 960 x 1080 canvas; pilot 2's numbers are the snapshot's RivalLive. Over both: a thin translucent score bar at the top, a divider line and the shared minimap at the bottom centre.
+
+void FGTUIScreenKit::FlySplit()
+{
+	using namespace GTUI;
+	namespace V = GTArcade::Versus;
+	const FVector2f W = P.GetLocalSize();
+	const float FullW = SplitCanvasW(P);
+	for (int32 Who = 0; Who < 2; ++Who)
+	{
+		P.SetView(FVector2f(Who == 0 ? 0.0f : 0.5f * W.X, 0.0f), FVector2f(0.5f * W.X, W.Y), FVector2f(0.5f * FullW, kDesignHeight));
+		P.ClipBegin(FVector2f(0.0f, 0.0f), FVector2f(0.5f * FullW, kDesignHeight));
+		DrawSplitView(Who, Who == 0 ? S.Live : S.RivalLive);
+		P.ClipEnd();
+	}
+	P.SetView(FVector2f::ZeroVector, W, FVector2f(FullW, kDesignHeight));   // the whole window, no letterbox
+	P.Rect(FVector2f(0.5f * FullW - 2.0f, 0.0f), FVector2f(4.0f, kDesignHeight), WithAlpha(Night, 0.85f));   // the divider
+	P.Rect(FVector2f(0.5f * FullW - 0.75f, 0.0f), FVector2f(1.5f, kDesignHeight), WithAlpha(White, 0.55f));
+	DrawVersusMiniMap();
+	DrawVersusHud();   // the bar, and the pause over everything
+	P.ResetView();
+}
+
+void FGTUIScreenKit::DrawVersusSplitBar()
+{
+	using namespace GTUI;
+	namespace V = GTArcade::Versus;
+	const V::FStatus& St = V::StatusRef();
+	constexpr float BarW = 1180.0f, BarH = 58.0f;
+	const FVector2f Pos(0.5f * (SplitCanvasW(P) - BarW), 10.0f);
+	P.RoundRect(Pos, FVector2f(BarW, BarH), 12.0f, WithAlpha(Night, 0.52f), WithAlpha(White, 0.18f), 1.0f);
+	for (int32 Who = 0; Who < 2; ++Who)
+	{
+		const FRgba Colour = GTFFUIPlayerColour(Who);
+		const float Sx = Who == 0 ? Pos.X + 18.0f : Pos.X + BarW - 18.0f;
+		const EGTUIAlign Align = Who == 0 ? EGTUIAlign::Left : EGTUIAlign::Right;
+		const bool bJam = St.bJammed[Who];
+		const int32 Seed = static_cast<int32>(A.TimeSeconds * 12.0);
+		const FString Score = bJam ? FString::Printf(TEXT("%05d"), (Seed * 7919 + Who * 104729) % 99999) : FString::Printf(TEXT("%d"), St.Score[Who]);
+		P.Text(FString::Printf(TEXT("P%d"), Who + 1), EGTUIFont::Mono, 24.0f, FVector2f(Sx, Pos.Y + 14.0f), Colour, Align, 0.06f, true);
+		const float Off = Who == 0 ? 56.0f : -56.0f;
+		P.Text(Score, EGTUIFont::Mono, 34.0f, FVector2f(Sx + Off, Pos.Y + 9.0f), Colour, Align, 0.04f, true);
+		if (St.Crashes[Who] > 0) { P.Text(FString::Printf(TEXT("CRASH -%d"), St.Crashes[Who] * V::kCrashPenalty), EGTUIFont::Mono, 22.0f, FVector2f(Sx + Off * 4.6f, Pos.Y + 17.0f), Hex(0xFF6B6B), Align, 0.04f, true); }
+	}
+	const float Cx = Pos.X + 0.5f * BarW;
+	const int32 Sec = FMath::Max(0, FMath::FloorToInt(static_cast<float>(St.ElapsedS)));
+	P.Text(FString::Printf(TEXT("ROUND %d   %d:%02d"), FMath::Max(1, St.RoundNumber), Sec / 60, Sec % 60), EGTUIFont::Mono, 24.0f, FVector2f(Cx, Pos.Y + 15.0f), Hex(0xC8D3DC), EGTUIAlign::Center, 0.06f, true);
+}
+
+void FGTUIScreenKit::DrawSplitView(int32 Who, const FGTLiveFlight& L)
+{
+	using namespace GTUI;
+	namespace V = GTArcade::Versus;
+	const V::FStatus& St = V::StatusRef();
+	const float CW = 0.5f * SplitCanvasW(P);
+	const float CH = kDesignHeight;
+	const FRgba Colour = GTFFUIPlayerColour(Who);
+	const EGTAircraftId Aircraft = ResolveAircraft(S);
+	// A red edge while the terrain warning is up.
+	if (L.bImpactWarning)
+	{
+		const float I = Clamp01(static_cast<float>(L.ImpactIntensity));
+		P.RectOutline(FVector2f(3.0f, 3.0f), FVector2f(CW - 6.0f, CH - 6.0f), WithAlpha(Hex(0xFF3B30), 0.25f + 0.6f * I), 8.0f);
+		P.Text(L.bImpactWall ? TEXT("WALL") : TEXT("PULL UP"), EGTUIFont::Display, 64.0f, FVector2f(0.5f * CW, 230.0f), Hex(0xFF3B30), EGTUIAlign::Center, 0.04f, true);
+	}
+	// Lives: three aircraft; a lost life is grey and crossed out. Gates beside them.
+	for (int32 K = 0; K < V::kLives; ++K)
+	{
+		const bool bLost = K >= St.Lives[Who];
+		const float Ix = 24.0f + 40.0f * static_cast<float>(K), Iy = 84.0f;
+		const FRgba Ic = bLost ? Hex(0x6B747C) : Colour;
+		P.FillTriangle(FVector2f(Ix + 14.0f, Iy), FVector2f(Ix + 28.0f, Iy + 28.0f), FVector2f(Ix, Iy + 28.0f), Ic);
+		P.Rect(FVector2f(Ix + 12.0f, Iy + 18.0f), FVector2f(4.0f, 12.0f), Ic);
+		if (bLost) { P.Line(FVector2f(Ix - 4.0f, Iy + 32.0f), FVector2f(Ix + 32.0f, Iy - 4.0f), Hex(0xFF4D4D), 3.0f); P.Line(FVector2f(Ix - 4.0f, Iy - 4.0f), FVector2f(Ix + 32.0f, Iy + 32.0f), Hex(0xFF4D4D), 3.0f); }
+	}
+	if (L.bGates) { P.Text(FString::Printf(TEXT("GATES %d / %d"), L.GatesPassed, L.GatesTotal), EGTUIFont::Mono, 26.0f, FVector2f(CW - 24.0f, 86.0f), White, EGTUIAlign::Right, 0.05f, true); }
+	// What is happening to this pilot.
+	FString Status;
+	if (St.bDown[Who]) { Status = TEXT("CRASHED"); }
+	else if (St.bFinished[Who]) { Status = TEXT("FINISHED"); }
+	else if (St.bBlinkOff[Who]) { Status = TEXT("BACK IN"); }
+	if (St.bJammed[Who]) { Status += TEXT("  JAMMED"); }
+	if (St.bSqueezed[Who]) { Status += TEXT("  SQUEEZED"); }
+	if (St.bCloaked[Who]) { Status += TEXT("  BLIND"); }
+	if (!Status.IsEmpty()) { P.Text(Status, EGTUIFont::Display, 54.0f, FVector2f(0.5f * CW, 380.0f), St.bDown[Who] ? Hex(0xFF6B6B) : Colour, EGTUIAlign::Center, 0.04f, true); }
+	if (St.LastTakenAgeS < 3.0 && St.LastTakenKind != -1 && St.LastTakenBy == Who)
+	{
+		FString Toast;
+		if (St.LastTakenKind == -2) { Toast = FString::Printf(TEXT("CRASHED  -%d"), V::kCrashPenalty); }
+		else if (St.LastTakenKind == -3) { Toast = TEXT("OUT OF LIVES"); }
+		else { Toast = FString::Printf(TEXT("%s!"), UTF8_TO_TCHAR(V::SabotageName(static_cast<V::ESabotage>(St.LastTakenKind)))); }
+		P.Text(Toast, EGTUIFont::Mono, 34.0f, FVector2f(0.5f * CW, 320.0f), Colour, EGTUIAlign::Center, 0.06f, true);
+	}
+	// Gate points.
+	if (L.LastGateEvent != 0 && L.LastGateEventAgeSeconds < 1.4)
+	{
+		const float Fade = 1.0f - Clamp01(static_cast<float>(L.LastGateEventAgeSeconds / 1.4));
+		if (L.LastGateEvent > 0) { P.Text(FString::Printf(TEXT("+%d%s"), L.LastGatePoints, L.bLastGateBullseye ? TEXT("  BULLSEYE") : TEXT("")), EGTUIFont::Mono, 40.0f, FVector2f(0.5f * CW, 520.0f - 30.0f * (1.0f - Fade)), WithAlpha(Amber, Fade), EGTUIAlign::Center, 0.05f, true); }
+		else { P.Text(TEXT("GATE MISSED"), EGTUIFont::Mono, 34.0f, FVector2f(0.5f * CW, 520.0f), WithAlpha(Hex(0xFF6B6B), Fade), EGTUIAlign::Center, 0.05f, true); }
+	}
+	// The next gate: corner brackets when it is in view, an edge arrow when it is not. The NDC is over this view's own width and height.
+	if (L.bGates && L.NextGateIndex >= 0)
+	{
+		const FVector2f Target(0.5f * CW + static_cast<float>(L.NextGateNdcX) * 0.5f * CW, 0.5f * CH - static_cast<float>(L.NextGateNdcY) * 0.5f * CH);
+		const FString NextLabel = FString::Printf(TEXT("NEXT %d M"), FMath::RoundToInt(static_cast<float>(L.NextGateDistanceM)));
+		const float MinX = 90.0f, MaxX = CW - 90.0f, MinY = 190.0f, MaxY = CH - 230.0f;
+		const bool bInView = !L.bNextGateMarker && Target.X >= MinX && Target.X <= MaxX && Target.Y >= MinY && Target.Y <= MaxY;
+		if (bInView)
+		{
+			const float D = static_cast<float>(FMath::Max(0.0, L.NextGateDistanceM));
+			const float Wd = FMath::Clamp(220.0f - D * 0.5f, 100.0f, 210.0f), Ht = 0.8f * Wd, Arm = 30.0f;
+			for (int32 Sx = -1; Sx <= 1; Sx += 2)
+			{
+				for (int32 Sy = -1; Sy <= 1; Sy += 2)
+				{
+					const FVector2f Corner = Target + FVector2f(static_cast<float>(Sx) * 0.5f * Wd, static_cast<float>(Sy) * 0.5f * Ht);
+					const FVector2f AX = Corner - FVector2f(static_cast<float>(Sx) * Arm, 0.0f), AY = Corner - FVector2f(0.0f, static_cast<float>(Sy) * Arm);
+					P.Line(Corner, AX, WithAlpha(Night, 0.55f), 7.0f); P.Line(Corner, AY, WithAlpha(Night, 0.55f), 7.0f);
+					P.Line(Corner, AX, Amber, 4.0f); P.Line(Corner, AY, Amber, 4.0f);
+				}
+			}
+			P.Text(NextLabel, EGTUIFont::Mono, 26.0f, FVector2f(Target.X, Target.Y + 0.5f * Ht + 10.0f), Amber, EGTUIAlign::Center, 0.04f, true);
+		}
+		else
+		{
+			FVector2f Dir(static_cast<float>(L.NextGateNdcX) * 0.5f * CW, static_cast<float>(-L.NextGateNdcY) * 0.5f * CH);
+			Dir /= FMath::Max(1.0f, Dir.Size());
+			const FVector2f Pos(FMath::Clamp(Target.X, MinX, MaxX), FMath::Clamp(Target.Y, MinY, MaxY));
+			const FVector2f Perp(-Dir.Y, Dir.X);
+			P.FillTriangle(Pos + Dir * 28.0f, Pos - Dir * 14.0f + Perp * 22.0f, Pos - Dir * 14.0f - Perp * 22.0f, WithAlpha(Amber, 0.95f));
+			const bool bRight = Pos.X < 0.5f * CW;
+			P.Text(NextLabel, EGTUIFont::Mono, 26.0f, FVector2f(Pos.X + (bRight ? 42.0f : -42.0f), Pos.Y - 14.0f), Amber, bRight ? EGTUIAlign::Left : EGTUIAlign::Right, 0.04f, true);
+		}
+	}
+	// Bottom: the boost bar and altitude and speed.
+	if (L.bBoostEnabled)
+	{
+		constexpr float BW = 300.0f;
+		const FVector2f Bp(0.5f * (CW - BW), CH - 118.0f);
+		P.Rect(Bp, FVector2f(BW, 8.0f), WithAlpha(White, 0.2f));
+		P.Rect(Bp, FVector2f(BW * Clamp01(static_cast<float>(L.BoostEnergy)), 8.0f), L.bBoostLocked ? Hex(0xFF6B6B) : (L.bBoostActive ? Amber : Hex(0x59FF8C)));
+	}
+	{
+		const bool bMulti = (Aircraft == EGTAircraftId::Lantern || Aircraft == EGTAircraftId::Moth || Aircraft == EGTAircraftId::Wren);
+		const FString Alt = Aircraft == EGTAircraftId::Nightjar ? FString(TEXT("ALT ")) + UTF8_TO_TCHAR(GTArcade::FeetText(L.AltitudeM).c_str()) : FString::Printf(TEXT("ALT %d M"), FMath::RoundToInt(static_cast<float>(L.AltitudeM)));
+		const FString Speed = bMulti ? FString::Printf(TEXT("%d M/S"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps)))) : FString::Printf(TEXT("%d KTS"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps * 1.94384449))));
+		constexpr float PW = 400.0f, PH = 52.0f;
+		const FVector2f Pp(0.5f * (CW - PW), CH - 96.0f);
+		P.RoundRect(Pp, FVector2f(PW, PH), 12.0f, WithAlpha(Night, 0.55f), WithAlpha(White, 0.2f), 1.0f);
+		P.Text(Alt + TEXT("   ") + Speed, EGTUIFont::Mono, 28.0f, FVector2f(Pp.X + 0.5f * PW, Pp.Y + 10.0f), White, EGTUIAlign::Center, 0.05f, true);
+	}
+}
+
+void FGTUIScreenKit::DrawVersusMiniMap()
+{
+	using namespace GTUI;
+	namespace V = GTArcade::Versus;
+	const V::FStatus& St = V::StatusRef();
+	const float Radius = 92.0f;
+	const FVector2f Ctr(0.5f * SplitCanvasW(P), kDesignHeight - Radius - 18.0f);
+	P.Dot(Ctr, Radius + 4.0f, WithAlpha(Night, 0.92f));
+	P.Dot(Ctr, Radius, WithAlpha(Hex(0x142029), 0.88f));
+	P.Circle(Ctr, Radius, WithAlpha(White, 0.7f), 2.0f);
+	float SumX = 0.0f, SumY = 0.0f; int32 N = 0;
+	const auto Add = [&](float X0, float Y0) { SumX += X0; SumY += Y0; ++N; };
+	for (size_t I = 0; I + 1 < St.RouteXY.size(); I += 2) { Add(St.RouteXY[I], St.RouteXY[I + 1]); }
+	for (int32 Who = 0; Who < 2; ++Who) { Add(St.PilotXY[Who][0], St.PilotXY[Who][1]); }
+	if (N == 0) { return; }
+	const FVector2f Mid(SumX / N, SumY / N);
+	float MaxD = 50.0f;
+	for (size_t I = 0; I + 1 < St.RouteXY.size(); I += 2) { MaxD = FMath::Max(MaxD, FVector2f(St.RouteXY[I] - Mid.X, St.RouteXY[I + 1] - Mid.Y).Size()); }
+	for (int32 Who = 0; Who < 2; ++Who) { MaxD = FMath::Max(MaxD, FVector2f(St.PilotXY[Who][0] - Mid.X, St.PilotXY[Who][1] - Mid.Y).Size()); }
+	const float Fit = (Radius - 16.0f) / MaxD;
+	const auto ToPanel = [&](float X0, float Y0) { return FVector2f(Ctr.X + (X0 - Mid.X) * Fit, Ctr.Y - (Y0 - Mid.Y) * Fit); };
+	TArray<FVector2f> Line;
+	for (size_t I = 0; I + 1 < St.RouteXY.size(); I += 2) { Line.Add(ToPanel(St.RouteXY[I], St.RouteXY[I + 1])); }
+	if (Line.Num() > 1) { P.Poly(Line, WithAlpha(White, 0.4f), 2.0f); }
+	for (const FVector2f& G : Line) { P.Dot(G, 2.5f, WithAlpha(White, 0.75f)); }
+	for (int32 Who = 0; Who < 2; ++Who)
+	{
+		const FRgba Col = St.bDown[Who] ? Hex(0x6B747C) : GTFFUIPlayerColour(Who);
+		const FVector2f C0 = ToPanel(St.PilotXY[Who][0], St.PilotXY[Who][1]);
+		const float H = St.PilotHeadingDeg[Who] * 0.0174532925f;
+		const FVector2f Dir(FMath::Sin(H), -FMath::Cos(H));
+		const FVector2f Side(-Dir.Y, Dir.X);
+		P.FillTriangle(C0 + Dir * 11.0f, C0 - Dir * 7.0f + Side * 7.0f, C0 - Dir * 7.0f - Side * 7.0f, Col);
+	}
+}
+
+// ---- Versus Battle: the win screen ---------------------------------------------------------------------------------------------------
+// Full screen over the orbit camera on the winner (Arcade/GTArcadeVersus.h WinCamPose): no scrim, only a shade at the top and bottom for the text.
+
+void FGTUIScreenKit::DrawVersusWinScreen()
+{
+	using namespace GTUI;
+	namespace V = GTArcade::Versus;
+	const V::FStatus& St = V::StatusRef();
+	const int32 Win = St.RoundWinner;
+	const FRgba WinColour = Win >= 0 ? GTFFUIPlayerColour(Win) : Amber;
+	const float Cx = 0.5f * kDesignWidth;
+	P.Gradient(FVector2f(-400.0f, -200.0f), FVector2f(kDesignWidth + 800.0f, 560.0f), WithAlpha(Night, 0.78f), WithAlpha(Night, 0.0f), true);
+	P.Gradient(FVector2f(-400.0f, 700.0f), FVector2f(kDesignWidth + 800.0f, 700.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.88f), true);
+	const FString Head = Win >= 0 ? FString::Printf(TEXT("PLAYER %d WINS!"), Win + 1) : FString(TEXT("DEAD HEAT"));
+	P.Text(Head, EGTUIFont::Display, 150.0f, FVector2f(Cx, 60.0f), WinColour, EGTUIAlign::Center, 0.03f, true);
+	if (St.bElimination && Win >= 0) { P.Text(FString::Printf(TEXT("PLAYER %d OUT OF LIVES"), 2 - Win), EGTUIFont::Mono, 32.0f, FVector2f(Cx, 232.0f), WithAlpha(White, 0.9f), EGTUIAlign::Center, 0.06f, true); }
+	for (int32 Who = 0; Who < 2; ++Who)
+	{
+		const float Px = Who == 0 ? Cx - 420.0f : Cx + 420.0f;
+		const FRgba Col = GTFFUIPlayerColour(Who);
+		P.Text(FString::Printf(TEXT("PLAYER %d"), Who + 1), EGTUIFont::Mono, 30.0f, FVector2f(Px, 760.0f), Col, EGTUIAlign::Center, 0.08f, true);
+		P.Text(FString::Printf(TEXT("%d"), St.Score[Who]), EGTUIFont::Display, 96.0f, FVector2f(Px, 800.0f), Col, EGTUIAlign::Center, 0.02f, true);
+		P.Text(FString::Printf(TEXT("%d / %d GATES    %d LIVES    %d CRASHES"), St.Gates[Who], St.GateTotal, St.Lives[Who], St.Crashes[Who]), EGTUIFont::Mono, 24.0f, FVector2f(Px, 912.0f), WithAlpha(White, 0.9f), EGTUIAlign::Center, 0.04f, true);
+	}
+	FPrompt Rematch = ActionPrompt("confirm");
+	PromptPill(Rematch, TEXT("REMATCH"), FVector2f(Cx - 330.0f, 970.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+	FPrompt Exit = ActionPrompt("back");
+	PromptPill(Exit, TEXT("EXIT"), FVector2f(Cx + 100.0f, 970.0f), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
 }

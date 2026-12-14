@@ -129,70 +129,158 @@ void AGTGateRingsActor::BuildPickups(const std::vector<GTArcade::PowerUps::FPick
 	PickupLocal.Reset();
 	PickupKind.Reset();
 	PickupTaken.Reset();
+	PickupTakenAt.Reset();
 	if (Frames.IsEmpty()) { return; }   // the origin is the first gate's
 	for (const GTArcade::PowerUps::FPickup& P : Pickups)
 	{
 		PickupLocal.Add(Mapper.CoreToWorld(P.CentreM) - Origin);
 		PickupKind.Add(static_cast<uint8>(P.Kind));
 		PickupTaken.Add(0);
+		PickupTakenAt.Add(-1.0);
 	}
 }
 
 void AGTGateRingsActor::ApplyPickups(const GTArcade::PowerUps::FTracker& Tracker)
 {
-	for (int32 I = 0; I < PickupTaken.Num(); ++I) { PickupTaken[I] = Tracker.IsTaken(static_cast<size_t>(I)) ? 1 : 0; }
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	for (int32 I = 0; I < PickupTaken.Num(); ++I)
+	{
+		const uint8 Taken = Tracker.IsTaken(static_cast<size_t>(I)) ? 1 : 0;
+		if (Taken && !PickupTaken[I]) { PickupTakenAt[I] = Now; }   // the flash starts now
+		if (!Taken) { PickupTakenAt[I] = -1.0; }
+		PickupTaken[I] = Taken;
+	}
 }
 
-void AGTGateRingsActor::AppendPickups(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocalCm, double Now, bool bOverview) const
+void AGTGateRingsActor::AppendPickups(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocalCm, const FVector& AircraftLocalCm, double Now, bool bOverview) const
 {
+	using GTArcade::PowerUps::EKind;
+	const auto KindColour = [](uint8 K)
+	{
+		switch (static_cast<EKind>(K))
+		{
+		case EKind::Boost: return FLinearColor(0.35f, 1.0f, 0.55f);    // green
+		case EKind::Double: return FLinearColor(1.0f, 0.35f, 0.9f);    // magenta
+		case EKind::Wide: return FLinearColor(0.35f, 0.8f, 1.0f);      // sky blue
+		default: return FLinearColor(1.0f, 0.82f, 0.2f);               // gold
+		}
+	};
 	for (int32 I = 0; I < PickupLocal.Num(); ++I)
 	{
-		if (PickupTaken[I]) { continue; }
-		FLinearColor Base(1.0f, 0.85f, 0.2f);   // CASH (gold)
-		if (PickupKind[I] == static_cast<uint8>(GTArcade::PowerUps::EKind::Boost)) { Base = FLinearColor(0.2f, 1.0f, 0.45f); }
-		else if (PickupKind[I] == static_cast<uint8>(GTArcade::PowerUps::EKind::Double)) { Base = FLinearColor(1.0f, 0.35f, 0.9f); }
-		else if (PickupKind[I] == static_cast<uint8>(GTArcade::PowerUps::EKind::Wide)) { Base = FLinearColor(0.3f, 0.8f, 1.0f); }
-		const float A = bOverview ? 0.35f : 0.9f;
-		const FVector C = PickupLocal[I] + FVector(0.0, 0.0, 120.0 * FMath::Sin(Now * 2.0 + I));   // bobs 1.2 m
+		const FLinearColor Base = KindColour(PickupKind[I]);
+		if (PickupTaken[I])
+		{
+			// The pickup flash: the gate-pass burst (expanding rings round the aircraft, GTCue::BurstFrame) in the pickup's colour, one more ring than a plain pass.
+			const double Age = PickupTakenAt[I] >= 0.0 ? Now - PickupTakenAt[I] : -1.0;
+			if (Age < 0.0 || bOverview) { continue; }
+			FGateFrame Around;
+			Around.CentreLocal = AircraftLocalCm;
+			Around.Frame = FQuat::Identity;
+			for (int32 K = 0; K < 4; ++K)
+			{
+				const GTCue::FBurstFrame F = GTCue::BurstFrame(Age, K);
+				if (F.Alpha <= 0.01f) { continue; }
+				AppendFlatRing(Vertices, Indices, Around, 0.9 + 1.7 * (F.RadiusScale - 0.2), 0.1, ToColour(Base.R, Base.G, Base.B, FMath::Min(1.0f, 0.95f * F.Alpha)), 96);
+			}
+			continue;
+		}
+		const float A = bOverview ? 0.4f : 1.0f;
+		const double Bob = 50.0 * FMath::Sin(Now * 2.0 + I);
+		const FVector C = PickupLocal[I] + FVector(0.0, 0.0, Bob);
 		const double Spin = Now * 1.6 + I;
-		const double S = 800.0;   // 8 m octahedron radius
-		const FVector Dir(FMath::Cos(Spin), FMath::Sin(Spin), 0.0), Side(-FMath::Sin(Spin), FMath::Cos(Spin), 0.0);
-		const FVector3f Top(C + FVector(0, 0, S * 1.3)), Bottom(C - FVector(0, 0, S * 1.3));
-		const FVector3f Eq[4] = { FVector3f(C + Dir * S), FVector3f(C + Side * S), FVector3f(C - Dir * S), FVector3f(C - Side * S) };
-		const FColor Bright = ToColour(Base.R, Base.G, Base.B, A);
-		const FColor Dim = ToColour(Base.R * 0.7f, Base.G * 0.7f, Base.B * 0.7f, A * 0.55f);
-		const auto Tri = [&](const FVector3f& P0, const FVector3f& P1, const FVector3f& P2, const FColor& C0, const FColor& C1, const FColor& C2)
+		const FVector Dir(FMath::Cos(Spin), FMath::Sin(Spin), 0.0), Side(-FMath::Sin(Spin), FMath::Cos(Spin), 0.0), Up(0.0, 0.0, 1.0);
+		const double S = 260.0;   // base size, cm (a 2.6 m icon, the pickup itself still counts within 16 m)
+		const double Dist = FVector::Dist(C, CameraLocalCm);
+		const double LineW = FMath::Clamp(Dist * 0.0016, 9.0, 55.0);   // edge half-width in cm: thin, grows slowly with distance so it never vanishes
+		const FColor Face = ToColour(Base.R * 0.55f, Base.G * 0.55f, Base.B * 0.55f, A * 0.42f);
+		const FColor Edge = ToColour(Base.R, Base.G, Base.B, A);
+		const FColor EdgeClear = ToColour(Base.R, Base.G, Base.B, 0.0f);
+		const auto P = [&](double X, double Y, double Z) { return C + Dir * X + Side * Y + Up * Z; };
+		const auto Tri = [&](const FVector& P0, const FVector& P1, const FVector& P2)
 		{
 			const uint32 First = static_cast<uint32>(Vertices.Num());
 			FGTCueVertex V;
-			V.Position = P0; V.Color = C0; Vertices.Add(V);
-			V.Position = P1; V.Color = C1; Vertices.Add(V);
-			V.Position = P2; V.Color = C2; Vertices.Add(V);
-			Indices.Append({First, First + 1, First + 2, First, First + 2, First + 1});   // both faces, the material is unlit
+			V.Position = FVector3f(P0); V.Color = Face; Vertices.Add(V);
+			V.Position = FVector3f(P1); V.Color = Face; Vertices.Add(V);
+			V.Position = FVector3f(P2); V.Color = Face; Vertices.Add(V);
+			Indices.Append({First, First + 1, First + 2, First, First + 2, First + 1});
 		};
-		for (int32 K = 0; K < 4; ++K)
+		// An edge is a bright line with soft (anti-aliased) sides, a camera-facing strip.
+		const auto EdgeLine = [&](const FVector& P0, const FVector& P1)
 		{
-			Tri(Top, Eq[K], Eq[(K + 1) % 4], Bright, Dim, Dim);
-			Tri(Bottom, Eq[K], Eq[(K + 1) % 4], Bright, Dim, Dim);
-		}
-		// Two flat rings round it (a horizontal one, and one tilted), and a thin beam of crossed quads reaching up so it can be found from far away.
+			const FVector Along = P1 - P0;
+			const FVector ToCam = CameraLocalCm - (P0 + P1) * 0.5;
+			const FVector N = FVector::CrossProduct(Along, ToCam).GetSafeNormal() * LineW;
+			const uint32 First = static_cast<uint32>(Vertices.Num());
+			FGTCueVertex V;
+			V.Position = FVector3f(P0 - N); V.Color = EdgeClear; Vertices.Add(V);
+			V.Position = FVector3f(P1 - N); V.Color = EdgeClear; Vertices.Add(V);
+			V.Position = FVector3f(P0); V.Color = Edge; Vertices.Add(V);
+			V.Position = FVector3f(P1); V.Color = Edge; Vertices.Add(V);
+			V.Position = FVector3f(P0 + N); V.Color = EdgeClear; Vertices.Add(V);
+			V.Position = FVector3f(P1 + N); V.Color = EdgeClear; Vertices.Add(V);
+			Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3, First + 2, First + 3, First + 4, First + 4, First + 3, First + 5});
+		};
+		// A bipyramid (4 sides): Top/Bottom points, an equator of Radius, centred at Centre.
+		const auto Bipyramid = [&](double Cy, double Radius, double Height)
+		{
+			const FVector Tp = P(0, Cy, Height), Bt = P(0, Cy, -Height);
+			const FVector Eq[4] = { P(Radius, Cy, 0), P(0, Cy + Radius, 0), P(-Radius, Cy, 0), P(0, Cy - Radius, 0) };
+			for (int32 K = 0; K < 4; ++K)
+			{
+				Tri(Tp, Eq[K], Eq[(K + 1) % 4]);
+				Tri(Bt, Eq[K], Eq[(K + 1) % 4]);
+				EdgeLine(Tp, Eq[K]); EdgeLine(Bt, Eq[K]); EdgeLine(Eq[K], Eq[(K + 1) % 4]);
+			}
+		};
 		FGateFrame Flat;
 		Flat.CentreLocal = C;
-		Flat.Frame = FQuat::FindBetweenNormals(FVector::XAxisVector, FVector::ZAxisVector);   // ring axis (local X) straight up
-		AppendFlatRing(Vertices, Indices, Flat, 14.0, 0.7, ToColour(Base.R, Base.G, Base.B, A));
-		Flat.Frame = FQuat::FindBetweenNormals(FVector::XAxisVector, (Dir * 0.8 + FVector::ZAxisVector * 0.6).GetSafeNormal());   // a tilted ring that turns with the icon
-		AppendFlatRing(Vertices, Indices, Flat, 11.0, 0.5, ToColour(Base.R, Base.G, Base.B, A * 0.7f));
-		const FColor BeamTop(Bright.R, Bright.G, Bright.B, 0);
-		const FColor BeamBase(Bright.R, Bright.G, Bright.B, static_cast<uint8>(Bright.A * 0.35f));
+		const double RingW = FMath::Clamp(Dist * 0.0000016, 0.05, 0.22);
+		switch (static_cast<EKind>(PickupKind[I]))
+		{
+		case EKind::Boost:   // a tall arrowhead: speed
+			Bipyramid(0.0, 0.62 * S, 1.9 * S);
+			break;
+		case EKind::Double:  // two diamonds side by side: times two
+			Bipyramid(-0.78 * S, 0.5 * S, 1.2 * S);
+			Bipyramid(0.78 * S, 0.5 * S, 1.2 * S);
+			break;
+		case EKind::Wide:    // a wide flat diamond with a ring round it: bigger gates
+			Bipyramid(0.0, 1.9 * S, 0.65 * S);
+			Flat.Frame = FQuat::FindBetweenNormals(FVector::XAxisVector, FVector::ZAxisVector);
+			AppendFlatRing(Vertices, Indices, Flat, 2.6 * S / 100.0, RingW, Edge, 96);
+			break;
+		default:             // CASH: a coin, a 12-sided disc standing on its edge
+		{
+			const int32 N = 12;
+			const double Rad = 1.05 * S, Half = 0.16 * S;
+			for (int32 K = 0; K < N; ++K)
+			{
+				const double A0 = 2.0 * PI * K / N, A1 = 2.0 * PI * (K + 1) / N;
+				const FVector F0 = P(Half, Rad * FMath::Cos(A0), Rad * FMath::Sin(A0)), F1 = P(Half, Rad * FMath::Cos(A1), Rad * FMath::Sin(A1));
+				const FVector B0 = P(-Half, Rad * FMath::Cos(A0), Rad * FMath::Sin(A0)), B1 = P(-Half, Rad * FMath::Cos(A1), Rad * FMath::Sin(A1));
+				Tri(P(Half, 0, 0), F0, F1);
+				Tri(P(-Half, 0, 0), B0, B1);
+				Tri(F0, B0, F1); Tri(F1, B0, B1);
+				EdgeLine(F0, F1); EdgeLine(B0, B1); EdgeLine(F0, B0);
+			}
+			break;
+		}
+		}
+		// A halo ring round every kind (thin, 96 segments) and a faint beam so one can be found from far away.
+		Flat.Frame = FQuat::FindBetweenNormals(FVector::XAxisVector, FVector::ZAxisVector);
+		AppendFlatRing(Vertices, Indices, Flat, 3.6 * S / 100.0, RingW, ToColour(Base.R, Base.G, Base.B, A * 0.8f), 96);
+		const FColor BeamTop(Edge.R, Edge.G, Edge.B, 0);
+		const FColor BeamBase(Edge.R, Edge.G, Edge.B, static_cast<uint8>(Edge.A * 0.22f));
 		for (int32 K = 0; K < 2; ++K)
 		{
-			const FVector Across = (K == 0 ? FVector::XAxisVector : FVector::YAxisVector) * 90.0;
+			const FVector Across = (K == 0 ? FVector::XAxisVector : FVector::YAxisVector) * 35.0;
 			const uint32 First = static_cast<uint32>(Vertices.Num());
 			FGTCueVertex V;
 			V.Position = FVector3f(C - Across); V.Color = BeamBase; Vertices.Add(V);
 			V.Position = FVector3f(C + Across); V.Color = BeamBase; Vertices.Add(V);
-			V.Position = FVector3f(C - Across + FVector(0, 0, 9000.0)); V.Color = BeamTop; Vertices.Add(V);
-			V.Position = FVector3f(C + Across + FVector(0, 0, 9000.0)); V.Color = BeamTop; Vertices.Add(V);
+			V.Position = FVector3f(C - Across + FVector(0, 0, 6000.0)); V.Color = BeamTop; Vertices.Add(V);
+			V.Position = FVector3f(C + Across + FVector(0, 0, 6000.0)); V.Color = BeamTop; Vertices.Add(V);
 			Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
 		}
 	}
@@ -255,16 +343,17 @@ void AGTGateRingsActor::AppendRing(TArray<FGTCueVertex>& Vertices, TArray<uint32
 	}
 }
 
-void AGTGateRingsActor::AppendFlatRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusM, double WidthM, const FColor& Colour) const
+void AGTGateRingsActor::AppendFlatRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusM, double WidthM, const FColor& Colour, int32 Segments) const
 {
+	const int32 Seg = Segments > 0 ? Segments : GTRingSegments;
 	const double R = RadiusM * 100.0;
 	const double W = WidthM * 100.0;
 	const FColor Clear(Colour.R, Colour.G, Colour.B, 0);
 	const auto Point = [&](double Radial, double Angle) { return FVector3f(Gate.CentreLocal + Gate.Frame.RotateVector(FVector(0.0, Radial * FMath::Cos(Angle), Radial * FMath::Sin(Angle)))); };
-	for (int32 K = 0; K < GTRingSegments; ++K)
+	for (int32 K = 0; K < Seg; ++K)
 	{
-		const double A0 = 2.0 * PI * K / GTRingSegments;
-		const double A1 = 2.0 * PI * (K + 1) / GTRingSegments;
+		const double A0 = 2.0 * PI * K / Seg;
+		const double A1 = 2.0 * PI * (K + 1) / Seg;
 		const uint32 First = static_cast<uint32>(Vertices.Num());
 		FGTCueVertex V;
 		V.Position = Point(R - W, A0); V.Color = Clear; Vertices.Add(V);
@@ -610,8 +699,8 @@ void AGTGateRingsActor::Tick(float DeltaSeconds)
 				const float Near = I == Next ? 1.0f : 0.45f;
 				const float BA = FMath::Min(1.0f, 0.95f * Near * NearFade * (0.8f + 0.2f * Pulse));
 				const FColor Mint = ToColour(0.35f, 1.0f, 0.65f, BA);
-				AppendFlatRing(Vertices, Indices, Gate, Gate.RadiusM * GTGateConstants::BullseyeFraction, FMath::Max(0.5, Gate.RadiusM * 0.06), Mint);
-				AppendFlatRing(Vertices, Indices, Gate, FMath::Max(0.9, Gate.RadiusM * 0.05), FMath::Max(0.25, Gate.RadiusM * 0.03), Mint);
+				AppendFlatRing(Vertices, Indices, Gate, Gate.RadiusM * GTGateConstants::BullseyeFraction, FMath::Max(0.22, Gate.RadiusM * 0.022), Mint, 160);   // thin, 160 segments: a crisp circle
+				AppendFlatRing(Vertices, Indices, Gate, FMath::Max(0.8, Gate.RadiusM * 0.045), FMath::Max(0.2, Gate.RadiusM * 0.02), Mint, 64);
 			}
 			// The last gate carries four pips that light as you close on it (the four inputs of the scan that follows, without saying which).
 			if (!bOverview && !bFinaleAerial && I == Frames.Num() - 1 && Frames.Num() >= 2 && States[I] == GTCue::kGateOpen && (I == Next || I == Hint))
@@ -638,7 +727,7 @@ void AGTGateRingsActor::Tick(float DeltaSeconds)
 			}
 		}
 	}
-	if (bGatesDrawn) { AppendPickups(Vertices, Indices, CameraLocation - Origin, Now, bOverview); }
+	if (bGatesDrawn) { AppendPickups(Vertices, Indices, CameraLocation - Origin, AircraftLocal, Now, bOverview); }
 	// ARCADE (EASY missions): the chevron stream from the active gate to the next one in the sequence.
 	if (bChevronTrail && bGatesDrawn && !bOverview && Next != INDEX_NONE && Next >= 0 && Next < Frames.Num() && Hint != INDEX_NONE && Hint >= 0 && Hint < Frames.Num() && Hint != Next)
 	{

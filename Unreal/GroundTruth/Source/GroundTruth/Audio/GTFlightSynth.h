@@ -23,7 +23,7 @@ namespace GTFlightAudio
 		Count
 	};
 
-	enum class EEngine : uint8 { None, SmallRotor, LargeRotor, Prop, Jet };
+	enum class EEngine : uint8 { None, SmallRotor, LargeRotor, Prop, Jet, PropLegacy };   // PropLegacy: the original PETREL buzz, kept only for the audition renders (Tools/audio_audition)
 
 	struct FEngineState
 	{
@@ -43,6 +43,11 @@ namespace GTFlightAudio
 		float Duck = 0.f;
 		float SubBass = 0.f;
 		float Creak = 0.f;
+		// ANTIPODE engine sound by Mach: transonic rumble, supersonic roar, hypersonic drone (0..1) and the jet tone's pitch multiplier (1 = as authored).
+		float Rumble = 0.f;
+		float Roar = 0.f;
+		float Drone = 0.f;
+		float Pitch = 1.f;
 	};
 
 	class GROUNDTRUTH_API FSynth
@@ -119,6 +124,9 @@ namespace GTFlightAudio
 		float EngineFilter[5] = {};
 		/** Control-rate engine coefficients. */
 		float EngineHz = 0.f;
+		/** PETREL's propeller: the spooled power (the shaft cannot change speed as fast as the stick), a slow rpm wobble, a twin-blade clock and the output low-pass. */
+		float PropPower = 0.f, PropWobble = 0.f, PropLp[2] = {}, PropLpCoef = 0.f;
+		double PropClock = 0.0;
 		float NoiseCoef[4] = {};
 		float NoiseNorm[4] = {};
 		// [Gemini GEM-AUDIO] Bandpass (high LP minus low LP) for G-load aero roar + LP for low-AGL ground rush.
@@ -134,6 +142,7 @@ namespace GTFlightAudio
 		double HyperPhase[3] = {};
 		double SubPhase = 0.0;
 		double CreakPhase = 0.0;
+		double DronePhase = 0.0, DronePhase2 = 0.0, RumblePhase = 0.0;
 		float DuckFilter = 0.f;
 		float DuckCoef = 1.f;
 		float CreakEnv = 0.f;

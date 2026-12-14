@@ -102,6 +102,12 @@ private:
 	struct FBed { GTAudio::FPcmPtr Pcm; float Gain = 0.45f; };
 	TMap<FString, FBed> MissionBeds;   // music.missions: action track by mission id or aircraft name (upper case); else the "flight" bed
 	FBed FlightNow;                    // the action track picked for the current mission (swapped only while the flight bed is silent)
+	// ARCADE Free Fly place music (Arcade/GTArcadeFreeFlyMusic.h): the chosen place's track is decoded on a worker thread once the Drop begins, then replaces the mission track.
+	FString FreeFlyWantedPlace;        // the place whose track is wanted now (empty outside Free Fly)
+	FString FreeFlyLoadingPlace;       // the place a decode is running for
+	FString FreeFlyReadyPlace;         // the place FreeFlyBed holds
+	FBed FreeFlyBed;
+	TFuture<GTAudio::FPcmPtr> FreeFlyFuture;
 	// Title screen and launch (2026-11-29): music.title "mission" (default) = the Wall plays the mission track, muffled by this low-pass, which sweeps open at the
 	// Launch; "menu" = the Wall plays the calm menu bed and only the entrance into the flight is filtered. music.lowpass sets the cutoffs and times.
 	bool bTitleIsMission = true;

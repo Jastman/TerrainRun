@@ -1,5 +1,7 @@
 #include "UI/GTUIScreenKit.h"
 #include "Arcade/GTArcadeTitle.h"
+#include "Arcade/GTArcadeLoadingLines.h"
+#include "Arcade/GTArcadeLocations.h"
 
 // The world loading screen, the LAUNCH beat (pre-flight, then 3-2-1) and the MISSION START banner. Same rules as the other screens:
 // design pixels on 1920 x 1080, content between y = 54 and y = 940, text 22 px or larger, no disclaimer copy.
@@ -111,17 +113,28 @@ void FGTUIScreenKit::Loading()
 		P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(1180.0f, 1080.0f), WithAlpha(Night, 0.55f), WithAlpha(Night, 0.0f), false);   // keeps the left column legible over the lines
 	}
 
+	// ARCADE loading cutscene (Arcade/GTArcadeLoadingClip.h, UI/GTUIHost.cpp): while a clip plays it covers the picture; only the place's name stays (no bar, no percentage, no lines:
+	// nothing here is faked while the clip hides the load). When it ends the bar and lines fade back in over the picture.
+	const float ClipA = C.Logos.LoadingClipBrush ? Clamp01(C.Logos.LoadingClipAlpha) : 0.0f;
+	if (ClipA > 0.002f)
+	{
+		P.ImageCover(C.Logos.LoadingClipBrush, C.Logos.LoadingClipAspect, WithAlpha(White, ClipA));
+		P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(900.0f, 1080.0f), WithAlpha(Night, 0.42f * ClipA), WithAlpha(Night, 0.0f), false);
+		P.FullBleedGradient(FVector2f(0.0f, 760.0f), FVector2f(1920.0f, 320.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.55f * ClipA), true);
+	}
+	const float Plain = 1.0f - ClipA;
+
 	// Content rises in once, staggered; during the reveal it only fades with the cover.
-	auto Rise = [&](float Delay)
+	auto Rise = [&](float Delay, bool bClipSafe = false)
 	{
 		const float E = EaseOutCubic(Clamp01((T - Delay) / GTUILoadEnterSeconds));
-		P.SetGroup(E * Content, (1.0f - E) * kEnterRisePx);
+		P.SetGroup(E * Content * (bClipSafe ? 1.0f : Plain), (1.0f - E) * kEnterRisePx);
 	};
 
 	Rise(0.0f);
 	if (!bPlaceLoad) { DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left); }
 
-	Rise(0.12f);
+	Rise(0.12f, true);
 	if (L.bLaunch || L.MissionName.empty())
 	{
 		P.Text(TEXT("TERRAIN"), EGTUIFont::Display, 170.0f, FVector2f(58.0f, 290.0f), White, EGTUIAlign::Left, 0.0f, true);
@@ -138,6 +151,12 @@ void FGTUIScreenKit::Loading()
 		{
 			P.Text(Lines[I], EGTUIFont::Display, 120.0f, FVector2f(58.0f, Yn), I == 0 ? White : Amber, EGTUIAlign::Left, 0.0f, true);
 			Yn += 112.0f;
+		}
+		if (bPlaceLoad)
+		{
+			// Country or state directly beneath the place name, in HUD amber.
+			const FString Region = FString(UTF8_TO_TCHAR(GTArcade::RegionForId(TCHAR_TO_UTF8(*StillKey.ToLower())))).ToUpper();
+			if (!Region.IsEmpty()) { P.Text(Region, EGTUIFont::Display, 56.0f, FVector2f(62.0f, Yn + 4.0f), Amber, EGTUIAlign::Left, 0.0f, true); }
 		}
 	}
 
@@ -156,11 +175,8 @@ void FGTUIScreenKit::Loading()
 		const float WordA = bAllDone ? 1.0f : FMath::Min(In, Out);
 		P.Label(FString(GTUIStepText(Cur, L.bLaunch || S.Session.bFreeFly, bHasBuildings, Shown)).ToUpper(), FVector2f(GTUILoadBarX, GTUILoadBarY - 52.0f + 7.0f * (1.0f - WordA)), WithAlpha(Label, WordA));   // ARCADE Free Fly: no route to prepare, so the first words are the app start's
 	}
-	if (!bPlaceLoad)
-	{
-		P.Text(FString::Printf(TEXT("%d%%"), FMath::Clamp(FMath::FloorToInt(Shown * 100.0f + 0.001f), 0, 100)), EGTUIFont::Mono, 28.0f,
-			FVector2f(GTUILoadBarX + GTUILoadBarW, GTUILoadBarY - 56.0f), White, EGTUIAlign::Right, 0.04f);
-	}
+	P.Text(FString::Printf(TEXT("%d%%"), FMath::Clamp(FMath::FloorToInt(Shown * 100.0f + 0.001f), 0, 100)), EGTUIFont::Mono, 28.0f,
+		FVector2f(GTUILoadBarX + GTUILoadBarW, GTUILoadBarY - 56.0f), White, EGTUIAlign::Right, 0.04f);   // missions and Free Fly places alike
 
 	const FVector2f BarPos(GTUILoadBarX, GTUILoadBarY);
 	P.RoundRect(BarPos, FVector2f(GTUILoadBarW, GTUILoadBarH), 0.5f * GTUILoadBarH, WithAlpha(White, 0.10f), WithAlpha(White, 0.0f), 0.0f);
@@ -171,6 +187,16 @@ void FGTUIScreenKit::Loading()
 
 	// Three steps under the bar: done, current (breathing ring) and still to come.
 	Rise(0.40f);
+	if (bPlaceLoad)
+	{
+		// ARCADE Free Fly: a playful line rotates under the bar (decoration only; the words above and the percentage are the real status).
+		const FString PlaceId = StillKey.ToLower();
+		const double Elapsed = static_cast<double>(L.ElapsedSeconds);
+		const float Ph = static_cast<float>(GTArcade::LoadingLinePhase(Elapsed));
+		const float LineA = Elapsed < 0.0 ? 0.0f : SmoothStep(Clamp01(Ph / 0.12f)) * (1.0f - SmoothStep(Clamp01((Ph - 0.88f) / 0.12f)));
+		const FString Line = FString(UTF8_TO_TCHAR(GTArcade::LoadingLineFor(TCHAR_TO_UTF8(*PlaceId), GTArcade::LoadingLineSlot(Elapsed))));
+		P.Text(Line, EGTUIFont::Sans, 28.0f, FVector2f(GTUILoadBarX, GTUILoadBarY + 34.0f + 6.0f * (1.0f - LineA)), WithAlpha(Text, 0.85f * LineA), EGTUIAlign::Left);
+	}
 	if (!bPlaceLoad)
 	{
 		// [Gemini GEM-UI] Show "Atmosphere" on non-Manhattan missions; keep "Buildings" on Manhattan.
@@ -203,6 +229,13 @@ void FGTUIScreenKit::Loading()
 		}
 	}
 
+	if (ClipA > 0.01f)
+	{
+		P.ClearGroup();
+		P.SetGroup(ClipA * Content, 0.0f);
+		if (C.Logos.bLoadingClipSkipHint) { P.Text(TEXT("PRESS ANY BUTTON TO SKIP"), EGTUIFont::Mono, 24.0f, FVector2f(kDesignWidth - 58.0f, 900.0f), WithAlpha(White, 0.80f), EGTUIAlign::Right, 0.06f); }
+		if (bPlaceLoad) { P.Text(TEXT("Imagery: Google Photorealistic 3D Tiles via Cesium"), EGTUIFont::Sans, 22.0f, FVector2f(58.0f, 900.0f), WithAlpha(White, 0.60f), EGTUIAlign::Left); }
+	}
 	if (L.bTimedOut)
 	{
 		Rise(0.0f);

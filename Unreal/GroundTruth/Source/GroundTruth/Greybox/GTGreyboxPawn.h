@@ -16,6 +16,7 @@
 #include "Greybox/GTGreyboxSettings.h"
 #include "Look/GTBoostLook.h"
 #include "Arcade/GTArcadeHypersonic.h"
+#include "Camera/CameraComponent.h"   // SetSplitAspect below touches Camera->bConstrainAspectRatio inline
 
 #include "GTGreyboxPawn.generated.h"
 
@@ -90,6 +91,19 @@ public:
 	bool IsFlightActive() const { return bFlightActive; }
 	/** ARCADE Versus Battle: which cabinet side steers this aircraft (0 = P1, 1 = P2; -1, the default, either side). */
 	void SetArcadePlayer(int Player) { FlightMapper.ArcadePlayer = Player; }
+	/** ARCADE Versus lives (Arcade/GTArcadeVersus.h): a crash freezes the aircraft (the run goes on) instead of ending the run; VersusRespawn puts it back on the route, blinking. */
+	void SetRespawnOnCrash(bool bOn) { Run.SetRespawnOnCrash(bOn); }
+	void VersusRespawn(const FGTVec3& Pos, const FGTVec3& Forward, double SpeedMps);
+	void VersusEnd(EGTRunOutcome Outcome) { Run.SetRespawnOnCrash(false); Run.ForceEnd(Outcome); }
+	void SetBlinkHidden(bool bOff) { if (bBlinkHidden != bOff) { bBlinkHidden = bOff; ApplyAircraftVisibility(); } }
+	bool bBlinkHidden = false;
+	/** ARCADE Versus results: pilot 1 won, so the aircraft stays drawn (no crash effect) while the win camera orbits it. */
+	void SetVersusWinner(bool bWon);
+	bool IsVersusWinner() const { return bVersusWinner; }
+	bool bVersusWinner = false;
+	/** ARCADE Versus split screen: this camera fills a view of this width over height (0 = the normal 16:9 constrained view); the field of view is converted to keep the vertical one. */
+	void SetSplitAspect(double Aspect) { SplitAspect = Aspect; if (Camera) { Camera->bConstrainAspectRatio = Aspect <= 0.0; } }
+	double SplitAspect = 0.0;
 	/** Places the camera from a cinematic pose (flight-core ENU frame) instead of the chase camera; null returns to the chase camera. */
 	void SetCinematicPose(const FGTChaseCameraPose* Pose);
 	void SetAircraftVisible(bool bVisible);

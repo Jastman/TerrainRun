@@ -100,7 +100,21 @@ private:
 	void DrawVersusChips(FVector2f Pos);
 	/** ARCADE Versus Battle: the in-flight score bar (both pilots, round pips, effects, the gap). Nothing unless a Versus round is live. */
 	void DrawVersusHud();
+	/** ARCADE Versus split screen: the two views side by side (each with the whole single-player HUD), the score bar above them and the shared minimap below. Fly() hands over to it. */
+	void FlySplit();
+	void DrawVersusMiniMap();
+	/** One split view's own HUD on a 960 x 1080 canvas (lives, gates, speed, boost, the next-gate marker, warnings and gate points). */
+	void DrawSplitView(int32 Who, const FGTLiveFlight& L);
+	void DrawVersusSplitBar();
+	/** ARCADE Versus: the full-screen win screen (over the orbit camera). Debrief() hands over to it once the round is closed. */
+	void DrawVersusWinScreen();
+	/** ARCADE Versus Battle: the results panel on the Debrief (winner, scores, A = rematch, B = exit), in the right column at Rx0 and width Rw. */
+	void DrawVersusResult(float Rx0, float Rw);
 
+public:
+	/** True for the kit that paints one of the two Versus views: it leaves out what is drawn once over both (the score bar). */
+	bool bSubView = false;
+private:
 	FGTUIPainter& P;
 	const FGTUIPaintContext& C;
 	const FGTFlowSnapshot& S;

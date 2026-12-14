@@ -37,6 +37,8 @@ SCALARS = [
     ("LotW", 18.0), ("BrickDetail", 1.0),
     # 2026-12-01 (Jake: "nearly identical; need variety and the real NYC look"): per-building style map (Tools/osm_landmarks/gen_facade_style.py), on/off and half size
     ("StyleOn", 0.0), ("StyleHalfM", 2048.0),
+    # 2026-12-11: 1 = classify roof/wall/antenna by the geometric normal (walls only get facades); 0 = the old smoothed-normal test (before-shots: -GTOldFacadeNormals)
+    ("GeoNormal", 1.0),
 ]
 VECTORS = [
     ("MasonryA", (0.46, 0.36, 0.28)), ("MasonryB", (0.55, 0.52, 0.47)), ("GlassTint", (0.06, 0.09, 0.12)),
@@ -67,6 +69,18 @@ bool lm = Landmark > 0.5;
 float h = (P.z - GroundZ) / 100.0;
 float dTop = lm ? UV.x * 1000.0 : 1.0e4;
 float roofness = saturate((n.z - 0.55) * 4.0);
+if (!lm && GeoNormal > 0.5) {
+  // 2026-12-11 (Jake: facade textures landed on antennas, roofs and slanted faces): classify with the GEOMETRIC normal (screen derivatives of the world
+  // position; the tile's smoothed vertex normal tilts across roof edges and round antennas), so only near-vertical faces (|gz| < 0.2) get windows and
+  // courses. Roofs (gz > 0.7), slanted and downward faces and thin round features (normal turns faster than ~1 per 2.5 m) all get the plain roof material.
+  float3 gn = cross(ddy(P), ddx(P));
+  gn = dot(gn, gn) > 1e-12 ? normalize(gn) : n;
+  gn = dot(gn, n) < 0.0 ? -gn : gn;
+  float curv = (length(ddx(n)) + length(ddy(n))) / (length(ddx(P)) + length(ddy(P)) + 1e-3);
+  float thin = smoothstep(0.004, 0.012, curv);
+  float slant = smoothstep(0.2, 0.4, abs(gn.z));
+  roofness = max(max(smoothstep(0.7, 0.9, gn.z), slant), thin);
+}
 float wall = 1.0 - roofness;
 float2 tdir = normalize(float2(-n.y, n.x) + float2(1e-4, 0.0));
 float u = dot(P.xy, tdir) / 100.0;

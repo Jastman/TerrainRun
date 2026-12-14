@@ -1085,7 +1085,17 @@ private:
 		}
 		// ARCADE: button 2 (Back) held for RetryHoldSeconds on the crash screen is a retry too; counted from the end of the guard, on the crash screen only.
 		const bool bCrashRetry = Host.Outcome == EGTRunOutcome::Crashed && Config.bFlyAgainOnCrash && !Finished.empty();
+		const double BackHeldBefore = RetryHoldElapsed;
 		if (bCrashRetry && Config.bInstantRetry && StateSeconds >= Config.DebriefGuardSeconds && Input.bBackHeld) { RetryHoldElapsed += Dt; } else { RetryHoldElapsed = 0.0; }
+		if (bCrashRetry && Config.bInstantRetry && BackHeldBefore > 0.0 && !Input.bBackHeld && BackHeldBefore < Config.RetryHoldSeconds)
+		{
+			// ARCADE (2026-12-11): on the crash screen a TAP of Back (released before the retry hold completes) is EXIT, back to the Wall; holding it is the retry.
+			RetryHoldElapsed = 0.0;
+			IdleInputSeconds = 0.0;
+			Events.bEndSession = true;
+			Move(EGTFlowState::Wall, Events);
+			return;
+		}
 		if (bCrashRetry && Config.bInstantRetry && ((Input.bConfirm && StateSeconds >= Config.DebriefGuardSeconds) || RetryHoldElapsed >= Config.RetryHoldSeconds))
 		{
 			// "Fly again", instantly: the mission is loaded and the world is warm, so the run starts again at once; the host resets the run, the ghost and the clock.

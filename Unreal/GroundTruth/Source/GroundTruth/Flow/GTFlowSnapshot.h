@@ -529,6 +529,7 @@ struct FGTLoadingState
 	bool bTimedOut = false;
 	std::string MissionName;        // the mission being loaded (empty at app start)
 	std::string MissionId;          // its id, to pick the mission's loading still (empty at app start)
+	bool bClipSkip = false;         // ARCADE loading cutscene: any button was pressed since this load began (Arcade/GTArcadeLoadingClip.h); the clip, if any, ends
 };
 
 /** The pre-flight beat and the 3-2-1 (Launch state). Phase 0 = takeoff beat, 1 = countdown. All times are seconds in the Launch state. */
@@ -651,6 +652,9 @@ struct FGTFlowSnapshot
 
 	FGTMissionBrief Mission;
 	FGTLiveFlight Live;
+	/** ARCADE Versus split screen: pilot 2's HUD numbers (the same fill as Live, its own run); bRivalLive only while two views are on screen. */
+	FGTLiveFlight RivalLive;
+	bool bRivalLive = false;
 	FGTDropState Drop;
 	FGTLoadingState Loading;
 	FGTLaunchState Launch;

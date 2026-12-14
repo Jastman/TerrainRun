@@ -36,9 +36,10 @@ VISUALS = os.path.join(PROJ, "Content", "GroundTruthData", "Aircraft", "aircraft
 REPORT = os.path.join(PROJ, "Saved", "GroundTruth", "AircraftImport", "report_nightjar.json")
 EMISSIVE_GAIN = 9.0     # as Scripts/aircraft_import.py: the exported emission strength times 9
 OWN_PREFIX = "MI_Jet_"  # the only material instances this script may create or write
+DETAIL_TEX = "/Game/GroundTruth/Aircraft/Textures/T_Nightjar_Detail"   # ArtSource/Aircraft/Nightjar/make_detail_texture.py -> textures/T_Nightjar_Detail.png
 PANEL_DETAIL = {   # per skin instance: PanelTilt (random normal tilt per panel), PanelRough, PanelGroove (dark rough panel borders), GlintStrength / GlintRoughness (polished panels), CellSize (cm)
-    "MI_Jet_SkinBlack": {"PanelTilt": 0.07, "PanelRough": 0.4, "PanelGroove": 0.7, "GlintStrength": 0.8, "GlintRoughness": 0.16, "CellSize": 150.0},
-    "MI_Jet_PanelGraphite": {"PanelTilt": 0.05, "PanelRough": 0.3, "PanelGroove": 0.6, "GlintStrength": 0.6, "GlintRoughness": 0.14, "CellSize": 90.0},
+    "MI_Jet_SkinBlack": {"DetailStrength": 1.0, "PanelTilt": 0.07, "PanelRough": 0.4, "PanelGroove": 0.7, "GlintStrength": 0.8, "GlintRoughness": 0.16, "CellSize": 150.0},
+    "MI_Jet_PanelGraphite": {"DetailStrength": 0.85, "PanelTilt": 0.05, "PanelRough": 0.3, "PanelGroove": 0.6, "GlintStrength": 0.6, "GlintRoughness": 0.14, "CellSize": 90.0},
 }
 FAILURES = []
 REPORT_DATA = {"meshes": {}, "materials": [], "shared_materials": []}
@@ -97,6 +98,12 @@ def instances(materials, slots_used):
             if name in PANEL_DETAIL:   # panel detail and sun glint (M_GT_AircraftSolid, Scripts/hypersonic_make_materials.py); the parameters default to 0 elsewhere
                 for pname, pval in PANEL_DETAIL[name].items():
                     MEL.set_material_instance_scalar_parameter_value(mi, pname, float(pval))
+            if name in PANEL_DETAIL:
+                tex = unreal.load_asset(DETAIL_TEX) if EAL.does_asset_exist(DETAIL_TEX) else None
+                if tex:
+                    MEL.set_material_instance_texture_parameter_value(mi, "DetailTex", tex)
+                else:
+                    log("no detail texture yet (%s): %s keeps DetailStrength but the default white" % (DETAIL_TEX, name))
             if not EAL.save_loaded_asset(mi):
                 raise RuntimeError("could not save")
             REPORT_DATA["materials"].append(path)
@@ -218,6 +225,31 @@ def meshes(built, visual):
             fail("mesh %s: %s\n%s" % (name, exc, traceback.format_exc()))
 
 
+def import_detail_texture():
+    png = os.path.join(ART, "textures", "T_Nightjar_Detail.png")
+    if not os.path.isfile(png):
+        raise RuntimeError("missing " + png + " (python make_detail_texture.py)")
+    t = unreal.AssetImportTask()
+    t.set_editor_property("filename", png)
+    t.set_editor_property("destination_path", "/Game/GroundTruth/Aircraft/Textures")
+    t.set_editor_property("destination_name", "T_Nightjar_Detail")
+    t.set_editor_property("automated", True)
+    t.set_editor_property("replace_existing", True)
+    t.set_editor_property("save", False)
+    AT.import_asset_tasks([t])
+    tex = unreal.load_asset(DETAIL_TEX)
+    if not tex:
+        raise RuntimeError("texture import produced nothing")
+    tex.set_editor_property("srgb", True)
+    tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
+    tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+    tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    if not EAL.save_loaded_asset(tex):
+        raise RuntimeError("could not save the detail texture")
+    log("detail texture imported: %s" % DETAIL_TEX)
+
+
 def main():
     log("art source %s" % ART)
     built = load_json(os.path.join(ART, "nightjar_meshes.json"))["meshes"]
@@ -229,7 +261,7 @@ def main():
     slots_used = set()
     for mesh in built.values():
         slots_used.update(mesh["slots"])
-    for name, step in (("instances", lambda: instances(materials, slots_used)), ("meshes", lambda: meshes(built, visual))):
+    for name, step in (("texture", import_detail_texture), ("instances", lambda: instances(materials, slots_used)), ("meshes", lambda: meshes(built, visual))):
         try:
             step()
         except Exception as exc:

@@ -53,6 +53,20 @@ private:
 	FGTUIView View;
 	FGTUILogos Logos;
 	FGTWallMovie WallMovie;   // live booth only (never the gallery)
+	FGTWallMovie LoadingClip; // ARCADE loading cutscene: a one-shot clip per place / aircraft (UI/GTWallMovie.h), live booth only
+	void TickLoadingClip(float DeltaSeconds, const FGTFlowSnapshot& Snap);
+	FString ClipId;           // the clip asked for in the current load ("matterhorn"); empty = not yet asked
+	bool bClipFilePresent = false;
+	bool bClipHoldSent = false;
+	bool bClipLatched = false;   // the clip was over once in this load: it never comes back (the player is closed afterwards)
+	float ClipAlpha = 0.0f;
+	bool bClipWasActive = false;
+	// Frame cost of the loading screen (GTCLIPCOST in the log), with and without a clip.
+	double CostSumMs = 0.0;
+	double CostMaxMs = 0.0;
+	int32 CostFrames = 0;
+	int32 CostOver16 = 0;
+	int32 CostOver33 = 0;
 	FGTUIAnimState Anim;
 	FGTFlowSnapshot StaticSnapshot;
 	FGTUIExtras ExtrasStore;

@@ -78,7 +78,8 @@ private:
 	TArray<FVector> PickupLocal;          // relative to the actor origin, centimetres
 	TArray<uint8> PickupKind;             // GTArcade::PowerUps::EKind
 	TArray<uint8> PickupTaken;
-	void AppendPickups(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocalCm, double Now, bool bOverview) const;
+	TArray<double> PickupTakenAt;         // world seconds of the pickup, -1 when not taken (the pickup flash)
+	void AppendPickups(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocalCm, const FVector& AircraftLocalCm, double Now, bool bOverview) const;
 	bool bChevronTrail = false;
 	int32 ChevronLoggedGate = -2;
 	void AppendChevronTrail(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& FromLocalCm, const FVector& ToLocalCm, const FVector& CameraLocalCm, double Now) const;
@@ -92,7 +93,7 @@ private:
 
 	void AppendRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusScale, double TubeM, const FColor& Colour, bool bTube, float HaloScale = 1.0f) const;
 	void AppendFinale(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocation, double Now, bool bOverview) const;
-	void AppendFlatRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusM, double WidthM, const FColor& Colour) const;
+	void AppendFlatRing(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, double RadiusM, double WidthM, const FColor& Colour, int32 Segments = 0) const;
 	/** The last gate's four pips (2026-12-02): small squares along the top of the inside of the ring; the first Lit are bright, the rest dim. Alpha is 0..1 (the gate's own fade). */
 	void AppendGatePips(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FGateFrame& Gate, int32 Lit, float Alpha) const;
 	void AppendScanPortal(TArray<FGTCueVertex>& Vertices, TArray<uint32>& Indices, const FVector& CameraLocation, double Now, bool bOverview, bool bPreview) const;

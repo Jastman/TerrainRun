@@ -619,6 +619,7 @@ void UGTFlyLookSubsystem::EnsureManhattanScenery(UWorld& InWorld, bool bEnable)
 					OsmMid->SetScalarParameterValue(TEXT("MaskHalfM"), ManhattanHeroMaskHalfM);
 					OsmMid->SetScalarParameterValue(TEXT("ClipOn"), LandmarkClipOn);
 					OsmMid->SetScalarParameterValue(TEXT("StyleOn"), FacadeStyleOn);
+					OsmMid->SetScalarParameterValue(TEXT("GeoNormal"), FParse::Param(FCommandLine::Get(), TEXT("GTOldFacadeNormals")) ? 0.0f : 1.0f);   // before-shot switch for the 2026-12-11 facade fix
 					OsmMid->SetScalarParameterValue(TEXT("StyleHalfM"), ManhattanStyleHalfM);
 					// [Gemini GEM-R2] Daytime bright glass (Dusk 0.35 -> 0.08) and reduced street-level AO crush (AOAmt 0.55 -> 0.25).
 					OsmMid->SetScalarParameterValue(TEXT("Dusk"), 0.08f);
@@ -659,6 +660,7 @@ void UGTFlyLookSubsystem::EnsureManhattanScenery(UWorld& InWorld, bool bEnable)
 			ExistingMid->SetScalarParameterValue(TEXT("MaskHalfM"), ManhattanHeroMaskHalfM);
 			ExistingMid->SetScalarParameterValue(TEXT("ClipOn"), LandmarkClipOn);
 			ExistingMid->SetScalarParameterValue(TEXT("StyleOn"), FacadeStyleOn);
+			ExistingMid->SetScalarParameterValue(TEXT("GeoNormal"), FParse::Param(FCommandLine::Get(), TEXT("GTOldFacadeNormals")) ? 0.0f : 1.0f);
 			ExistingMid->SetScalarParameterValue(TEXT("StyleHalfM"), ManhattanStyleHalfM);
 		}
 	}

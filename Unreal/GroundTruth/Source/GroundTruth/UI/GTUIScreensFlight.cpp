@@ -1,6 +1,8 @@
 #include "UI/GTUIScreenKit.h"
+#include "Arcade/GTArcadeCeiling.h"
 #include "Arcade/GTArcadeMach.h"
 #include "Arcade/GTArcadeScores.h"
+#include "Arcade/GTArcadeVersus.h"
 #include "Arcade/GTArcadeUnlocks.h"
 #include "Scoring/GTScoring.h"
 #include "UI/GTQrCode.h"
@@ -635,7 +637,8 @@ void FGTUIScreenKit::DrawNavPod(EGTAircraftId Aircraft, bool bSeen)
 		const bool bAglDanger = L.bAglKnown && L.bClockRunning && !L.bCrashed && L.AglM < DangerAglM;
 		const bool bAglWarn = !bAglDanger && L.bAglKnown && L.bClockRunning && !L.bCrashed && L.AglM < WarnAglM;
 		const FRgba AglInk = bAglDanger ? Red : (bAglWarn ? Amber : White);
-		const FString Alt = L.bAglKnown ? FString::Printf(TEXT("ALT %d M"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.AglM)))) : FString(TEXT("ALT --"));
+		const FString Alt = Aircraft == EGTAircraftId::Nightjar ? FString(TEXT("ALT ")) + UTF8_TO_TCHAR(GTArcade::FeetText(L.AltitudeM).c_str())   // ANTIPODE: feet above the ellipsoid
+			: (L.bAglKnown ? FString::Printf(TEXT("ALT %d M"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.AglM)))) : FString(TEXT("ALT --")));
 		const FString Speed = bMulti ? FString::Printf(TEXT("%d M/S"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps))))
 			: FString::Printf(TEXT("%d KTS"), FMath::Max(0, FMath::RoundToInt(static_cast<float>(L.SpeedMps * 1.94384449))));
 		// The Halcyon also shows its Mach number from M0.45 (amber), as the old speed card did.
@@ -839,6 +842,7 @@ void FGTUIScreenKit::DrawControlsCard(EGTAircraftId Aircraft, float Fade)
 void FGTUIScreenKit::Fly()
 {
 	using namespace GTUI;
+	if (!bSubView && S.bRivalLive && GTArcade::Versus::StatusRef().bSplit) { FlySplit(); return; }   // ARCADE Versus: two views (UI/GTUIScreensArcade.cpp)
 	if (S.Session.bFreeFly) { FreeFlyHud(); return; }   // ARCADE Free Fly: no mission, so none of the panels below (UI/GTUIScreensArcade.cpp)
 	const FGTLiveFlight& L = S.Live;
 	const EGTAircraftId Aircraft = ResolveAircraft(S);
@@ -868,18 +872,42 @@ void FGTUIScreenKit::Fly()
 
 	if (L.PowerUpDoubleSeconds > 0.0 || L.PowerUpWideSeconds > 0.0 || L.PowerUpToastKind >= 0)
 	{
-		// ARCADE power-ups (Arcade/GTArcadePowerUps.h): a second chip under the skim chip's spot. "2X SCORE 9s" while DOUBLE runs; the pickup's name flashes for a moment after any pickup.
+		// ARCADE power-ups (Arcade/GTArcadePowerUps.h): under the skim chip's spot. Right after a pickup a two-line toast in the pickup's colour: its NAME and what it DOES. Otherwise one chip with
+		// the timers of the effects that are running ("2X SCORE 9s", "WIDE GATES 6s", both).
 		const FPanelRect GP = GatesPanelRect();
 		const bool bToast = L.PowerUpToastKind >= 0;
-		const FString Chip = bToast ? FString(UTF8_TO_TCHAR(GTArcade::PowerUps::Name(static_cast<GTArcade::PowerUps::EKind>(L.PowerUpToastKind)))) + TEXT("!") : (L.PowerUpDoubleSeconds > 0.0 && L.PowerUpWideSeconds > 0.0 ? FString::Printf(TEXT("2X %.0fs  WIDE %.0fs"), L.PowerUpDoubleSeconds, L.PowerUpWideSeconds) : (L.PowerUpDoubleSeconds > 0.0 ? FString::Printf(TEXT("2X SCORE %.0fs"), L.PowerUpDoubleSeconds) : FString::Printf(TEXT("WIDE GATES %.0fs"), L.PowerUpWideSeconds)));
-		const FRgba Magenta = Hex(0xFF59E6);
-		const FVector2f ChipSize(GP.W, 44.0f);
+		const auto KindRgb = [](int Kind)
+		{
+			switch (static_cast<GTArcade::PowerUps::EKind>(Kind))
+			{
+			case GTArcade::PowerUps::EKind::Boost: return Hex(0x59FF8C);
+			case GTArcade::PowerUps::EKind::Double: return Hex(0xFF59E6);
+			case GTArcade::PowerUps::EKind::Wide: return Hex(0x59CCFF);
+			default: return Hex(0xFFD133);
+			}
+		};
 		const FVector2f ChipPos(GP.X, GP.Y + GP.H + 8.0f + 52.0f);
-		P.RoundRect(ChipPos, ChipSize, 10.0f, WithAlpha(Night, 0.78f), Magenta, 2.0f);
-		P.Text(Chip, EGTUIFont::Mono, 24.0f, FVector2f(ChipPos.X + 0.5f * ChipSize.X, ChipPos.Y + 9.0f), Magenta, EGTUIAlign::Center, 0.06f, true);
+		if (bToast)
+		{
+			const GTArcade::PowerUps::EKind K = static_cast<GTArcade::PowerUps::EKind>(L.PowerUpToastKind);
+			const FRgba Col = KindRgb(L.PowerUpToastKind);
+			const FVector2f Size(640.0f, 84.0f);
+			const FVector2f Pos(0.5f * (kDesignWidth - Size.X), 800.0f);   // low centre: clear of the top strip, the next-gate marker and the minimap
+			P.RoundRect(Pos, Size, 10.0f, WithAlpha(Night, 0.86f), Col, 3.0f);
+			P.Text(FString(UTF8_TO_TCHAR(GTArcade::PowerUps::Name(K))), EGTUIFont::Mono, 30.0f, FVector2f(Pos.X + 0.5f * Size.X, Pos.Y + 7.0f), Col, EGTUIAlign::Center, 0.06f, true);
+			P.Text(FString(UTF8_TO_TCHAR(GTArcade::PowerUps::Benefit(K))), EGTUIFont::Mono, 22.0f, FVector2f(Pos.X + 0.5f * Size.X, Pos.Y + 50.0f), Col, EGTUIAlign::Center, 0.04f, true);
+		}
+		else
+		{
+			const bool bBoth = L.PowerUpDoubleSeconds > 0.0 && L.PowerUpWideSeconds > 0.0;
+			const FString Chip = bBoth ? FString::Printf(TEXT("2X %.0fs  WIDE %.0fs"), L.PowerUpDoubleSeconds, L.PowerUpWideSeconds)
+				: (L.PowerUpDoubleSeconds > 0.0 ? FString::Printf(TEXT("2X SCORE %.0fs"), L.PowerUpDoubleSeconds) : FString::Printf(TEXT("WIDE GATES %.0fs"), L.PowerUpWideSeconds));
+			const FRgba Col = KindRgb(L.PowerUpDoubleSeconds > 0.0 ? static_cast<int>(GTArcade::PowerUps::EKind::Double) : static_cast<int>(GTArcade::PowerUps::EKind::Wide));
+			const FVector2f ChipSize(GP.W, 44.0f);
+			P.RoundRect(ChipPos, ChipSize, 10.0f, WithAlpha(Night, 0.78f), Col, 2.0f);
+			P.Text(Chip, EGTUIFont::Mono, bBoth ? 20.0f : 24.0f, FVector2f(ChipPos.X + 0.5f * ChipSize.X, ChipPos.Y + 9.0f), Col, EGTUIAlign::Center, 0.06f, true);
+		}
 	}
-
-	DrawVersusHud();   // ARCADE Versus Battle score bar (nothing outside a Versus round)
 
 	// The radar margin: the one number that matters when the radar is part of the run (radar rules only), above the minimap.
 	Enter(3);
@@ -891,6 +919,7 @@ void FGTUIScreenKit::Fly()
 
 	// The next gate's marker (corner brackets in view, an edge arrow off the frame).
 	DrawNextGateMarker();
+	if (!bSubView) { DrawVersusHud(); }   // ARCADE Versus Battle score bar, lives and pause (nothing outside a Versus round)
 
 	// The circular minimap with the relay distance, altitude and speed, bottom right.
 	Enter(4);
@@ -1190,6 +1219,7 @@ void FGTUIScreenKit::Debrief()
 {
 	using namespace GTUI;
 	const FGTDebriefData& D = S.Debrief;
+	if (S.Session.bVersus && GTArcade::Versus::StatusRef().bRoundOver) { DrawVersusWinScreen(); return; }   // ARCADE Versus: the win screen over the orbit camera
 	P.FullBleed(WithAlpha(Night, C.bGalleryBackdrop ? 0.86f : 0.92f));
 
 	Enter(0);
@@ -1471,7 +1501,11 @@ void FGTUIScreenKit::Debrief()
 	Enter(6);
 	{
 		FPrompt Next = ActionPrompt("confirm");
-		if (D.bCrashed)
+		if (S.Session.bVersus && GTArcade::Versus::StatusRef().bRoundOver)
+		{
+			DrawVersusResult(Rx0, Rw);   // ARCADE Versus Battle: PLAYER N WINS, the scores, A = rematch, B = exit
+		}
+		else if (D.bCrashed)
 		{
 			// ARCADE (ARCADE.md feature 11: no QR, no upload): the crashed Debrief offers one thing (the other unfinished ends have no retry): TRY AGAIN? PRESS [BUTTON 1] (the cabinet's word for the
 			// confirm button), in a fixed place in the right column; the retry is the existing instant Fly again.
@@ -1481,6 +1515,13 @@ void FGTUIScreenKit::Debrief()
 			P.Text(TEXT("TRY AGAIN?"), EGTUIFont::Display, 64.0f, FVector2f(Rx0 + 0.5f * Rw, TryY + 10.0f), Amber, EGTUIAlign::Center, 0.02f, true);
 			P.Text(TEXT("PRESS"), EGTUIFont::Mono, 32.0f, FVector2f(Rx0 + 30.0f, TryY + TryH - 66.0f), White, EGTUIAlign::Left, 0.08f);
 			PromptPill(Next, FString(), FVector2f(Rx0 + 150.0f, TryY + TryH - 82.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+			// ARCADE (2026-12-11): the way out next to TRY AGAIN. A tap of BUTTON 2 leaves for the Wall (holding it is the retry).
+			const float ExitY = TryY + TryH + 14.0f;
+			P.RoundRect(FVector2f(Rx0, ExitY), FVector2f(Rw, 96.0f), 18.0f, WithAlpha(Night, 0.80f), WithAlpha(White, 0.45f), 2.0f);
+			P.Text(TEXT("EXIT"), EGTUIFont::Display, 44.0f, FVector2f(Rx0 + 0.5f * Rw, ExitY + 8.0f), White, EGTUIAlign::Center, 0.02f, true);
+			P.Text(TEXT("TAP"), EGTUIFont::Mono, 28.0f, FVector2f(Rx0 + 30.0f, ExitY + 58.0f), White, EGTUIAlign::Left, 0.08f);
+			FPrompt ExitPr = ActionPrompt("back");
+			PromptPill(ExitPr, FString(), FVector2f(Rx0 + 120.0f, ExitY + 46.0f), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
 		}
 		else
 		{

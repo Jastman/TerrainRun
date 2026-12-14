@@ -42,6 +42,9 @@ public:
 	/** The widget size in Slate units, and the design-to-Slate scale and offset of the letterboxed canvas. */
 	FVector2f GetLocalSize() const { return WidgetSize; }
 	float GetScale() const { return Scale; }
+	/** ARCADE Versus split screen: draw the next elements in a sub-rectangle of the widget (Slate units), the 16:9 design canvas letterboxed inside it; ResetView() returns to the whole widget. */
+	void SetView(FVector2f OriginLocal, FVector2f SizeLocal, FVector2f DesignSize = FVector2f(GTUI::kDesignWidth, GTUI::kDesignHeight));
+	void ResetView();
 	/** Highest layer used so far; return it from OnPaint. */
 	int32 GetLayer() const { return Layer; }
 

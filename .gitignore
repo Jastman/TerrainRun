@@ -13,6 +13,8 @@ cesium_ion_token
 cesium_ion_token.*
 *_ion_token*
 *.token
+stats_key
+stats_key.*
 .env
 .env.*
 Config/Private/

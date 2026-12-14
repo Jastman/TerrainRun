@@ -7,6 +7,10 @@
 // a few seconds falls back to the hero still (and, without that, the live flythrough) exactly as before, and is not retried for this run.
 //
 // Switches: -GTWallMovie=<path> plays another file; -GTNoWallMovie or gt.UI.WallMovie 0 turns it off (the hero still shows).
+//
+// ONE-SHOT CLIPS (ARCADE loading cutscenes, Docs/GroundTruth/ARCADE_CUTSCENES.md): the same player, opened on an explicit file with Open(Path, false) and ticked with bWanted = true.
+// It does not loop, HasEnded() turns true when the last frame has been shown, and the last frame stays on the brush (AutoClear off) so the screen never goes black. Close() releases
+// the decoder. LOADING CLIPS ARE OPENED LOOPING (Open(Path, true)): they are made as perfect loops and repeat for as long as the load takes (ARCADE_CUTSCENES.md section 8). The loading screen owns one (UI/GTUIHost.cpp) next to the Wall's; Arcade/GTArcadeLoadingClip.h decides what the screen does with it.
 
 #include "CoreMinimal.h"
 #include "Styling/SlateBrush.h"
@@ -28,6 +32,15 @@ public:
 	void Tick(float DeltaSeconds, bool bOnWall);
 	/** Stop and release the player (before Slate shuts down). */
 	void Close();
+	/** Open an explicit file (a one-shot clip when bInLoop is false). Returns false (and stays failed, never retried until Close()) when the file is missing or the player cannot open it. */
+	bool Open(const FString& InPath, bool bInLoop);
+	bool IsOpen() const { return Player.IsValid() && bTried && !bFailed; }
+	bool HasFailed() const { return bFailed; }
+	/** A one-shot clip has played to its end. */
+	bool HasEnded() const { return bEnded; }
+	bool HasFrames() const { return bFramesFlowing; }
+	/** Real seconds since the file was opened (clamped per tick). */
+	double GetOpenSeconds() const { return OpenSeconds; }
 	/** The frame to draw, or null while there is none (not open, failed, starting up, or not on the Wall). */
 	const FSlateBrush* GetBrush() const { return bFramesFlowing && bWasOnWall ? &Brush : nullptr; }
 	float GetAspect() const { return Aspect; }
@@ -36,7 +49,8 @@ public:
 	float GetLoopSeconds() const;
 
 private:
-	bool Open();
+	bool OpenWall();
+	bool OpenFile();
 	void Fail(const TCHAR* Why);
 
 	TStrongObjectPtr<UMediaPlayer> Player;
@@ -50,4 +64,9 @@ private:
 	bool bFailed = false;
 	bool bFramesFlowing = false;
 	bool bWasOnWall = false;
+	bool bLoop = true;
+	bool bEnded = false;
+	bool bKeepLast = false;
+	double OpenSeconds = 0.0;
+	double PlayedSeconds = 0.0;
 };

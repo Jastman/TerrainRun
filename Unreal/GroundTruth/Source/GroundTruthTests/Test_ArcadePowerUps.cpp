@@ -1,6 +1,7 @@
 // TERRAIN RUN ARCADE (Jake, 2026-12-07): power-ups. Layout, collection, the three effects, and the run integration. Engine-free.
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
 #include "Arcade/GTArcadePowerUps.h"
@@ -177,4 +178,16 @@ GT_TEST(arcade_powerups_wide_widens_every_gate_for_10_s_and_then_stops)
 	Wide.Tick(Gates, FGTVec3(25.0, 90.0, 50.0), FGTVec3(25.0, 110.0, 50.0), 1.0, false);
 	GT_CHECK(Narrow.Passed == 0);
 	GT_CHECK(Wide.Passed == 1 && Wide.LinePoints >= 500);
+}
+
+GT_TEST(arcade_powerups_every_kind_has_a_name_and_a_one_line_benefit)
+{
+	for (int K = 0; K < 4; ++K)
+	{
+		const PU::EKind Kind = static_cast<PU::EKind>(K);
+		GT_CHECK(std::string(PU::Name(Kind)).size() >= 4);
+		GT_CHECK(std::string(PU::Benefit(Kind)).size() >= 8);
+		GT_CHECK(std::string(PU::Benefit(Kind)).find('\n') == std::string::npos);
+	}
+	GT_CHECK(std::string(PU::Name(PU::EKind::Wide)) != std::string(PU::Name(PU::EKind::Double)));
 }

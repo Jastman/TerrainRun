@@ -119,6 +119,9 @@ namespace GTArcade
 		double HighDuck = 0.0;       // highs ducked (outrunning the sound)
 		double SubBass = 0.0;
 		double Creak = 0.0;
+		// engine sound by Mach (2026-12-11): a subsonic jet, a transonic rumble, a supersonic roar, then a hypersonic low drone; the pitch sinks as the Mach climbs
+		double Rumble = 0.0, Roar = 0.0, Drone = 0.0;
+		double EnginePitch = 1.0;    // multiplies the jet's tone, 1 down to 0.55
 		// control surfaces (see HyperSurfaceAuthority and friends)
 		double SurfaceAuthority = 1.0;   // 1 for every other aircraft
 		double FlutterDeg = 0.0;
@@ -205,6 +208,12 @@ namespace GTArcade
 			Out.Haze = HyperFollow(Out.Haze, (0.30 + 0.70 * Slow) * (0.5 + 0.5 * Power), Dt, 0.3, 0.6);
 			Out.HazeLengthM = HyperLerp(7.0, 22.0, Slow) * (0.7 + 0.3 * Power);
 
+			// engine sound bands
+			Out.Rumble = HyperFollow(Out.Rumble, HyperSmooth01(0.8, 1.0, Mach) * (1.0 - HyperSmooth01(1.6, 2.8, Mach)), Dt, 0.4, 0.8);
+			Out.Roar = HyperFollow(Out.Roar, HyperSmooth01(1.2, 2.5, Mach) * (1.0 - 0.6 * HyperSmooth01(5.0, 9.0, Mach)), Dt, 0.6, 1.0);
+			Out.Drone = HyperFollow(Out.Drone, HyperSmooth01(4.5, 9.0, Mach), Dt, 1.0, 1.5);
+			Out.EnginePitch = HyperFollow(Out.EnginePitch, HyperLerp(1.0, 0.55, HyperSmooth01(1.0, 9.0, Mach)), Dt, 0.8, 0.8);
+
 			// control surfaces: less authority at speed, flutter, and the rudders splitting
 			Out.SurfaceAuthority = HyperFollow(Out.SurfaceAuthority, HyperSurfaceAuthority(Mach), Dt, 0.6, 0.6);
 			Out.FlutterDeg = HyperFollow(Out.FlutterDeg, HyperFlutterTargetDeg(Mach, Kick), Dt, 0.5, 1.0);
@@ -238,9 +247,10 @@ namespace GTArcade
 			bHavePrev = false;
 			const double F = Dt > 0.0 ? std::exp(-Dt / 0.25) : 0.0;
 			double* Fields[] = {&Out.Plasma, &Out.SurgeM, &Out.FovExtraDeg, &Out.ShakeRightM, &Out.ShakeUpM, &Out.ShakeRollDeg, &Out.Buffet, &Out.BoomPulse, &Out.Haze, &Out.Vortex,
-				&Out.VaporSheet, &Out.Dust, &Out.Whistle, &Out.HighDuck, &Out.SubBass, &Out.Creak, &Out.HeatLevel, &Out.EngineMode, &Out.FlutterDeg, &Out.RudderToeOutDeg};
+				&Out.VaporSheet, &Out.Dust, &Out.Whistle, &Out.HighDuck, &Out.SubBass, &Out.Creak, &Out.HeatLevel, &Out.EngineMode, &Out.FlutterDeg, &Out.RudderToeOutDeg, &Out.Rumble, &Out.Roar, &Out.Drone};
 			for (double* P : Fields) { *P *= F; }
 			Out.SurfaceAuthority = 1.0 - (1.0 - Out.SurfaceAuthority) * F;
+			Out.EnginePitch = 1.0 - (1.0 - Out.EnginePitch) * F;
 			Out.Heat = HeatGlowAtLevel(Out.HeatLevel);
 			Surge *= F; Kick *= F; BoomEnv *= F; ModeFlash *= F; Duck *= F; Accel *= F;
 		}

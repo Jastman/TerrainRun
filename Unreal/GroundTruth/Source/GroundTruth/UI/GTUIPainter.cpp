@@ -57,6 +57,17 @@ FGTUIPainter::FGTUIPainter(const FGeometry& InGeometry, FSlateWindowElementList&
 	bBlurInFlyEnabled = CVarGTUIGlassBlurInFly.GetValueOnAnyThread() != 0;
 }
 
+void FGTUIPainter::SetView(FVector2f OriginLocal, FVector2f SizeLocal, FVector2f DesignSize)
+{
+	Scale = FMath::Max(0.001f, FMath::Min(SizeLocal.X / DesignSize.X, SizeLocal.Y / DesignSize.Y));
+	Origin = OriginLocal + FVector2f(0.5f * (SizeLocal.X - DesignSize.X * Scale), 0.5f * (SizeLocal.Y - DesignSize.Y * Scale));
+}
+
+void FGTUIPainter::ResetView()
+{
+	SetView(FVector2f::ZeroVector, WidgetSize);
+}
+
 void FGTUIPainter::SetGroup(float Alpha, float RisePx)
 {
 	GroupAlpha = FMath::Clamp(Alpha, 0.0f, 1.0f);

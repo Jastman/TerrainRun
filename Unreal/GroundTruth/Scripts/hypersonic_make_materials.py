@@ -172,7 +172,6 @@ def rim_solid():
     if not m:
         raise RuntimeError("no " + path)
     MEL.delete_all_material_expressions(m)
-    base_color = vparam(m, "BaseColor", (0.5, 0.5, 0.5, 1), -600, -200)
     rough = scalar(m, "Roughness", 0.5, -600, 0)
     spec = scalar(m, "Specular", 0.5, -600, 200)
     # ---- panel detail and sun glint (2026-12-09), all driven by scalar parameters that default to 0 so the other aircraft render exactly as before ----
@@ -199,6 +198,28 @@ def rim_solid():
         link(big, "", out, "")
         return out
 
+    # ---- the planform detail texture (ArtSource/Aircraft/Nightjar/make_detail_texture.py): object-space x / y of the jet map onto it, on faces that look up (object +Z); DetailStrength 0 = off
+    px_ = mask(m, lp, -1000, 1500, r=True)
+    py_ = mask(m, lp, -1000, 1600, g=True)
+    u_ = binop(m, unreal.MaterialExpressionDivide, binop(m, unreal.MaterialExpressionSubtract, px_, const(m, -940.0, -1000, 1520), -850, 1500), const(m, 2100.0, -850, 1560), -700, 1500)
+    v_ = binop(m, unreal.MaterialExpressionDivide, binop(m, unreal.MaterialExpressionSubtract, py_, const(m, -470.0, -1000, 1620), -850, 1600), const(m, 940.0, -850, 1660), -700, 1600)
+    uv_ = binop(m, unreal.MaterialExpressionAppendVector, u_, v_, -550, 1540)
+    tex = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -350, 1540, parameter_name="DetailTex")
+    try:
+        tex.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"))
+    except Exception as exc:  # noqa: BLE001
+        note("default DetailTex not set: %s" % exc)
+    link(uv_, "", tex, "UVs")
+    nrm_l = expr(m, unreal.MaterialExpressionTransform, -350, 1740, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+    link(expr(m, unreal.MaterialExpressionVertexNormalWS, -550, 1740), "", nrm_l, "")
+    top = expr(m, unreal.MaterialExpressionSaturate, -50, 1740)
+    link(binop(m, unreal.MaterialExpressionDivide, binop(m, unreal.MaterialExpressionSubtract, mask(m, nrm_l, -200, 1760, b=True), const(m, 0.3, -200, 1820), -100, 1760), const(m, 0.35, -100, 1820), 0, 1760), "", top, "")
+    d_alpha = binop(m, unreal.MaterialExpressionMultiply, binop(m, unreal.MaterialExpressionMultiply, tex, top, 100, 1640, "A", ""), scalar(m, "DetailStrength", 0.0, 100, 1720), 250, 1660)
+    base_color = expr(m, unreal.MaterialExpressionLinearInterpolate, 400, -250)
+    link(vparam(m, "BaseColor", (0.5, 0.5, 0.5, 1), -600, -200), "RGB", base_color, "A")
+    link(tex, "RGB", base_color, "B")
+    link(d_alpha, "", base_color, "Alpha")
     h1 = hashed(0.0, -800, 880)
     h2 = hashed(5.0, -800, 1100)
     centred = lambda h, x, y: binop(m, unreal.MaterialExpressionSubtract, h, const(m, 0.5, x - 100, y + 60), x, y)
@@ -231,7 +252,7 @@ def rim_solid():
     link(const(m, 1.0, 700, 300), "", spec_g, "B")
     link(glint, "", spec_g, "Alpha")
     dark = binop(m, unreal.MaterialExpressionSubtract, const(m, 1.0, 400, 1380), binop(m, unreal.MaterialExpressionMultiply, groove_k, const(m, 0.4, 300, 1440), 520, 1420), 640, 1380)
-    base_f = binop(m, unreal.MaterialExpressionMultiply, base_color, dark, 900, -200, "RGB", "")
+    base_f = binop(m, unreal.MaterialExpressionMultiply, base_color, dark, 900, -200, "", "")
     MEL.connect_material_property(base_f, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(rough_f, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(scalar(m, "Metallic", 0.0, -600, 100), "", unreal.MaterialProperty.MP_METALLIC)

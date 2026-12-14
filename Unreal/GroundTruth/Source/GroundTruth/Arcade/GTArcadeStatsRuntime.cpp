@@ -214,7 +214,9 @@ namespace GTArcadeStatsRT
 			std::string Old;
 			if (GTArcade::ReadFileText(S.StatusPath, Old)) { S.LastSentUtc = GTArcade::ParseStatsStatus(Old).LastSentUtc; }
 		}
-		SetStatus(!S.bUploadOn ? "off" : (ReadStatsKey().empty() ? "no_key" : "on"));
+		const bool bHaveKey = !ReadStatsKey().empty();
+		UE_LOG(LogGroundTruth, Display, TEXT("GTSTATS stats key configured: %s."), bHaveKey ? TEXT("yes") : TEXT("no"));   // never the value
+		SetStatus(!S.bUploadOn ? "off" : (!bHaveKey ? "no_key" : "on"));
 		FCoreDelegates::OnPreExit.AddLambda([] { Flush(true); Upload(true); });
 		UE_LOG(LogGroundTruth, Display, TEXT("GTSTATS %s (%s): %.1f h, %.0f km, %llu tiles, %llu sessions so far."), UTF8_TO_TCHAR(S.JsonPath.c_str()),
 			Result == GTArcade::ELoad::Ok ? TEXT("loaded") : (Result == GTArcade::ELoad::Missing ? TEXT("new") : TEXT("restarted")),

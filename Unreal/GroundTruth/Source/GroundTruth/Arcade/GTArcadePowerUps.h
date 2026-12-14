@@ -47,6 +47,18 @@ namespace GTArcade
 			switch (K) { case EKind::Boost: return "BOOST"; case EKind::Double: return "2X SCORE"; case EKind::Wide: return "WIDE GATES"; default: return "BONUS"; }
 		}
 
+		/** The one-line benefit the HUD toast shows under the name. */
+		inline const char* Benefit(EKind K)
+		{
+			switch (K)
+			{
+			case EKind::Boost: return "BOOST BAR REFILLED";
+			case EKind::Double: return "GATE POINTS x2 FOR 12 S";
+			case EKind::Wide: return "GATES 1.5x WIDER FOR 10 S";
+			default: return "+300 POINTS";
+			}
+		}
+
 		struct FPickup
 		{
 			EKind Kind = EKind::Boost;

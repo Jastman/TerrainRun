@@ -42,13 +42,14 @@ namespace GTArcade
 		double MultiAglM = 0.0;  // > 0: a multirotor's own height above the ground under ITS start (the slow-start override below), instead of the table's
 	};
 
-	inline constexpr int kLocationCount = 16;
+	inline constexpr int kLocationCount = 17;
 
 	inline const FLocation& Location(int Index)
 	{
 		static const FLocation Table[kLocationCount] = {
 			// Id                Name               lat        lon         hdg    kind               ground    top      floor   buildings
 			{"grand_canyon",     "GRAND CANYON",     36.0990, -112.0975,  285.0, EPlaceKind::Canyon,   722.0,  2100.0,  710.0, false},   // over the Colorado by Phantom Ranch (river 722 m), down-canyon; the rims stand near 2100 m
+			{"philadelphia",     "PHILADELPHIA",     39.9490,  -75.1420,  283.0, EPlaceKind::City,     -28.0,   325.0,  -34.0, true},   // Penn's Landing on the Delaware (ground about -28 m, ESTIMATED not probed): City Hall and the Liberty Place and Comcast towers 2 to 2.5 km ahead, the Ben Franklin Bridge behind-right; the start for a multirotor or PETREL is the slow-start entry below (300 m up)
 			{"new_york",         "NEW YORK",         40.6780,  -74.0560,   41.0, EPlaceKind::City,   -34.0,   510.0,  -34.0, true},    // the Upper Bay (water -34.5 m): the Statue of Liberty 1.6 km ahead, Lower Manhattan behind it
 			{"machu_picchu",     "MACHU PICCHU",    -13.1631,  -72.5335,  270.0, EPlaceKind::Mountain,  2400.0,  2800.0, 2010.0, false},   // 1.2 km east of the citadel (ground 2400 m here, the river 2014 m beyond it), facing it; Huayna Picchu to the right
 			{"fitz_roy",         "FITZ ROY",        -49.2850,  -72.9500,  282.0, EPlaceKind::Mountain,   739.0,  3450.0,  730.0, false},   // the Rio Blanco valley (ground 739 m), the summit 6.7 km ahead
@@ -68,6 +69,28 @@ namespace GTArcade
 		return Table[Index < 0 ? 0 : (Index >= kLocationCount ? kLocationCount - 1 : Index)];
 	}
 
+	// The country or state shown under the place name on the Free Fly loading screen (same order as Location()).
+	inline const char* Region(int Index)
+	{
+		static const char* const Table[kLocationCount] = {
+			"Arizona, USA", "Pennsylvania", "New York, USA", "Peru", "Argentina", "Brazil", "Iceland", "Norway", "Switzerland",
+			"South Africa", "United Arab Emirates", "Nepal", "Hong Kong", "Japan", "New Zealand", "Hawaii, USA", "California, USA",
+		};
+		return Table[Index < 0 ? 0 : (Index >= kLocationCount ? kLocationCount - 1 : Index)];
+	}
+
+	// Region line for a place id ("matterhorn"); empty when the id is not a Free Fly place.
+	inline const char* RegionForId(const char* Id)
+	{
+		for (int I = 0; I < kLocationCount; ++I)
+		{
+			const char* A = Location(I).Id; const char* B = Id;
+			while (*A && *A == *B) { ++A; ++B; }
+			if (*A == 0 && *B == 0) { return Region(I); }
+		}
+		return "";
+	}
+
 	/** SLOW STARTS (Jake, 2026-12-08: a quadcopter at New York was over the water and took long to reach the buildings). A multirotor or a propeller wing is slow, so it must START where
 	 *  the places are: over land among the structures. The place's own point stays the jets' (a jet covers the distance in seconds, and the coast view is the better one at height).
 	 *  Only the places whose point is over water or far from the structures have an entry. Every entry is within kSlowStartRadiusKm of the place's point (a test). */
@@ -82,7 +105,7 @@ namespace GTArcade
 		bool bOverLand;          // the start is on land, not water (asserted by the test: every entry must be)
 	};
 
-	inline constexpr int kSlowStartCount = 3;
+	inline constexpr int kSlowStartCount = 4;
 	inline constexpr double kSlowStartRadiusKm = 15.0;
 
 	inline const FSlowStart& SlowStart(int Index)
@@ -92,6 +115,7 @@ namespace GTArcade
 			{"new_york",   40.7580,  -73.9855,  209.0,  -24.0, 160.0, true},   // Midtown at Times Square, about 50 stories up: down Seventh Avenue/Broadway toward the Empire State Building and Lower Manhattan (the Manhattan grid is turned 29 degrees from north)
 			{"rio",       -22.9519,  -43.1845,  250.0,    0.0,  90.0, true},   // Botafogo (land) between the bay and the hills: Corcovado 2.7 km ahead
 			{"hong_kong",  22.2975,  114.1722,  175.0,    8.0, 130.0, true},   // Tsim Sha Tsui, Kowloon (land): across the harbour to Central's towers
+			{"philadelphia", 39.9490, -75.1420,  283.0,  -28.0, 300.0, true},   // Penn's Landing (land, ground ESTIMATED): 300 m up, City Hall and the Liberty Place and Comcast towers 2 to 2.5 km ahead
 		};
 		return Table[Index < 0 ? 0 : (Index >= kSlowStartCount ? kSlowStartCount - 1 : Index)];
 	}

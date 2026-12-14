@@ -1,6 +1,13 @@
 #include "Audio/GTAudioSubsystem.h"
 
 #include "Arcade/GTArcadeFlow.h"
+#include "Arcade/GTArcadeFreeFlyMusic.h"
+#include "Arcade/GTArcadeLocations.h"
+#include "Interfaces/IAudioFormat.h"
+#include "AudioDecompress.h"
+#include "Async/Async.h"
+#include "Decoders/VorbisAudioInfo.h"
+#include "Arcade/GTArcadeVersus.h"
 #include "Audio/GTFlightAudio.h"
 #include "Flow/GTFlowDirector.h"
 #include "Greybox/GTGreyboxPawn.h"
@@ -196,6 +203,30 @@ bool UGTAudioSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) c
 TStatId UGTAudioSubsystem::GetStatId() const
 {
 	RETURN_QUICK_DECLARE_CYCLE_STAT(UGTAudioSubsystem, STATGROUP_Tickables);
+}
+
+namespace
+{
+	/** Decodes a whole Ogg Vorbis file to 16-bit PCM (thread safe: touches nothing shared). Null when it cannot be read. */
+	GTAudio::FPcmPtr GTDecodeOgg(const FString& Path, float LoopFadeSeconds)
+	{
+		TArray<uint8> Bytes;
+		if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent)) { return nullptr; }
+		FVorbisAudioInfo Info;
+		FSoundQualityInfo Q;
+		FMemory::Memzero(Q);
+		if (!Info.ReadCompressedInfo(Bytes.GetData(), static_cast<uint32>(Bytes.Num()), &Q) || Q.SampleDataSize == 0 || Q.NumChannels < 1 || Q.NumChannels > 2) { return nullptr; }
+		TArray<uint8> Raw;
+		Raw.SetNumUninitialized(static_cast<int32>(Q.SampleDataSize));
+		Info.ExpandFile(Raw.GetData(), &Q);
+		auto Pcm = std::make_shared<GTAudio::FPcm>();
+		Pcm->Channels = static_cast<int>(Q.NumChannels);
+		Pcm->SampleRate = static_cast<int>(Q.SampleRate);
+		Pcm->Samples.resize(Raw.Num() / sizeof(int16_t));
+		FMemory::Memcpy(Pcm->Samples.data(), Raw.GetData(), Pcm->Samples.size() * sizeof(int16_t));
+		Pcm->LoopFade = LoopFadeSeconds > 0.f ? FMath::RoundToInt(LoopFadeSeconds * static_cast<float>(Pcm->SampleRate)) : 0;
+		return Pcm;
+	}
 }
 
 GTAudio::FPcmPtr UGTAudioSubsystem::LoadWav(const FString& RelPath, float LoopFadeSeconds)
@@ -499,18 +530,57 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 	// The title screen plays the mission track (muffled) when music.title is "mission", but a loading screen always plays the menu bed.
 	// ARCADE (Jake, 2026-12-07): nothing plays on the Wall (it would bother the office all day) or during the idle attract demo; the music starts when the player presses Start.
 	const bool bSilent = GTArcade::ShouldBeSilent(S.State == EGTFlowState::Wall, S.bAttractDemo, S.StateSeconds);
-	const GTAudio::EBed Bed = bSilent ? GTAudio::EBed::None : GTAudio::BedFor(S.State, bTitleIsMission && !S.Loading.bActive);
-	const float MusicGain = GTAudioSettings::Music();
+	// ARCADE Free Fly (Jake, 2026-12-14): the chosen place has its own track. It is decoded on a worker thread from the Drop (the loading dive) on and the menu bed crossfades into it
+	// the moment it is ready; the aircraft's own mission track never plays in Free Fly (the place's, or the generic flight bed if the file is missing).
+	const bool bFreeFlySession = S.Session.bFreeFly;
+	const bool bDropOrLater = S.State == EGTFlowState::Drop || S.State == EGTFlowState::Launch || S.State == EGTFlowState::Fly;
+	if (GTArcade::FreeFlyTrackWanted(bFreeFlySession, bDropOrLater))
+	{
+		const FString Place = FString(UTF8_TO_TCHAR(GTArcade::Location(S.FreeFly.LocationIndex).Id));
+		FreeFlyWantedPlace = Place;
+		{
+			if (FreeFlyReadyPlace != Place && FreeFlyLoadingPlace != Place && !FreeFlyFuture.IsValid())
+			{
+				if (const GTArcade::FFreeFlyTrack* T = GTArcade::FindFreeFlyTrack(TCHAR_TO_UTF8(*Place)))
+				{
+					FreeFlyLoadingPlace = Place;
+					const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData/Audio"), FString(UTF8_TO_TCHAR(T->File)));
+					UE_LOG(LogGTAudio, Log, TEXT("Audio: Free Fly %s -> track %s"), *Place, UTF8_TO_TCHAR(T->File));
+					FreeFlyFuture = Async(EAsyncExecution::ThreadPool, [Path]() { return GTDecodeOgg(Path, GTArcade::kFreeFlyLoopFadeSeconds); });
+				}
+				else { UE_LOG(LogGTAudio, Warning, TEXT("Audio: Free Fly %s has no track in the table"), *Place); }
+			}
+		}
+		if (FreeFlyFuture.IsValid() && FreeFlyFuture.IsReady())
+		{
+			const GTAudio::FPcmPtr Pcm = FreeFlyFuture.Get();
+			FreeFlyFuture = TFuture<GTAudio::FPcmPtr>();
+			if (Pcm)
+			{
+				FreeFlyBed.Pcm = Pcm; FreeFlyBed.Gain = GTArcade::kFreeFlyTrackGain; FreeFlyReadyPlace = FreeFlyLoadingPlace;
+				UE_LOG(LogGTAudio, Log, TEXT("Audio: Free Fly track ready for %s (%.1f s, %d Hz)"), *FreeFlyLoadingPlace, static_cast<double>(Pcm->Frames()) / Pcm->SampleRate, Pcm->SampleRate);
+			}
+			else { UE_LOG(LogGTAudio, Warning, TEXT("Audio: Free Fly track for %s could not be decoded; the generic flight bed plays"), *FreeFlyLoadingPlace); FreeFlyReadyPlace = FreeFlyLoadingPlace; FreeFlyBed = FBed{Beds[2], BedGain[2]}; }
+			FreeFlyLoadingPlace.Reset();
+		}
+	}
+	else if (!bFreeFlySession) { FreeFlyWantedPlace.Reset(); }
+	const bool bFreeFlyTrackReady = bFreeFlySession && bDropOrLater && FreeFlyReadyPlace == FreeFlyWantedPlace && !FreeFlyWantedPlace.IsEmpty();
+	GTAudio::EBed Bed = bSilent ? GTAudio::EBed::None : GTAudio::BedFor(S.State, bTitleIsMission && !S.Loading.bActive);
+	if (bFreeFlySession && !bSilent && Bed == GTAudio::EBed::Flight && !bFreeFlyTrackReady) { Bed = GTAudio::EBed::Calm; }   // Launch/Fly while the track is not ready (or there is none): the menu bed stays
+	if (bFreeFlyTrackReady && !bSilent && S.State == EGTFlowState::Drop) { Bed = GTAudio::EBed::Flight; }   // the loading dive already plays the place's music
+	const float MusicGain = GTAudioSettings::Music() * static_cast<float>(GTArcade::Versus::MusicDuckRef());   // ARCADE Versus pause ducks the music to 50 % (smooth, Arcade/GTArcadeVersus.h)
 	const float FlightLevel = BedLevel[static_cast<int32>(GTAudio::EBed::Flight)];
 	if (FlightLevel < 0.01f)   // pick the mission's action track while it cannot be heard
 	{
-		const FBed* MB = MissionBeds.Find(CachedMissionIdUpper);
-		if (!MB) { MB = MissionBeds.Find(CachedAircraftUpper); }
-		FlightNow = MB ? *MB : FBed{Beds[2], BedGain[2]};
+		const FBed* MB = bFreeFlySession ? nullptr : MissionBeds.Find(CachedMissionIdUpper);   // ARCADE Free Fly: never the aircraft's mission track
+		if (!MB && !bFreeFlySession) { MB = MissionBeds.Find(CachedAircraftUpper); }
+		FlightNow = bFreeFlyTrackReady ? FreeFlyBed : (MB ? *MB : FBed{Beds[2], BedGain[2]});
 	}
 
 	// The mission track's low-pass: closed (muffled) through the title and the menus, sweeping open at the Launch (rules in GTAudio::MissionLowPassTick).
-	const float FlightCutoffHz = GTAudio::MissionLowPassTick(MissionSweep, S.State, Bed, FlightLevel, Dt);
+	const float FlightCutoffHz = GTAudio::MissionLowPassTick(MissionSweep, bFreeFlyTrackReady ? EGTFlowState::Fly : S.State, Bed, FlightLevel, Dt);
+	if (bFreeFlyTrackReady && Bed == GTAudio::EBed::Flight && FlightLevel < 0.01f) { MissionSweep.Snap(true); }   // ARCADE Free Fly: the place's track is never muffled
 
 	if (S.State != LoggedState || Bed != LoggedBed)   // one line per change, so a run's log shows which bed each state played
 	{
@@ -589,6 +659,10 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 			E.Duck = static_cast<float>(Hy.HighDuck);
 			E.SubBass = static_cast<float>(Hy.SubBass);
 			E.Creak = static_cast<float>(Hy.Creak);
+			E.Rumble = static_cast<float>(Hy.Rumble);
+			E.Roar = static_cast<float>(Hy.Roar);
+			E.Drone = static_cast<float>(Hy.Drone);
+			E.Pitch = static_cast<float>(Hy.EnginePitch);
 			if (!bHyperSeen || Hy.BoomCount < HyperBoomSeen || Hy.ModeSwitchCount < HyperModeSeen) { bHyperSeen = true; HyperBoomSeen = Hy.BoomCount; HyperModeSeen = Hy.ModeSwitchCount; }
 			if (Hy.BoomCount != HyperBoomSeen) { HyperBoomSeen = Hy.BoomCount; SynthWave->QueueCue(GTFlightAudio::ECue::SonicBoom, 1.f); }
 			if (Hy.ModeSwitchCount != HyperModeSeen) { HyperModeSeen = Hy.ModeSwitchCount; SynthWave->QueueCue(GTFlightAudio::ECue::Clunk, 1.f); }

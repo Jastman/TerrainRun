@@ -28,7 +28,7 @@ void FGTWallMovie::Fail(const TCHAR* Why)
 	if (Player.IsValid()) { Player->Close(); }
 }
 
-bool FGTWallMovie::Open()
+bool FGTWallMovie::OpenWall()
 {
 	bTried = true;
 	if (GTCVarWallMovie.GetValueOnGameThread() == 0 || FParse::Param(FCommandLine::Get(), TEXT("GTNoWallMovie")))
@@ -42,10 +42,28 @@ bool FGTWallMovie::Open()
 		Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData"), TEXT("Movies"), TEXT("wall_loop.mp4"));
 	}
 	Path = FPaths::ConvertRelativePathToFull(Path);
+	bLoop = true;
+	bKeepLast = false;
+	return OpenFile();
+}
+
+bool FGTWallMovie::Open(const FString& InPath, bool bInLoop)
+{
+	Close();
+	bTried = true;
+	Path = FPaths::ConvertRelativePathToFull(InPath);
+	bLoop = bInLoop;
+	bKeepLast = true;    // a loading clip never goes black, not even for the frame where a loop restarts
+	bWasOnWall = true;   // an explicit open is always wanted: it plays from the start by itself (PlayOnOpen)
+	return OpenFile();
+}
+
+bool FGTWallMovie::OpenFile()
+{
 	if (!FPaths::FileExists(Path))
 	{
 		bFailed = true;
-		UE_LOG(LogGroundTruth, Display, TEXT("GTUI wall movie: no file at %s; the Wall shows the hero still."), *Path);
+		UE_LOG(LogGroundTruth, Display, TEXT("GTUI movie: no file at %s; the screen shows its still."), *Path);
 		return false;
 	}
 	Player.Reset(NewObject<UMediaPlayer>(GetTransientPackage(), NAME_None, RF_Transient));
@@ -54,8 +72,11 @@ bool FGTWallMovie::Open()
 	if (!Player.IsValid() || !Source.IsValid() || !Texture.IsValid()) { Fail(TEXT("could not create the media objects")); return false; }
 	Source->SetFilePath(Path);
 	Player->PlayOnOpen = true;
-	Player->SetLooping(true);
-	Texture->AutoClear = true;   // black until the first frame; the brush is not handed out before then anyway
+	Player->SetLooping(bLoop);
+	Texture->AutoClear = bLoop && !bKeepLast;   // black until the first frame (the brush is not handed out before then anyway); a one-shot clip keeps its last frame instead
+	bEnded = false;
+	OpenSeconds = 0.0;
+	PlayedSeconds = 0.0;
 	Texture->SetMediaPlayer(Player.Get());
 	Texture->UpdateResource();
 	Brush = FSlateBrush();
@@ -84,7 +105,7 @@ void FGTWallMovie::Tick(float DeltaSeconds, bool bOnWall)
 	if (bOnWall && !bTried)
 	{
 		bWasOnWall = bOnWall;   // a fresh open plays from the start by itself (PlayOnOpen)
-		if (!Open()) { return; }
+		if (!OpenWall()) { return; }
 	}
 	if (!Player.IsValid()) { bWasOnWall = bOnWall; return; }
 
@@ -95,6 +116,7 @@ void FGTWallMovie::Tick(float DeltaSeconds, bool bOnWall)
 		bWasOnWall = bOnWall;
 	}
 	if (!bOnWall) { return; }
+	OpenSeconds += FMath::Clamp(DeltaSeconds, 0.0f, 0.5f);
 	if (Player->HasError()) { Fail(TEXT("the media player reported an error")); return; }
 
 	const int32 W = Texture->GetWidth();
@@ -106,6 +128,18 @@ void FGTWallMovie::Tick(float DeltaSeconds, bool bOnWall)
 		Aspect = static_cast<float>(W) / static_cast<float>(H);
 		Brush.ImageSize = FVector2D(W, H);
 		UE_LOG(LogGroundTruth, Display, TEXT("GTUI wall movie: playing %dx%d after %.1f s"), W, H, WaitSeconds);
+	}
+	if (bFramesFlowing && !bLoop && !bEnded)
+	{
+		// A one-shot clip has ended when its time reaches its length, or when the player stopped by itself after it had been playing.
+		PlayedSeconds += FMath::Clamp(DeltaSeconds, 0.0f, 0.5f);
+		const double Duration = Player->GetDuration().GetTotalSeconds();
+		const double Now = Player->GetTime().GetTotalSeconds();
+		if ((Duration > 0.2 && Now >= Duration - 0.06) || (PlayedSeconds > 0.6 && !Player->IsPlaying() && !Player->IsPaused() && !Player->IsPreparing()))
+		{
+			bEnded = true;
+			UE_LOG(LogGroundTruth, Display, TEXT("GTUI movie: clip ended at %.2f of %.2f s (%s)"), Now, Duration, *Path);
+		}
 	}
 	if (!bFramesFlowing)
 	{
@@ -126,4 +160,9 @@ void FGTWallMovie::Close()
 	bTried = false;
 	bFailed = false;
 	bWasOnWall = false;
+	bEnded = false;
+	bLoop = true;
+	OpenSeconds = 0.0;
+	PlayedSeconds = 0.0;
+	WaitSeconds = 0.0;
 }

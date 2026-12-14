@@ -50,10 +50,14 @@ public class GroundTruth : ModuleRules
 			"Projects",             // IPluginManager (locating plugin and project content paths)
 			"ImageWrapper",         // screenshots for the spike evidence and QA
 			"ImageCore",            // FImage::ChangeFormat, used by the UI logo loader (gt-ui, added by the orchestrator 2026-11-09)
+			"VorbisAudioDecoder",   // ARCADE Free Fly place music: the .ogg tracks are decoded once to PCM (Audio/GTAudioSubsystem.cpp)
 			"MediaAssets"           // the Wall loop movie (UI/GTWallMovie.cpp: UMediaPlayer, UFileMediaSource, UMediaTexture; WALL_LOOP.md section 4, 2026-11-30)
 		});
 		// The movie itself is staged with Content/GroundTruthData (DefaultGame.ini DirectoriesToAlwaysStageAsNonUFS): Content/GroundTruthData/Movies/wall_loop.mp4.
 		// Windows decodes it with the WmfMedia plugin and the Mac with AvfMedia (both enabled by default in the engine).
+
+		// FSoundQualityInfo (the Vorbis decoder's result struct) is declared in a Developer header; only the header is used, nothing of that module is linked.
+		PrivateIncludePaths.Add(System.IO.Path.Combine(EngineDirectory, "Source", "Developer", "TargetPlatform", "Public"));
 
 		// Editor-only modules (UnrealEd, Blutility, ...) are deliberately not listed: no session needs them yet.
 		// Request them from WS1 through the orchestrator if a feature does.

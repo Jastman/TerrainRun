@@ -55,6 +55,11 @@ public:
 	float WallMovieAspect = 16.0f / 9.0f;
 	float WallMovieSeconds = 0.0f;       // playback position in the current pass of the loop movie
 	float WallMovieLoopSeconds = 0.0f;   // the movie's length, 0 when unknown
+	/** ARCADE loading cutscene (UI/GTUIHost.cpp, Arcade/GTArcadeLoadingClip.h): the current frame of the clip that plays instead of the loading bar, its aspect and how visible it is (0..1, eased). Null / 0 when there is none. */
+	const FSlateBrush* LoadingClipBrush = nullptr;
+	float LoadingClipAspect = 16.0f / 9.0f;
+	float LoadingClipAlpha = 0.0f;
+	bool bLoadingClipSkipHint = false;
 
 	/** Per-mission loading backdrops: Content/GroundTruthData/UI/Loading/<mission_id>.png (or .jpg), a still of the Cesium terrain the player is about to fly, rendered by
 	 *  the -GTLoadingStill capture mode (Look/GTLoadingStillSubsystem.h). Optional: a mission without one loads over the hero render. */

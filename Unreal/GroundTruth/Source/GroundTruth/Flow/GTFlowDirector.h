@@ -32,6 +32,7 @@
 
 struct FGTUIExtras;
 class AGTGreyboxPawn;
+class FGTFlightRun;
 class AGTGlobeSceneActor;
 class UAudioComponent;
 class AGTRelayCompoundActor;
@@ -72,6 +73,7 @@ public:
 	// the gamepad or keyboard gives for it (Flow/GTUIInputAdapter.h). The click-through autopilot calls these same two functions.
 	virtual void OnUIPointerHover(const FGTUITarget& Target) override;
 	virtual void OnUIPointerClick(const FGTUITarget& Target) override;
+	virtual void OnUILoadingClipHold(bool bHold) override { bLoadingClipHold = bHold; }
 
 	const FGTCapabilityLog& GetCapabilityLog() const { return Log; }
 
@@ -133,6 +135,9 @@ private:
 	void UpdateBriefHolo();
 	bool IsBriefHoloBuilt() const;
 	void FillLive();
+	/** The Fly HUD's numbers for one run (pilot 1's, or pilot 2's in a Versus split screen): its run, mission, the camera pose its view uses and its score feed. */
+	void FillLiveFor(FGTLiveFlight& L, const FGTFlightRun& R, const FGTGreyboxMission& M, const FGTChaseCameraPose& Cam, FGTScoreFeed& Feed);
+	FGTScoreFeed RivalScoreFeed;
 	void StopScriptedPilot();
 	void UpdateUnattended(float RealDt, const FGTFlowEvents& Events);
 	/** -GTInputScript=<file>: the scripted gamepad pilot (Flow/GTInputScript.h) laid over the raw devices; shots and a clean quit. */
@@ -223,6 +228,9 @@ private:
 	bool bLoadGateDisabled = false;   // -GTNoLoadGate: QA and offline runs without tiles
 	bool bLaunchGateStarted = false;
 	bool bPreloadForWall = false;   // BuildPreloadViews adds the early-dive views (Wall preload only)
+	bool bLoadingClipHold = false;     // ARCADE loading cutscene: the UI is playing a clip that has not ended; the reveal and the Drop wait (Arcade/GTArcadeLoadingClip.h)
+	bool bLoadingClipSkip = false;     // any button since the load began
+	double LoadingClipHoldSeconds = 0.0;
 	double LoadRevealSeconds = -1.0;  // counts up after the gate is ready (the loading screen fades out over GTLoadRevealSeconds), -1 while loading
 	std::string PrestreamMissionId;   // the mission whose start area the Choose/Brief prestream views stream ("" = none set)
 	std::string PrestreamCandidate;   // Choose: the highlighted mission, adopted once it has stayed highlighted briefly

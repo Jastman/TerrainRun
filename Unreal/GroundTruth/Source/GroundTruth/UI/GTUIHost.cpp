@@ -1,5 +1,10 @@
 #include "UI/GTUIHost.h"
 #include "UI/GTUIBingBasemap.h"
+#include "Arcade/GTArcadeLoadingClip.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -73,7 +78,10 @@ void FGTUIHost::Detach()
 	WorldPtr.Reset();
 	Viewport.Reset();
 	WallMovie.Close();
+	LoadingClip.Close();
 	Logos.WallMovieBrush = nullptr;
+	Logos.LoadingClipBrush = nullptr;
+	Logos.LoadingClipAlpha = 0.0f;
 	Logos.Release();
 }
 
@@ -133,10 +141,13 @@ void FGTUIHost::Tick(float DeltaSeconds)
 		Logos.WallMovieAspect = WallMovie.GetAspect();
 		Logos.WallMovieSeconds = WallMovie.GetPlaySeconds();
 		Logos.WallMovieLoopSeconds = WallMovie.GetLoopSeconds();
+		TickLoadingClip(DeltaSeconds, Snap);
 	}
 	else
 	{
 		Logos.WallMovieBrush = nullptr;
+		Logos.LoadingClipBrush = nullptr;
+		Logos.LoadingClipAlpha = 0.0f;
 	}
 	// [Gemini GEM-UI] Real Bing imagery for the minimap and Recap map: request only when mission ID changes or on a 15 s retry timer (never every tick).
 	if (Live && Logos.bLoaded)
@@ -155,6 +166,85 @@ void FGTUIHost::Tick(float DeltaSeconds)
 		}
 	}
 	FGTBingBasemapService::Get().Poll(Logos);
+}
+
+namespace
+{
+	TAutoConsoleVariable<int32> GTCVarLoadingClips(TEXT("gt.Arcade.LoadingClips"), 1, TEXT("ARCADE: 1 = a place (or aircraft) with a clip in Content/GroundTruthData/UI/Clips/<id>.mp4 plays it on the loading screen; 0 = the picture, bar and lines only. -GTNoLoadingClips does the same."), ECVF_Default);
+}
+
+// ARCADE loading cutscene (Docs/GroundTruth/ARCADE_CUTSCENES.md): one clip per load, owned here like the Wall's movie. The decision (play / wait / done) is Arcade/GTArcadeLoadingClip.h; the
+// flow director holds the reveal while the clip plays (IGTUIInputSink::OnUILoadingClipHold) and reports "any button" in Loading.bClipSkip.
+void FGTUIHost::TickLoadingClip(float DeltaSeconds, const FGTFlowSnapshot& Snap)
+{
+	const FGTLoadingState& L = Snap.Loading;
+	const bool bWanted = L.bActive && !L.bLaunch && !L.MissionId.empty();
+	auto SendHold = [this](bool bHold) { if (bHold != bClipHoldSent) { bClipHoldSent = bHold; if (View.Sink) { View.Sink->OnUILoadingClipHold(bHold); } } };
+
+	// Frame cost of the loading screen, with and without a clip: a line in the log when the load's cover has gone (GTCLIPCOST).
+	if (bWanted)
+	{
+		const double Ms = static_cast<double>(DeltaSeconds) * 1000.0;
+		CostSumMs += Ms; CostMaxMs = FMath::Max(CostMaxMs, Ms); ++CostFrames;
+		if (Ms > 16.7) { ++CostOver16; }
+		if (Ms > 33.4) { ++CostOver33; }
+	}
+	if (!bWanted)
+	{
+		if (CostFrames > 0)
+		{
+			UE_LOG(LogGroundTruth, Display, TEXT("GTCLIPCOST loading screen %s: %d frames, avg %.2f ms (%.0f fps), max %.1f ms, over 16.7 ms %d, over 33 ms %d"), ClipId.IsEmpty() ? TEXT("without a clip") : (bClipFilePresent ? TEXT("with the clip") : TEXT("clip file missing")), CostFrames, CostSumMs / CostFrames, 1000.0 * CostFrames / FMath::Max(1.0, CostSumMs), CostMaxMs, CostOver16, CostOver33);
+			CostSumMs = 0.0; CostMaxMs = 0.0; CostFrames = 0; CostOver16 = 0; CostOver33 = 0;
+		}
+		if (LoadingClip.IsOpen() || LoadingClip.HasFailed()) { LoadingClip.Close(); }
+		ClipId.Reset();
+		bClipFilePresent = false;
+		bClipLatched = false;
+		ClipAlpha = 0.0f;
+		SendHold(false);
+		Logos.LoadingClipBrush = nullptr;
+		Logos.LoadingClipAlpha = 0.0f;
+		Logos.bLoadingClipSkipHint = false;
+		return;
+	}
+
+	// Which clip, once per load: a Free Fly place ("freefly_matterhorn" -> matterhorn), or a mission's aircraft ("HALCYON" -> halcyon_rollout; inert until that file is copied in).
+	if (ClipId.IsEmpty())
+	{
+		FString Key;
+		const FString Mission = UTF8_TO_TCHAR(L.MissionId.c_str());
+		if (GTArcade::LoadingClip::IsFreeFlyMissionId(L.MissionId.c_str())) { Key = Mission.RightChop(8).ToLower(); }
+		else if (!Snap.Mission.AircraftName.empty()) { Key = FString(UTF8_TO_TCHAR(Snap.Mission.AircraftName.c_str())).ToLower() + TEXT("_rollout"); }
+		ClipId = Key.IsEmpty() ? FString(TEXT("-")) : Key;
+		const bool bSwitchedOn = GTCVarLoadingClips.GetValueOnGameThread() != 0 && !FParse::Param(FCommandLine::Get(), TEXT("GTNoLoadingClips"));
+		const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GroundTruthData"), TEXT("UI"), TEXT("Clips"), Key + TEXT(".mp4"));
+		bClipFilePresent = bSwitchedOn && !Key.IsEmpty() && FPaths::FileExists(Path);
+		if (bClipFilePresent) { LoadingClip.Open(Path, true); }   // looping: the clips are perfect loops and repeat until the load is ready
+		UE_LOG(LogGroundTruth, Display, TEXT("GTCLIP loading clip for %s: %s (%s)"), *Mission, bClipFilePresent ? *Path : TEXT("none"), !bSwitchedOn ? TEXT("switched off") : (bClipFilePresent ? TEXT("file found") : TEXT("no file")));
+	}
+	if (LoadingClip.IsOpen() || LoadingClip.HasFailed()) { LoadingClip.Tick(DeltaSeconds, true); }
+
+	GTArcade::LoadingClip::FInput In;
+	In.bSwitchedOn = true;
+	In.bFilePresent = bClipFilePresent;
+	In.bPlayerFailed = LoadingClip.HasFailed();
+	In.bFramesArrived = LoadingClip.HasFrames();
+	In.bClipEnded = LoadingClip.HasEnded() || bClipLatched;
+	In.bSkipPressed = L.bClipSkip;
+	In.bLoadReady = L.RevealSeconds >= 0.0;
+	In.SecondsSinceOpen = LoadingClip.GetOpenSeconds();
+	const GTArcade::LoadingClip::FDecision D = GTArcade::LoadingClip::Decide(In);
+	if (D.bClipOver) { bClipLatched = true; }
+	SendHold(D.bHoldReveal);
+
+	const float Target = D.bShowClip ? 1.0f : 0.0f;
+	(void)Target;
+	ClipAlpha = static_cast<float>(GTArcade::LoadingClip::StepAlpha(ClipAlpha, D.bShowClip, DeltaSeconds));
+	Logos.LoadingClipBrush = (ClipAlpha > 0.001f) ? LoadingClip.GetBrush() : nullptr;
+	Logos.LoadingClipAspect = LoadingClip.GetAspect();
+	Logos.LoadingClipAlpha = Logos.LoadingClipBrush ? ClipAlpha : 0.0f;
+	Logos.bLoadingClipSkipHint = D.bShowSkipHint;
+	if (D.bClipOver && ClipAlpha <= 0.001f && LoadingClip.IsOpen()) { LoadingClip.Close(); }   // release the decoder once it has faded out
 }
 
 void FGTUIHost::UpdateCursor(float DeltaSeconds)

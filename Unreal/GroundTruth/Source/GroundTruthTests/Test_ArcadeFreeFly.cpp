@@ -101,7 +101,7 @@ namespace
 
 GT_TEST(arcade_freefly_places_are_real_names_with_sane_coordinates_and_heights)
 {
-	GT_CHECK(GTArcade::kLocationCount >= 12 && GTArcade::kLocationCount <= 16);
+	GT_CHECK(GTArcade::kLocationCount >= 12 && GTArcade::kLocationCount <= 17);
 	std::set<std::string> Ids, Names;
 	int Cities = 0;
 	for (int I = 0; I < GTArcade::kLocationCount; ++I)
@@ -349,8 +349,9 @@ GT_TEST(arcade_freefly_highlight_follows_the_ball_to_the_nearest_place_then_the_
 		if (F.GlobeInput(0, -1, -6.0, -0.6)) { ++Changes; }
 		F.Advance(1.0 / 60.0);
 	}
-	GT_CHECK_EQ(F.LocationIndex, GTFFPlace("new_york"));
-	GT_CHECK(Changes >= 1 && Changes <= 3);                                 // it moved on, without flickering back and forth on the way
+	// New York and Philadelphia are only 1.1 degrees apart: the roll may end on either (the highlight stays on the nearer one by the switch margin).
+	GT_CHECK(F.LocationIndex == GTFFPlace("new_york") || F.LocationIndex == GTFFPlace("philadelphia"));
+	GT_CHECK(Changes >= 1 && Changes <= 4);                                 // it moved on, without flickering back and forth on the way
 	GT_CHECK(F.bBallSpinning);
 	// The ball is let go: after the rest time the globe glides onto the highlighted place and stops there.
 	for (int I = 0; I < 20; ++I) { F.Advance(1.0 / 60.0); }

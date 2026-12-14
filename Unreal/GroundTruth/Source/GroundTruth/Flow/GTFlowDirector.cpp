@@ -6,6 +6,7 @@
 #include "Arcade/GTArcadeGuest.h"
 #include "Arcade/GTArcadeNightjar.h"
 #include "Arcade/GTArcadeStickTuning.h"
+#include "Arcade/GTArcadeVersusSubsystem.h"
 #include "Arcade/GTArcadeScores.h"
 
 #include "Brief/GTBriefHoloActor.h"
@@ -400,6 +401,7 @@ FGTFlowInput AGTFlowDirector::PollInput(const APlayerController* Controller, flo
 	PendingPointer = FGTFlowInput();
 	PollFreeFlyInput(Controller, DeltaSeconds, Input);   // ARCADE Free Fly globe: the trackball's travel and its buttons
 	ApplyChooseListInput(Input);
+	if (LoadGate.IsActive() && (Input.bAnyButton || Input.bStartPress || Input.bConfirm)) { bLoadingClipSkip = true; }   // ARCADE loading cutscene: any button skips the clip
 	return Input;
 }
 
@@ -1411,7 +1413,13 @@ bool AGTFlowDirector::ComputeStatePose(FGTChaseCameraPose& OutPose) const
 		}
 		return true;
 	case EGTFlowState::Scan: OutPose = GTShots::ScanShot(X, Flow.GetStateSeconds() / Config.ScanSeconds); return true;
-	case EGTFlowState::Debrief: OutPose = GTShots::DebriefShot(X); return true;
+	case EGTFlowState::Debrief:
+		{
+			// ARCADE Versus results: the camera orbits the winner (Arcade/GTArcadeVersus.h WinCamPose).
+			FGTVec3 WinEye, WinAim;
+			if (GTArcade::Versus::WinCamPose(GTArcade::Versus::StatusRef(), Flow.GetStateSeconds(), WinEye, WinAim)) { OutPose = GTShots::LookAt(WinEye, WinAim, 60.0); return true; }
+		}
+		OutPose = GTShots::DebriefShot(X); return true;
 	case EGTFlowState::Recap: OutPose = GTShots::RecapShot(X, ShotClockSeconds); return true;
 	}
 	return false;
@@ -1429,7 +1437,7 @@ void AGTFlowDirector::UpdateCameras(float DeltaSeconds, bool bStateChanged)
 		ShotClockSeconds = 0.0;
 		Pawn->SetFpvAllowsHide(State == EGTFlowState::Fly || State == EGTFlowState::Launch);
 		const bool bAircraftVisible = (State == EGTFlowState::Brief || State == EGTFlowState::Launch || State == EGTFlowState::Fly || State == EGTFlowState::Acquire || State == EGTFlowState::Scan || State == EGTFlowState::Debrief)
-			&& !(State == EGTFlowState::Debrief && Pawn->DidCrash());   // a crashed aircraft is not shown again (the impact effect played in the Fly view)
+			&& !(State == EGTFlowState::Debrief && Pawn->DidCrash() && !Pawn->IsVersusWinner());   // a crashed aircraft is not shown again (the impact effect played in the Fly view)
 		Pawn->SetAircraftVisible(bAircraftVisible && bMissionLoadedForSession && !(State == EGTFlowState::Brief && IsBriefHoloBuilt()));   // the hologram has its own blue drone
 		// A building target: the finale marker (dome, ring, beam at the relay) is the way in during the flight and would only draw over the tower once the scan starts.
 		Pawn->SetFinaleSuppressed(bSceneTarget && (State == EGTFlowState::Acquire || State == EGTFlowState::Scan || State == EGTFlowState::Debrief || State == EGTFlowState::Recap));
@@ -1570,6 +1578,9 @@ void AGTFlowDirector::BeginLoadGate(EGTLoadReason Reason)
 	LoadGate.Begin(Reason);
 	LoadRevealSeconds = -1.0;
 	LoadMilestone = 0;
+	bLoadingClipSkip = false;   // ARCADE loading cutscene: the press that started this load is not a skip
+	bLoadingClipHold = false;
+	LoadingClipHoldSeconds = 0.0;
 	if (Reason == EGTLoadReason::Mission)
 	{
 		TArray<FCesiumCamera> Views;
@@ -1623,10 +1634,22 @@ void AGTFlowDirector::UpdateLoadGate(float RealDt, const FGTFlowEvents& Events)
 		}
 		else
 		{
-			LoadRevealSeconds += Step;
-			if (LoadRevealSeconds >= GTLoadRevealSeconds) { LoadGate.End(); LoadRevealSeconds = -1.0; }
+			// ARCADE loading cutscene: a clip that has not played to its end holds the reveal (the world is ready underneath; the cover stays). The UI clears the hold when the clip ends or
+			// is skipped; the limit below is only a guard against a UI that never does.
+			constexpr double kMaxClipHoldSeconds = 45.0;
+			if (bLoadingClipHold && LoadingClipHoldSeconds < kMaxClipHoldSeconds)
+			{
+				LoadingClipHoldSeconds += Step;
+				if (LoadingClipHoldSeconds >= kMaxClipHoldSeconds) { UE_LOG(LogGroundTruth, Warning, TEXT("GTFLOW loading clip hold released after %.0f s (the UI never ended the clip)"), kMaxClipHoldSeconds); }
+			}
+			else
+			{
+				LoadRevealSeconds += Step;
+				if (LoadRevealSeconds >= GTLoadRevealSeconds) { LoadGate.End(); LoadRevealSeconds = -1.0; }
+			}
 		}
 	}
+	else { bLoadingClipHold = false; }
 	// [Gemini GEM-UI] 60 FPS win: clear all virtual preload cameras as soon as Fly begins (eliminates off-axis Cesium tile rendering & VSM overflow during flight).
 	// 2026-11-30: Choose is no longer in this list: it swaps the Wall views for the prestream of the highlighted mission instead (UpdatePrestream).
 	if (Preload.HasViews() && (State == EGTFlowState::Fly || State == EGTFlowState::Acquire
@@ -1803,6 +1826,7 @@ void AGTFlowDirector::FillLoading()
 	L.ElapsedSeconds = LoadGate.ElapsedSeconds();
 	L.RevealSeconds = LoadRevealSeconds;
 	L.bTimedOut = LoadGate.TimedOut();
+	L.bClipSkip = bLoadingClipSkip;
 	if (!L.bLaunch) { L.MissionName = Snapshot.Mission.MissionName; L.MissionId = Snapshot.Mission.MissionId; }
 }
 
@@ -2082,11 +2106,25 @@ void AGTFlowDirector::UpdateCompoundColours(float DeltaSeconds)
 
 void AGTFlowDirector::FillLive()
 {
-	FGTLiveFlight& L = Snapshot.Live;
-	const bool bRunning = Snapshot.Live.bClockRunning;
 	if (!Pawn.IsValid() || !Pawn->HasMission()) { return; }
-	const FGTFlightRun& R = Pawn->GetRun();
-	const FGTGreyboxMission& M = *Pawn->GetMission();
+	const bool bClock = Snapshot.Live.bClockRunning;
+	FillLiveFor(Snapshot.Live, Pawn->GetRun(), *Pawn->GetMission(), Pawn->GetLastCameraPose(), ScoreFeed);
+	// ARCADE Versus split screen: pilot 2's HUD numbers from the same code (its own run, camera pose and score feed).
+	Snapshot.bRivalLive = false;
+	if (UGTArcadeVersusSubsystem* Versus = GetWorld() ? GetWorld()->GetSubsystem<UGTArcadeVersusSubsystem>() : nullptr)
+	{
+		if (const FGTFlightRun* RivalRun = Versus->GetSplitRival())
+		{
+			Snapshot.RivalLive.bClockRunning = bClock;
+			FillLiveFor(Snapshot.RivalLive, *RivalRun, *Pawn->GetMission(), Versus->GetRivalCameraPose(), RivalScoreFeed);
+			Snapshot.bRivalLive = true;
+		}
+	}
+}
+
+void AGTFlowDirector::FillLiveFor(FGTLiveFlight& L, const FGTFlightRun& R, const FGTGreyboxMission& M, const FGTChaseCameraPose& Cam, FGTScoreFeed& Feed)
+{
+	const bool bRunning = L.bClockRunning;
 	L.bClockRunning = bRunning;
 	L.ClockSeconds = R.GetElapsedSeconds();
 	L.ParSeconds = M.Spec.ParSeconds;
@@ -2144,8 +2182,8 @@ void AGTFlowDirector::FillLive()
 			In.bLastGateBullseye = LastEvent.bBullseye;
 			In.LastGateMultiplier = LastEvent.Multiplier;
 		}
-		ScoreFeed.Update(In);
-		L.ScorePops = ScoreFeed.Active(In.NowSeconds);
+		Feed.Update(In);
+		L.ScorePops = Feed.Active(In.NowSeconds);
 		L.LastGateMultiplier = In.LastGateMultiplier;
 		L.ScoreLinePoints = std::max(0, G.LinePoints);
 		// The radar terms (close-and-hidden, the exposure penalty) only count when the radar rules are on (gt.Flow.RadarRules; Jake 2026-12-02: the radar / seen
@@ -2198,8 +2236,9 @@ void AGTFlowDirector::FillLive()
 				if (VpSize.X > 1.0 && VpSize.Y > 1.0) { ViewAspect = VpSize.X / VpSize.Y; }
 			}
 		}
+		const double SplitAspect = GTArcade::Versus::StatusRef().bSplit ? GTArcade::Versus::StatusRef().SplitViewAspect : 0.0;   // ARCADE Versus: one of two tall views
+		if (SplitAspect > 0.1) { ViewAspect = SplitAspect; }
 		constexpr double DesignAspect = 16.0 / 9.0;
-		const FGTChaseCameraPose& Cam = Pawn->GetLastCameraPose();
 		const FGTVec3& CamFwd = Cam.ForwardDir;
 		const FGTVec3& CamUpHint = Cam.UpDir;
 		// UpDir is only a hint (not perpendicular to Forward): build the real camera basis, or a pitched-down camera misplaces projected markers.
@@ -2207,9 +2246,10 @@ void AGTFlowDirector::FillLive()
 		const double RightLen = std::sqrt(CamRight.X * CamRight.X + CamRight.Y * CamRight.Y + CamRight.Z * CamRight.Z);
 		if (RightLen > 1.0e-6) { CamRight = FGTVec3(CamRight.X / RightLen, CamRight.Y / RightLen, CamRight.Z / RightLen); }
 		const FGTVec3 CamTrueUp(CamRight.Y * CamFwd.Z - CamRight.Z * CamFwd.Y, CamRight.Z * CamFwd.X - CamRight.X * CamFwd.Z, CamRight.X * CamFwd.Y - CamRight.Y * CamFwd.X);
-		const double TanH = std::tan(0.5 * Cam.FovDegrees * 3.14159265358979 / 180.0);
-		const double DesignScaleX = ViewAspect >= DesignAspect ? (ViewAspect / DesignAspect) : 1.0;
-		const double DesignScaleY = ViewAspect < DesignAspect ? (DesignAspect / ViewAspect) : 1.0;
+		const double EffFovDegrees = SplitAspect > 0.1 ? GTArcade::Versus::SplitHorizontalFov(Cam.FovDegrees, SplitAspect) : Cam.FovDegrees;
+		const double TanH = std::tan(0.5 * EffFovDegrees * 3.14159265358979 / 180.0);
+		const double DesignScaleX = SplitAspect > 0.1 ? 1.0 : (ViewAspect >= DesignAspect ? (ViewAspect / DesignAspect) : 1.0);   // split: the NDC is over the view itself
+		const double DesignScaleY = SplitAspect > 0.1 ? 1.0 : (ViewAspect < DesignAspect ? (DesignAspect / ViewAspect) : 1.0);
 		auto ProjectToDesignNdc = [&](const FGTVec3& WorldPt, double& OutNdcX, double& OutNdcY, double& OutDepth, double& OutSide, double& OutUp)
 		{
 			const FGTVec3 Rel = WorldPt - Cam.PositionM;
@@ -2407,7 +2447,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	Host.bMissionFailed = bMissionLoadFailed;
 	Host.bLaunchIntro = GhostIntro.IsActive();   // ARCADE ghost intro: the Launch clock holds while it runs
 	PollBallLook(Controller, DeltaSeconds);       // ARCADE solo flight: the trackball's free-look gimbal
-	Host.bWorldReady = !LoadGate.IsActive() || LoadGate.IsReady();   // the Wall and the Drop hold until every tileset is fully loaded (UpdateLoadGate)
+	Host.bWorldReady = !LoadGate.IsActive() || (LoadGate.IsReady() && !(bLoadingClipHold && LoadingClipHoldSeconds < 45.0));   // the Wall and the Drop hold until every tileset is fully loaded (UpdateLoadGate)
 	if (bHavePawn && Pawn->HasMission())
 	{
 		const FGTFlightRun& R = Pawn->GetRun();

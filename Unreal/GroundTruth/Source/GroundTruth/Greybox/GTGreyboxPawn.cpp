@@ -3,6 +3,8 @@
 
 #include "Aircraft/GTAircraftVisual.h"
 #include "Aircraft/GTHypersonicFx.h"
+#include "Arcade/GTArcadeCeiling.h"
+#include "Arcade/GTArcadeVersus.h"
 #include "Arcade/GTArcadeMach.h"
 #include "Arcade/GTArcadeCamera.h"
 #include "Arcade/GTArcadeGuest.h"
@@ -36,6 +38,30 @@
 
 namespace
 {
+	/** ARCADE power-ups: the mission's pickups. -GTPowerUpDemo (a test aid for stills) replaces them with one of each kind in a straight line ahead of the start, 35 m apart, so a short scripted flight collects all four. */
+	std::vector<GTArcade::PowerUps::FPickup> GTPickupsFor(const FGTMissionSpec& Spec, const IGTGroundQuery* Ground)
+	{
+		std::vector<GTArcade::PowerUps::FPickup> List = GTArcade::PowerUps::Layout(Spec.Gates);
+		if (FParse::Param(FCommandLine::Get(), TEXT("GTPowerUpDemo")))
+		{
+			double GroundM = 0.0;
+			if (Ground) { Ground->GetGroundHeightM(Spec.StartEastM, Spec.StartNorthM, GroundM); }
+			const double Z = GroundM + (Spec.StartAglM > 0.0 ? Spec.StartAglM : 9.0);
+			List.clear();
+			const GTArcade::PowerUps::EKind Kinds[4] = { GTArcade::PowerUps::EKind::Boost, GTArcade::PowerUps::EKind::Double, GTArcade::PowerUps::EKind::Cash, GTArcade::PowerUps::EKind::Wide };
+			for (int32 K = 0; K < 4; ++K)
+			{
+				GTArcade::PowerUps::FPickup P;
+				P.Kind = Kinds[K];
+				const double D = 35.0 * (K + 1);
+				const double Side = (K % 2 == 0 ? 11.0 : -11.0);   // beside the line so the icons are not behind the HUD strip
+				P.CentreM = FGTVec3(Spec.StartEastM + std::sin(Spec.StartHeadingRadians) * D + std::cos(Spec.StartHeadingRadians) * Side, Spec.StartNorthM + std::cos(Spec.StartHeadingRadians) * D - std::sin(Spec.StartHeadingRadians) * Side, Z - 3.0);
+				List.push_back(P);
+			}
+		}
+		return List;
+	}
+
 	// First-person multirotor props (2026-11-30, BuildFpvProps / UpdateFpvProps): where the inner prop tips land, as fractions of the half-frame.
 	TAutoConsoleVariable<float> CVarFpvPropEdgeX(TEXT("gt.Fpv.PropEdgeX"), 0.66f, TEXT("First-person multirotor props: inner tip at this fraction of the half-width from the centre (0.78 = near the edge)."));
 	TAutoConsoleVariable<float> CVarFpvPropEdgeY(TEXT("gt.Fpv.PropEdgeY"), -0.80f, TEXT("First-person multirotor props: inner tip at this fraction of the half-height (negative = below the centre)."));
@@ -340,7 +366,7 @@ void AGTGreyboxPawn::PrepareRun()
 	Spec.bLightPullUp = Settings.bPullUp;
 	Spec.bSkim = GTArcadeCabinetProfileOn() && !Spec.bFreeFly;   // ARCADE terrain skim (Arcade/GTArcadeSkim.h): never in Free Fly, never in the booth
 	Spec.BoostSecondsOverride = Settings.BoostSeconds;
-	Spec.PowerUps = (GTArcadeCabinetProfileOn() && !Spec.bFreeFly && Settings.bGates) ? GTArcade::PowerUps::Layout(Spec.Gates) : std::vector<GTArcade::PowerUps::FPickup>();   // ARCADE power-ups (Arcade/GTArcadePowerUps.h)
+	Spec.PowerUps = (GTArcadeCabinetProfileOn() && !Spec.bFreeFly && Settings.bGates) ? GTPickupsFor(Spec, GroundQuery.Get()) : std::vector<GTArcade::PowerUps::FPickup>();   // ARCADE power-ups (Arcade/GTArcadePowerUps.h)
 	Spec.BoostRefillSecondsOverride = Settings.BoostRefillSeconds;
 	if (!Settings.bGates) { Spec.Gates.clear(); }
 	if (Settings.bStartHidden && Settings.bRadarRules && GroundQuery.IsValid() && FloorQuery.IsValid())
@@ -356,7 +382,11 @@ void AGTGreyboxPawn::PrepareRun()
 	Run.SetCorridor(Mission->bHasCorridor ? &Mission->Corridor : nullptr);
 	WallAssist.Config.bEnabled = Settings.bWallAssist;
 	GTRadarRules() = Settings.bRadarRules;
-	Run.Start(Spec, GroundQuery.Get(), Settings.bRadarRules ? FloorQuery.Get() : nullptr, RunCounter, false, Mission->GetSpecOverride());   // gt.Flow.RadarRules=0: no floor, so never seen or locked
+	Run.Start(Spec, GroundQuery.Get(), Settings.bRadarRules ? FloorQuery.Get() : nullptr, RunCounter, false, Mission->GetSpecOverride());
+	{
+		double StartAltFt = 0.0;   // debug: -GTStartAltFt=<feet> lifts the jet there at the start (ANTIPODE stills at 60k, 120k, 150k, 250k ft)
+		if (FParse::Value(FCommandLine::Get(), TEXT("GTStartAltFt="), StartAltFt) && StartAltFt > 0.0) { Run.DebugRaiseTo(StartAltFt / GTArcade::kFeetPerMetre); }
+	}   // gt.Flow.RadarRules=0: no floor, so never seen or locked
 	UE_LOG(LogGroundTruth, Log, TEXT("Greybox: run %u on %s: height assist %s (gt.Flight.Assist), crashes %s (gt.Flight.Crash, hull %.1f m), %d gates, cruise %.0f m/s."), RunCounter, UTF8_TO_TCHAR(Spec.MissionId.c_str()),
 		UTF8_TO_TCHAR(GTAssistModeName(Run.GetAssistMode())), Settings.bCrash ? TEXT("on") : TEXT("off"), Run.GetSpec().GetHullRadiusM(), static_cast<int32>(Spec.Gates.size()), Run.GetSpec().CruiseSpeedMps);
 	bCrashFxSpawned = false;
@@ -509,7 +539,7 @@ void AGTGreyboxPawn::CheckFreeFlyCollision(const FGTVec3& FrameStart)
 
 void AGTGreyboxPawn::CheckCrash()
 {
-	if (bCrashFxSpawned || Run.GetOutcome() != EGTRunOutcome::Crashed) { return; }
+	if (bVersusWinner || bCrashFxSpawned || (Run.GetOutcome() != EGTRunOutcome::Crashed && !Run.IsDowned())) { return; }
 	bCrashFxSpawned = true;
 	const FGTCrashInfo& Hit = Run.GetCrash();
 	FVector Location;
@@ -534,6 +564,7 @@ void AGTGreyboxPawn::ResetRun()
 {
 	PrepareRun();
 	bFlightActive = false;
+	bVersusWinner = false;
 	bHasCinematicPose = false;
 	if (ScriptedInput) { ScriptedInput = nullptr; }
 }
@@ -571,7 +602,7 @@ void AGTGreyboxPawn::RebuildGateRings()
 	if (bDrawGates)
 	{
 		GateRings->Build(Mission->Spec.Gates, Mapper);
-		if (GTArcadeCabinetProfileOn() && !Mission->Spec.bFreeFly) { GateRings->BuildPickups(GTArcade::PowerUps::Layout(Mission->Spec.Gates), Mapper); }   // ARCADE power-ups
+		if (GTArcadeCabinetProfileOn() && !Mission->Spec.bFreeFly) { GateRings->BuildPickups(GTPickupsFor(Mission->Spec, GroundQuery.Get()), Mapper); }   // ARCADE power-ups
 	}
 	if (bDrawFinale)
 	{
@@ -707,13 +738,31 @@ void AGTGreyboxPawn::UpdateVisuals(float DeltaSeconds)
 	FQuat CameraRotation;
 	if (Pose.bTangentFrame) { Mapper.TangentFrameToWorld(Pose.PositionM, Pose.ForwardDir, Pose.UpDir, CameraLocation, CameraRotation); }
 	else { Mapper.CoreFrameToWorld(Pose.PositionM, Pose.ForwardDir, Pose.UpDir, CameraLocation, CameraRotation); }
+	{
+		// Debug: -GTCloseCam=<metres> puts the camera that far from the airframe, up and to the right, looking at it (to inspect surface detail and glint in a still).
+		static const double CloseM = []{ double V = 0.0; FParse::Value(FCommandLine::Get(), TEXT("GTCloseCam="), V); return V; }();
+		if (CloseM > 0.1 && AircraftVisual)
+		{
+			const FVector Target = AircraftVisual->GetComponentLocation();
+			const FVector Off = CameraRotation.RotateVector(FVector(-0.8, 0.55, 0.45)) * (CloseM * 100.0);
+			CameraLocation = Target + Off;
+			CameraRotation = (Target - CameraLocation).Rotation().Quaternion();
+		}
+	}
 	Camera->SetWorldLocationAndRotation(CameraLocation, CameraRotation);
-	Camera->SetFieldOfView(static_cast<float>(Pose.FovDegrees));
+	Camera->SetFieldOfView(static_cast<float>(SplitAspect > 0.0 ? GTArcade::Versus::SplitHorizontalFov(Pose.FovDegrees, SplitAspect) : Pose.FovDegrees));
 	if (HyperFx && HyperFx->IsBound())
 	{
 		UGTHypersonicFxComponent::FFrame HF;
 		HF.Dt = DeltaSeconds;
 		HF.CameraWorld = CameraLocation;
+		HF.AltitudeM = Position.Z;
+		{
+			FVector UpLocation;
+			FQuat UpRotation;
+			Mapper.CoreFrameToWorld(Position, Forward, Up, UpLocation, UpRotation);
+			HF.WorldUp = UpRotation.GetUpVector();
+		}
 		if (bGround)
 		{
 			FQuat GroundRotation;
@@ -889,7 +938,7 @@ void AGTGreyboxPawn::SetCinematicPose(const FGTChaseCameraPose* Pose)
 
 void AGTGreyboxPawn::ApplyAircraftVisibility()
 {
-	const bool bShow = bFlowAircraftVisible && !bCrashFxSpawned && !(bFirstPerson && bFpvAllowsHide);
+	const bool bShow = bFlowAircraftVisible && !bCrashFxSpawned && !bBlinkHidden && !(bFirstPerson && bFpvAllowsHide);
 	if (AircraftVisual) { AircraftVisual->SetModelVisible(bShow); }
 	for (UStaticMeshComponent* Part : Parts)
 	{
@@ -954,4 +1003,20 @@ void AGTGreyboxPawn::GetControlHints(FString& OutGamepad, FString& OutKeyboard) 
 		OutGamepad = TEXT("LS: move & strafe   RS: turn & look   LB/RB: glance   RT: up   LT: down   Y: 1st/3rd view   A: launch, restart");
 		OutKeyboard = TEXT("WASD or arrows: move & strafe   Q/E: turn   IJKL: look   Space/Shift: up   Ctrl: down   V: 1st/3rd view   Enter: launch   Esc: quit (dev)");
 	}
+}
+
+void AGTGreyboxPawn::SetVersusWinner(bool bWon)
+{
+	bVersusWinner = bWon;
+	if (bWon) { bCrashFxSpawned = false; bBlinkHidden = false; }
+	ApplyAircraftVisibility();
+}
+
+void AGTGreyboxPawn::VersusRespawn(const FGTVec3& Pos, const FGTVec3& Forward, double SpeedMps)
+{
+	Run.Respawn(Pos, Forward, SpeedMps);
+	bCrashFxSpawned = false;
+	bBlinkHidden = false;
+	if (Mission.IsValid()) { ChaseCamera.Reset(GTChaseCameraSettingsFor(Mission->Spec.Aircraft), Run.GetPositionM(), FGTVec3(Forward.X, Forward.Y, 0.0).GetSafeNormal(1.e-8, FGTVec3(0.0, 1.0, 0.0))); }
+	ApplyAircraftVisibility();
 }

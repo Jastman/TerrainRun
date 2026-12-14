@@ -226,7 +226,7 @@ GT_TEST(arcade_camera_instant_retry_goes_from_the_crash_screen_straight_to_fly_i
 	GT_CHECK(C.GetState() == EGTFlowState::Fly);
 }
 
-GT_TEST(arcade_camera_instant_retry_button_two_held_one_second_retries_and_a_tap_does_not_leave)
+GT_TEST(arcade_camera_instant_retry_button_two_held_one_second_retries_and_a_tap_is_exit)
 {
 	FGTFlowController C = GTACMakeCrashed(true);
 	GTACToCrashDebrief(C);
@@ -246,14 +246,13 @@ GT_TEST(arcade_camera_instant_retry_button_two_held_one_second_retries_and_a_tap
 	while (C.GetState() == EGTFlowState::Debrief && T < 3.0) { Last = C.Tick(1.0 / 60.0, Held, Host); T += 1.0 / 60.0; }
 	GT_CHECK(Last.bInstantRetry && C.GetState() == EGTFlowState::Fly);
 	GT_CHECK(T > 0.9 && T < 1.2);
-	// released before the second: no retry
+	// released before the second: no retry, and the release is EXIT (a tap of Back leaves for the Wall)
 	FGTFlowController D = GTACMakeCrashed(true);
 	GTACToCrashDebrief(D);
 	D.Tick(5.0, FGTFlowInput(), Host);
 	for (int K = 0; K < 40; ++K) { D.Tick(1.0 / 60.0, Held, Host); }
-	D.Tick(1.0 / 60.0, FGTFlowInput(), Host);
-	for (int K = 0; K < 40; ++K) { D.Tick(1.0 / 60.0, Held, Host); }
-	GT_CHECK(D.GetState() == EGTFlowState::Debrief);
+	const FGTFlowEvents Out = D.Tick(1.0 / 60.0, FGTFlowInput(), Host);
+	GT_CHECK(Out.bEndSession && !Out.bInstantRetry && D.GetState() == EGTFlowState::Wall);
 }
 
 GT_TEST(arcade_camera_without_instant_retry_fly_again_is_still_the_brief_and_launch)

@@ -135,7 +135,7 @@ namespace GTArcade
 	/** The view centre never passes this latitude (the poles have no places and the east-west glide does not cross them). */
 	inline constexpr double kBallMaxLatDeg = 72.0;
 	/** Another place must be nearer than the highlighted one by this much before the highlight moves, so two places at a like distance do not flicker. */
-	inline constexpr double kBallSwitchMarginDeg = 2.0;
+	inline constexpr double kBallSwitchMarginDeg = 0.5;
 	/** The globe's glide to the highlighted place: quicker than the mission list's (1.5 s, 38 deg/s), because a step down this list is often a third of the way round the world. */
 	inline constexpr double kGlobeGlideSeconds = 1.0;
 	inline constexpr double kGlobeGlideDegPerS = 60.0;

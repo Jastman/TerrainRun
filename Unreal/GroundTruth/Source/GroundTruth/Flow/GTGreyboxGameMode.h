@@ -22,6 +22,8 @@ public:
 
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void StartPlay() override;
+	/** ARCADE Versus split screen: the second local player only has a view (Arcade/GTArcadeVersusSubsystem.cpp drives its camera); it never gets an aircraft pawn. */
+	virtual bool PlayerCanRestart_Implementation(APlayerController* Player) override;
 
 	/** The booth loop driver (null when gt.Flow.Enabled is 0, the bare Gate 1 greybox). */
 	class AGTFlowDirector* GetFlowDirector() const { return FlowDirector; }

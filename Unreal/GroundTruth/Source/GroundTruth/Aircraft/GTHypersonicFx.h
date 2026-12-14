@@ -31,6 +31,8 @@ public:
 		FVector CameraWorld = FVector::ZeroVector;
 		bool bGround = false;
 		FVector GroundWorld = FVector::ZeroVector;   // the terrain point under the jet
+		double AltitudeM = 0.0;                      // above the ellipsoid: drives the near-space look (Arcade/GTArcadeCeiling.h)
+		FVector WorldUp = FVector::UpVector;         // local up in world space (the stars sit on the sphere above it)
 	};
 
 	/** Once a frame: builds the effects when the aircraft is ANTIPODE and its model is up (and again when the model is rebuilt); removes them otherwise. */
@@ -49,6 +51,8 @@ private:
 	void UpdateTrails(const GTArcade::FHyperOutput& H, const FFrame& F);
 	void UpdateVaporSheet(const GTArcade::FHyperOutput& H, const FFrame& F);
 	void UpdateHaze(const GTArcade::FHyperOutput& H, const FFrame& F);
+	void UpdateNearSpace(const FFrame& F);
+	void RestoreSky();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UGTAircraftVisualComponent> Visual;
@@ -81,6 +85,34 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> HazePlanes;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> HazeMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UGTCueMeshComponent> Stars;
+	TObjectPtr<UGTCueMeshComponent> Aurora;
+	TObjectPtr<UMaterialInstanceDynamic> AuroraMaterial;
+	float AuroraClock = 0.0f;
+	float NearStars = 0.0f;
+	bool bSunSaved = false;
+	float SunWas = 0.0f;
+	float BlendWeightWas = 0.0f;
+	FQuat SkyQuat(const FFrame& F);
+	FQuat SkyQuatValue = FQuat::Identity;
+	bool bSkyQuatSet = false;
+	void BuildStarField();
+	void UpdateAurora(const FFrame& F, double StarLevel);
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> StarMaterial;
+	TWeakObjectPtr<class ACesiumSunSky> SunSky;
+	TWeakObjectPtr<class AVolumetricCloud> CloudActor;
+	TWeakObjectPtr<class AExponentialHeightFog> FogActor;
+	bool bSkyTouched = false;
+	bool bExposureSaved = false;
+	bool bExposureWas = false;
+	bool bExposureManual = false;
+	float ExposureWas = 0.0f;
+	float ScanClock = 0.0f;
+	float SkyRayleigh = 1.0f, SkyMie = 1.0f, SkyAerial = 1.0f, FogDensity = 0.0f;
+	bool bCloudWasVisible = true;
 
 	struct FTrailSample { FVector Left, Right, Ground; FVector Up; float Age = 0.0f; };
 	TArray<FTrailSample> History;

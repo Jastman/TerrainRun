@@ -43,17 +43,30 @@ WATER_VECTORS = [
 WATER_BLOCK = r"""
 float2 wp = P.xy * 0.01;
 float wpix = max(length(ddx(wp)), length(ddy(wp))) + 1e-4;
-const float WL[7] = { 85.0, 38.0, 17.0, 7.5, 3.3, 1.5, 0.65 };
+// 2026-12-11: the seven sines used to line up in a cross-hatch lattice (perpendicular pairs of near-equal wavelength read as boxy tiles on the water). Now: wavelengths with an irrational-ish ratio (about
+// 2.1), directions spread within +-60 deg of the wind with no mirrored pairs, each phase warped by a low-frequency value noise (rotated and offset per wave, so no two waves share a lattice),
+// and the amplitude modulated by a 600 m gust field. Three noise evaluations in all, shared by the seven waves.
+const float WL[7] = { 91.0, 43.3, 20.1, 9.3, 4.4, 2.05, 0.97 };
 const float WS[7] = { 0.050, 0.060, 0.070, 0.075, 0.075, 0.065, 0.055 };
-const float WA[7] = { 0.20, -0.55, 0.70, -0.95, 1.25, -1.45, 0.45 };
+const float WA[7] = { 0.05, 0.71, -0.62, 1.03, -0.28, -1.04, 0.41 };
+float2 wq1 = wp / 170.0 + float2(11.3, 5.7); float2 wi1 = floor(wq1); float2 wf1 = frac(wq1); wf1 = wf1 * wf1 * (3.0 - 2.0 * wf1);
+float wn1 = lerp(lerp(frac(sin(dot(wi1, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(wi1 + float2(1, 0), float2(127.1, 311.7))) * 43758.5453), wf1.x),
+                 lerp(frac(sin(dot(wi1 + float2(0, 1), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(wi1 + float2(1, 1), float2(127.1, 311.7))) * 43758.5453), wf1.x), wf1.y);
+float2 wq2 = float2(wp.x * 0.8 - wp.y * 0.6, wp.x * 0.6 + wp.y * 0.8) / 47.0 + float2(3.1, 17.9); float2 wi2 = floor(wq2); float2 wf2 = frac(wq2); wf2 = wf2 * wf2 * (3.0 - 2.0 * wf2);
+float wn2 = lerp(lerp(frac(sin(dot(wi2, float2(269.5, 183.3))) * 43758.5453), frac(sin(dot(wi2 + float2(1, 0), float2(269.5, 183.3))) * 43758.5453), wf2.x),
+                 lerp(frac(sin(dot(wi2 + float2(0, 1), float2(269.5, 183.3))) * 43758.5453), frac(sin(dot(wi2 + float2(1, 1), float2(269.5, 183.3))) * 43758.5453), wf2.x), wf2.y);
+float2 wq3 = float2(wp.x * 0.5 + wp.y * 0.866, -wp.x * 0.866 + wp.y * 0.5) / 600.0 + float2(29.4, 2.2); float2 wi3 = floor(wq3); float2 wf3 = frac(wq3); wf3 = wf3 * wf3 * (3.0 - 2.0 * wf3);
+float wn3 = lerp(lerp(frac(sin(dot(wi3, float2(419.2, 371.9))) * 43758.5453), frac(sin(dot(wi3 + float2(1, 0), float2(419.2, 371.9))) * 43758.5453), wf3.x),
+                 lerp(frac(sin(dot(wi3 + float2(0, 1), float2(419.2, 371.9))) * 43758.5453), frac(sin(dot(wi3 + float2(1, 1), float2(419.2, 371.9))) * 43758.5453), wf3.x), wf3.y);
 float2 wg = float2(0, 0); float wlost = 0.0; float wfar = 0.0;
 [unroll] for (int wi = 0; wi < 7; wi++) {
   float k = 6.2831853 / WL[wi];
   float ang = radians(WindDirDeg) + WA[wi];
   float2 dir = float2(cos(ang), sin(ang));
-  float ph = dot(dir, wp) * k + Time * sqrt(9.81 * k) * 0.5 + float(wi) * 1.7;
+  float warp = (wn1 - 0.5) * 5.0 + (wn2 - 0.5) * 2.6 * (1.0 + 0.25 * float(wi));
+  float ph = dot(dir, wp) * k + Time * sqrt(9.81 * k) * 0.5 + float(wi) * 1.7 + warp;
   float aa = saturate(1.0 - wpix * 2.0 / WL[wi]);
-  float s = WS[wi] * WaveStrength;
+  float s = WS[wi] * WaveStrength * (0.55 + 0.9 * wn3);
   wg += dir * (s * aa * cos(ph));
   wlost += 0.5 * s * s * (1.0 - aa * aa);
   wfar += (WL[wi] > 12.0 ? aa * 0.5 * (0.5 + 0.5 * sin(ph * 0.37 + 2.0)) : 0.0);
@@ -70,6 +83,10 @@ float3 wBC = lerp(DeepColor.rgb, ShallowColor.rgb, tintMix * 0.6);
 
 TERRAIN_WATER_TAIL = r"""
 float wmask = saturate(OnlyW + (1.0 - OnlyW) * (1.0 - OnlyL) * Mask) * WaterOn;
+// 2026-12-11: at globe-picker distance (kilometres per pixel) the water mask is a coarse low-LOD raster that differs tile to tile, so the shading showed as bright blue squares over the ocean.
+// The water is faded out by pixel footprint (full under 150 m/pixel, gone by 1500 m/pixel), leaving the plain ocean imagery.
+float2 wpf = P.xy * 0.01; float wpixf = max(length(ddx(wpf)), length(ddy(wpf)));
+wmask *= 1.0 - smoothstep(150.0, 1500.0, wpixf);
 if (wmask > 0.003) {
 """ + WATER_BLOCK + r"""
   float shore = 4.0 * wmask * (1.0 - wmask);                    // peaks mid-transition: the line where the mask goes from land to water

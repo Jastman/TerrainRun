@@ -150,6 +150,9 @@ try {
     $have = @($names | Where-Object { Test-Path -LiteralPath (Join-Path $TokenDir $_) -PathType Leaf })
     if ($have.Count -ne $names.Count) { throw ("{0} of the {1} token files are missing in {2}. Jake runs windows\Setup-TerrainRun.ps1 -PromptToken himself, or pass -NoTokens." -f ($names.Count - $have.Count), $names.Count, $TokenDir) }
     foreach ($n in $names) { Add-Extra (Join-Path $TokenDir $n) ("Tokens/" + $n) "tokens" $false }
+    # The usage-stats key rides in the same part (Jake's decision: public, anybody could post fake stats). Opaque copy; absent = warn, the cabinet keeps the key it has.
+    $statsKey = Join-Path $TokenDir "stats_key"
+    if (Test-Path -LiteralPath $statsKey -PathType Leaf) { Add-Extra $statsKey "Tokens/stats_key" "tokens" $false } else { Say ("WARNING: no stats_key in {0}: this release carries no usage-stats key (a cabinet keeps the one it has)." -f $TokenDir) }
     foreach ($e in $EnvFile) {
       if (-not (Test-Path -LiteralPath $e -PathType Leaf)) { throw "-EnvFile: a given file does not exist" }
       $leaf = Split-Path -Leaf $e

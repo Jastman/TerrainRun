@@ -14,8 +14,15 @@ namespace GTArcade
 {
 	namespace Versus
 	{
-		inline constexpr int kRoundsToWin = 2;
+		inline constexpr int kRoundsToWin = 2;          // the best-of-three option (FMatch::Start(Gates, 2)); the default battle is a single round
 		inline constexpr int kMaxRounds = 3;
+		inline constexpr int kLives = 3;                // each pilot
+		inline constexpr int kCrashPenalty = 150;       // points lost per crash
+		inline constexpr double kRespawnDelayS = 2.0;   // down time after a crash
+		inline constexpr double kInvulnS = 2.0;         // blinking invulnerability after the respawn
+		inline constexpr double kRespawnMinAglM = 40.0; // never respawn lower than this above the ground
+		inline constexpr double kDuckGain = 0.5;        // music level while paused
+		inline constexpr double kDuckPerSecond = 1.25;  // fade speed (full range in 0.8 s)
 		inline constexpr int kFirstBonus = 100;
 		inline constexpr double kSqueezeScale = 0.7;     // the victim's gate radius factor while Squeeze is on
 		inline constexpr int kSqueezeGates = 3;          // ...for this many of their next gates
@@ -56,7 +63,14 @@ namespace GTArcade
 			double LastGateT = 0.0;
 			bool bFinished = false;
 			FEffects Fx;
-			int Score() const { return GatePoints + CashPoints + FirstBonuses * kFirstBonus; }
+			int Lives = kLives;
+			int Crashes = 0;
+			bool bDown = false;            // crashed, waiting to respawn
+			double RespawnLeftS = 0.0;
+			double InvulnLeftS = 0.0;
+			int LastGatePassed = -1;       // index of the last gate this pilot passed (the respawn point); -1 = the start
+			bool bRespawnNow = false;      // set by Tick when the wait ends; the engine takes it with TakeRespawn
+			int Score() const { return std::max(0, GatePoints + CashPoints + FirstBonuses * kFirstBonus - Crashes * kCrashPenalty); }
 		};
 
 		struct FRound
@@ -67,6 +81,8 @@ namespace GTArcade
 			int GateCount = 0;
 			int Winner = -1;            // set by Finish(): 0, 1 or -1 for a dead heat
 			bool bOver = false;
+			bool bElimination = false;  // won because the other pilot lost every life
+			bool bSuddenDeath = false;  // level on points at the end: the first gate through wins
 
 			void Reset(int Gates)
 			{
@@ -90,6 +106,8 @@ namespace GTArcade
 			++P.Resolved;
 			P.GatePoints += Points;
 			P.LastGateT = T;
+			P.LastGatePassed = std::max(P.LastGatePassed, Index);
+			if (R.bSuddenDeath) { R.Winner = Who; R.bOver = true; }
 			if (P.Fx.SqueezeGatesLeft > 0) { --P.Fx.SqueezeGatesLeft; }
 			bool bFirst = false;
 			if (R.FirstBy[static_cast<size_t>(Index)] < 0) { R.FirstBy[static_cast<size_t>(Index)] = Who; ++P.FirstBonuses; bFirst = true; }
@@ -135,6 +153,12 @@ namespace GTArcade
 			R.ElapsedS += Dt;
 			for (FPlayer& P : R.P)
 			{
+				P.InvulnLeftS = std::max(0.0, P.InvulnLeftS - Dt);
+				if (P.bDown && P.Lives > 0)
+				{
+					P.RespawnLeftS -= Dt;
+					if (P.RespawnLeftS <= 0.0) { P.bDown = false; P.RespawnLeftS = 0.0; P.InvulnLeftS = kInvulnS; P.bRespawnNow = true; }
+				}
 				P.Fx.SqueezeLeftS = std::max(0.0, P.Fx.SqueezeLeftS - Dt);
 				P.Fx.JamLeftS = std::max(0.0, P.Fx.JamLeftS - Dt);
 				P.Fx.CloakLeftS = std::max(0.0, P.Fx.CloakLeftS - Dt);
@@ -171,11 +195,97 @@ namespace GTArcade
 
 		inline bool BothFinished(const FRound& R) { return R.P[0].bFinished && R.P[1].bFinished; }
 
-		inline void Finish(FRound& R)
+		/** The mission is over for both. Higher score wins. Level on score: sudden death (the next gate any pilot passes wins) unless bForce, which settles it with DecideWinner's tie-breaks (an engine that cannot fly on). */
+		inline void Finish(FRound& R, bool bForce = true)
 		{
 			if (R.bOver) { return; }
+			if (!bForce && R.P[0].Score() == R.P[1].Score()) { R.bSuddenDeath = true; return; }
 			R.Winner = DecideWinner(R);
 			R.bOver = true;
+		}
+
+		enum class ECrash : int { Ignored = 0, LifeLost = 1, Eliminated = 2 };
+		/** Pilot Who crashed. Ignored while invulnerable, already down, finished or the round is over. A life is lost and 150 points; the last life ends the round at once, the other pilot wins. */
+		inline ECrash OnCrash(FRound& R, int Who)
+		{
+			if (Who < 0 || Who > 1 || R.bOver) { return ECrash::Ignored; }
+			FPlayer& P = R.P[Who];
+			if (P.bDown || P.InvulnLeftS > 0.0 || P.bFinished || P.Lives <= 0) { return ECrash::Ignored; }
+			--P.Lives;
+			++P.Crashes;
+			P.bDown = true;
+			P.RespawnLeftS = kRespawnDelayS;
+			if (P.Lives <= 0)
+			{
+				R.Winner = 1 - Who; R.bOver = true; R.bElimination = true;
+				return ECrash::Eliminated;
+			}
+			return ECrash::LifeLost;
+		}
+
+		/** True once when pilot Who's wait is over: the engine puts the aircraft back (see RespawnPoint) and the blinking invulnerability has begun. */
+		inline bool TakeRespawn(FRound& R, int Who)
+		{
+			if (Who < 0 || Who > 1 || !R.P[Who].bRespawnNow) { return false; }
+			R.P[Who].bRespawnNow = false;
+			return true;
+		}
+
+		/** Where a pilot comes back: the last gate passed (its centre, along its forward) or the start, never below MinAglM above the ground. */
+		struct FRespawnPoint { FGTVec3 PosM; FGTVec3 Forward; bool bAtStart = true; };
+		inline FRespawnPoint RespawnPoint(const std::vector<FGTGate>& Gates, int LastGatePassed, const FGTVec3& StartPos, const FGTVec3& StartForward, double GroundM, double MinAglM = kRespawnMinAglM)
+		{
+			FRespawnPoint Out;
+			Out.PosM = StartPos;
+			Out.Forward = StartForward;
+			if (LastGatePassed >= 0 && LastGatePassed < static_cast<int>(Gates.size()))
+			{
+				Out.PosM = Gates[static_cast<size_t>(LastGatePassed)].CentreM;
+				Out.Forward = Gates[static_cast<size_t>(LastGatePassed)].Forward;
+				Out.bAtStart = false;
+			}
+			Out.Forward = FGTVec3(Out.Forward.X, Out.Forward.Y, 0.0).GetSafeNormal(1.e-9, FGTVec3(0.0, 1.0, 0.0));
+			Out.PosM.Z = std::max(Out.PosM.Z, GroundM + MinAglM);
+			return Out;
+		}
+
+		/** The blinking: drawn or not this instant while invulnerable (4 blinks a second). */
+		inline bool BlinkVisible(const FPlayer& P) { return P.InvulnLeftS <= 0.0 || static_cast<int>(P.InvulnLeftS * 8.0) % 2 == 0; }
+
+		// ---- pause ----------------------------------------------------------------------------------------------------------------
+		enum class EPauseItem : int { Resume = 0, InvertPitch = 1, Restart = 2, Exit = 3 };
+		inline constexpr int kPauseItems = 4;
+		enum class EPauseAction : int { None = 0, Resumed, InvertToggled, Restart, Exit };
+		/** Either pilot's START pauses, with the panel's PAUSE button the same; everything freezes (SimScale 0) while the screens and the music stay live. Each pilot has their own cursor. */
+		struct FPause
+		{
+			bool bPaused = false;
+			int PausedBy = -1;
+			int Cursor[2] = {0, 0};
+			bool bInvertPitch[2] = {false, false};
+			double SimScale() const { return bPaused ? 0.0 : 1.0; }
+			void Pause(int Who) { if (!bPaused && Who >= 0 && Who <= 1) { bPaused = true; PausedBy = Who; Cursor[0] = Cursor[1] = 0; } }
+			/** START while paused resumes, so the same button toggles. */
+			EPauseAction StartPressed(int Who) { if (bPaused) { bPaused = false; PausedBy = -1; return EPauseAction::Resumed; } Pause(Who); return EPauseAction::None; }
+			void Move(int Who, int Delta) { if (bPaused && Who >= 0 && Who <= 1) { Cursor[Who] = ((Cursor[Who] + Delta) % kPauseItems + kPauseItems) % kPauseItems; } }
+			EPauseAction Confirm(int Who)
+			{
+				if (!bPaused || Who < 0 || Who > 1) { return EPauseAction::None; }
+				switch (static_cast<EPauseItem>(Cursor[Who]))
+				{
+				case EPauseItem::Resume: bPaused = false; PausedBy = -1; return EPauseAction::Resumed;
+				case EPauseItem::InvertPitch: bInvertPitch[Who] = !bInvertPitch[Who]; return EPauseAction::InvertToggled;
+				case EPauseItem::Restart: bPaused = false; PausedBy = -1; return EPauseAction::Restart;
+				default: bPaused = false; PausedBy = -1; return EPauseAction::Exit;
+				}
+			}
+		};
+		/** One step of the music duck: Current moves toward kDuckGain while paused and back to 1, smoothly. */
+		inline double StepDuck(double Current, bool bPaused, double Dt)
+		{
+			const double Target = bPaused ? kDuckGain : 1.0;
+			const double Step = kDuckPerSecond * std::max(0.0, Dt);
+			return Current < Target ? std::min(Target, Current + Step) : std::max(Target, Current - Step);
 		}
 
 		struct FMatch
@@ -187,7 +297,10 @@ namespace GTArcade
 			FRound Round;
 			int GateCount = 0;
 
-			void Start(int Gates) { *this = FMatch(); GateCount = Gates; Round.Reset(Gates); }
+			int NeededWins = 1;
+			int MaxRounds = 1;
+			/** RoundsToWin 1 (default) = a single battle with a rematch; 2 = best of three. */
+			void Start(int Gates, int RoundsToWin = 1) { *this = FMatch(); GateCount = Gates; NeededWins = std::max(1, RoundsToWin); MaxRounds = 2 * NeededWins - 1; Round.Reset(Gates); }
 			int RoundNumber() const { return RoundsPlayed + 1; }
 			/** The round is over: credit the win and either end the match or open the next round. Returns true if a next round opened. */
 			bool EndRound()
@@ -197,13 +310,13 @@ namespace GTArcade
 				LastRound = Round;
 				++RoundsPlayed;
 				if (Round.Winner >= 0) { ++Wins[Round.Winner]; }
-				if (Wins[0] >= kRoundsToWin || Wins[1] >= kRoundsToWin) { bOver = true; Winner = Wins[0] > Wins[1] ? 0 : 1; return false; }
-				if (RoundsPlayed >= kMaxRounds) { bOver = true; Winner = Wins[0] == Wins[1] ? -1 : (Wins[0] > Wins[1] ? 0 : 1); return false; }
+				if (Wins[0] >= NeededWins || Wins[1] >= NeededWins) { bOver = true; Winner = Wins[0] > Wins[1] ? 0 : 1; return false; }
+				if (RoundsPlayed >= MaxRounds) { bOver = true; Winner = Wins[0] == Wins[1] ? -1 : (Wins[0] > Wins[1] ? 0 : 1); return false; }
 				Round.Reset(GateCount);
 				return true;
 			}
 			/** Start = rematch: the same mission and aircraft, the record cleared. */
-			void Rematch() { Start(GateCount); }
+			void Rematch() { Start(GateCount, NeededWins); }
 			FRound LastRound;
 		};
 
@@ -252,6 +365,14 @@ namespace GTArcade
 		/** What the screens draw: filled each frame by UGTArcadeVersusSubsystem, read by the HUD. Plain data. */
 		struct FStatus
 		{
+			int Lives[2] = {3, 3};
+			bool bDown[2] = {false, false};
+			bool bBlinkOff[2] = {false, false};
+			bool bElimination = false;
+			bool bPaused = false;
+			int PausedBy = -1;
+			int PauseCursor[2] = {0, 0};
+			bool bInvert[2] = {false, false};
 			bool bActive = false;            // a Versus run is on screen (the Fly state of a Versus session)
 			bool bMatchLive = false;
 			int RoundNumber = 1;
@@ -275,7 +396,36 @@ namespace GTArcade
 			int LastTakenKind = -1;
 			double LastTakenAgeS = 99.0;
 			double ElapsedS = 0.0;
+			int Crashes[2] = {0, 0};             // crashes so far this round (the HUD shows the penalty they cost: the score itself never goes below 0)
+			bool bSplit = false;                 // two side-by-side views are on screen (Fly, both pilots)
+			std::vector<float> RouteXY;          // the route's gate centres, east and north in metres, pairs (the shared minimap)
+			float PilotXY[2][2] = {{0.0f, 0.0f}, {0.0f, 0.0f}};
+			float PilotHeadingDeg[2] = {0.0f, 0.0f};   // clockwise from north
+			double SplitViewAspect = 0.0;        // width over height of one of the two views (about 0.89 on a 16:9 screen); 0 = not split
+			bool bWinCam = false;                // the results screen's orbit camera is on the winner
+			double WinPos[3] = {0.0, 0.0, 0.0};  // the winner's position (flight core frame, metres)
+			double WinSizeM = 2.0;               // the winner's airframe length
 		};
 		inline FStatus& StatusRef() { static FStatus S; return S; }
+		/** One split view is tall (about 8:9), not 16:9: the horizontal field of view that keeps the vertical one of the 16:9 view (widened by Widen) at that aspect. */
+		inline double SplitHorizontalFov(double Fov16x9Deg, double ViewAspect, double Widen = 1.3)
+		{
+			const double Half = Fov16x9Deg * 0.5 * 3.14159265358979 / 180.0;
+			const double TanV = std::tan(Half) / (16.0 / 9.0) * Widen;
+			return 2.0 * std::atan(TanV * std::max(0.2, ViewAspect)) * 180.0 / 3.14159265358979;
+		}
+		/** The results screen's camera: a slow orbit round the winner, a little above, drifting in and out. T is seconds since the results screen opened. Returns false when there is no winner to show. */
+		inline bool WinCamPose(const FStatus& S, double T, FGTVec3& Eye, FGTVec3& Aim)
+		{
+			if (!S.bWinCam) { return false; }
+			const double Size = std::max(0.3, S.WinSizeM);
+			const double Radius = std::max(2.0, Size * (3.2 + 0.5 * std::sin(T * 0.45)));
+			const double Angle = 0.9 + T * 0.55;
+			Aim = FGTVec3(S.WinPos[0], S.WinPos[1], S.WinPos[2]);
+			Eye = Aim + FGTVec3(std::cos(Angle) * Radius, std::sin(Angle) * Radius, Size * (0.55 + 0.25 * std::sin(T * 0.3)));
+			return true;
+		}
+		/** The music level the pause ducks (read by Audio/GTAudioSubsystem as a factor on the music gain); 1 outside a pause. */
+		inline double& MusicDuckRef() { static double G = 1.0; return G; }
 	}
 }

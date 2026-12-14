@@ -1,4 +1,5 @@
 #include "Flight/GTFlightRun.h"
+#include "Arcade/GTArcadeCeiling.h"
 #include "Arcade/GTArcadeMach.h"
 
 #include <limits>
@@ -43,6 +44,8 @@ void FGTFlightRun::Start(const FGTMissionSpec& InMission, const IGTGroundQuery* 
 	bCrashThisTick = false;
 	ImpactWarning = FGTImpactWarning();
 	Crash = FGTCrashInfo();
+	bDowned = false;
+	CrashCount = 0;
 	WarningTicks = 0;
 	Boost.Reset(Mission.BoostSecondsOverride > 0.0 ? Mission.BoostSecondsOverride : Spec->BoostSeconds,
 		Mission.BoostRefillSecondsOverride > 0.0 ? Mission.BoostRefillSecondsOverride : Spec->BoostRefillSeconds);
@@ -131,6 +134,7 @@ void FGTFlightRun::Advance(double FrameSeconds, IGTInputSource& Source)
 void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 {
 	if (Phase != EPhase::Running) { return; }
+	if (bDowned) { ++TickIndex; return; }   // the clock runs, the aircraft waits for its respawn
 	const FGTVec3 Up = FGTVec3::Up();
 	const FGTVec3 PreviousPosition = Model.PositionM;
 
@@ -231,9 +235,14 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 	const bool bOk = Model.Step(Demand, Up, true);
 	if (Spec->TopMach > 0.0)
 	{
-		const double Cap = GTArcade::MachCapMps(Spec->TopMach, Model.PositionM.Z);
+		const double Cap = GTArcade::MachCapMps(Spec->TopMach, Model.PositionM.Z) * GTArcade::CeilingSpeedScale(Model.PositionM.Z);
 		const double V = Model.VelocityMps.Size();
 		if (V > Cap) { Model.VelocityMps = Model.VelocityMps * (Cap / V); }
+		// ANTIPODE's ceiling (Arcade/GTArcadeCeiling.h): thrust and lift thin out above 120,000 ft, a climb bleeds off, and 275,000 ft is a hard cap.
+		const double NewVertical = GTArcade::CeilingVerticalSpeed(Model.PositionM.Z, Model.VelocityMps.Z, StepSeconds);
+		if (NewVertical != Model.VelocityMps.Z) { Model.VelocityMps.Z = NewVertical; }
+		const double CapM = GTArcade::FeetToMetres(GTArcade::kHardCapFt);
+		if (Model.PositionM.Z > CapM) { Model.PositionM.Z = CapM; }
 	}
 	++TickIndex;
 	if (!bOk) { Finish(EGTRunOutcome::Faulted); return; }
@@ -401,7 +410,34 @@ void FGTFlightRun::HandleCrash(bool bWall, int WallSide)
 	ImpactWarning = FGTImpactWarning();
 	if (bWall) { UpdateCorridorCues(true, WallSide); }
 	Radar = GTSampleRadar(Floor, Model.PositionM.X, Model.PositionM.Y, Model.PositionM.Z);
+	++CrashCount;
+	if (bRespawnOnCrash) { bDowned = true; Model.VelocityMps = FGTVec3(); return; }   // Versus lives: frozen where it hit until Respawn()
 	Finish(EGTRunOutcome::Crashed);
+}
+
+void FGTFlightRun::Respawn(const FGTVec3& Pos, const FGTVec3& Forward, double SpeedMps)
+{
+	if (Phase != EPhase::Running || !Spec) { return; }
+	FGTVec3 Dir(Forward.X, Forward.Y, 0.0);
+	Dir = Dir.GetSafeNormal(1.e-9, FGTVec3(0.0, 1.0, 0.0));
+	const double Heading = std::atan2(Dir.X, Dir.Y);
+	const double Speed = Spec->IsFixedWing() ? std::max(SpeedMps, Spec->MinSpeedMps) : 0.0;
+	Model = FGTFlightModel();
+	Model.HeadingHint = Spec->IsFixedWing() ? FGTVec3() : Dir;
+	Model.Initialize(Pos, Dir * Speed, FGTVec3::Up(), Spec->Kind, Spec->EffectiveParams());
+	double GroundM = 0.0;
+	const double Agl = Ground && Ground->GetGroundHeightM(Pos.X, Pos.Y, GroundM) ? Pos.Z - GroundM : Spec->StartAglM;
+	Pilot.Reset(*Spec, Heading, Pos.Z, Speed);
+	Assist.Reset(*Spec, Agl, AssistMode);
+	AssistOut = FGTAssistOutput();
+	Crash = FGTCrashInfo();
+	ImpactWarning = FGTImpactWarning();
+	WarningTicks = 0;
+	bContactThisTick = false;
+	bWallContactThisTick = false;
+	bCrashThisTick = false;
+	LastVerticalCommandMps = std::numeric_limits<double>::quiet_NaN();
+	bDowned = false;
 }
 
 void FGTFlightRun::ExternalCrash(const FGTVec3& At, bool bWall)

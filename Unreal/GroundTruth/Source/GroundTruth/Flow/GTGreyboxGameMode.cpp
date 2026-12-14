@@ -15,6 +15,13 @@ AGTGreyboxGameMode::AGTGreyboxGameMode()
 	HUDClass = AGTGreyboxHUD::StaticClass();
 }
 
+bool AGTGreyboxGameMode::PlayerCanRestart_Implementation(APlayerController* Player)
+{
+	const ULocalPlayer* Local = Player ? Player->GetLocalPlayer() : nullptr;
+	if (Local && Local->GetLocalPlayerIndex() > 0) { return false; }
+	return Super::PlayerCanRestart_Implementation(Player);
+}
+
 void AGTGreyboxGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
 	Super::InitGame(MapName, Options, ErrorMessage);

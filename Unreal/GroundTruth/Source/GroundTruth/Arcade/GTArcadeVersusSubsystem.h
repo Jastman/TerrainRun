@@ -11,6 +11,7 @@
 #include "Subsystems/WorldSubsystem.h"
 
 #include "Arcade/GTArcadeVersus.h"
+#include "Cameras/GTChaseCamera.h"
 #include "Flight/GTFlightRun.h"
 #include "Flow/GTInputLayer.h"
 
@@ -20,6 +21,8 @@ class AActor;
 class AGTFlowDirector;
 class AGTGreyboxPawn;
 class UGTAircraftVisualComponent;
+class ACameraActor;
+class ULocalPlayer;
 
 UCLASS()
 class GROUNDTRUTH_API UGTArcadeVersusSubsystem : public UTickableWorldSubsystem
@@ -31,6 +34,10 @@ public:
 	virtual void Deinitialize() override;
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
+
+	/** The second view's run and camera pose while two views are on screen (null otherwise): the director fills pilot 2's HUD numbers from them. */
+	const FGTFlightRun* GetSplitRival() const { return bSplitOn ? &Rival : nullptr; }
+	const FGTChaseCameraPose& GetRivalCameraPose() const { return RivalPose; }
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -44,6 +51,20 @@ private:
 	void UpdateRivalVisual(AGTGreyboxPawn* P, bool bWanted);
 	void EnsureRivalActor(AGTGreyboxPawn& P);
 	void FillStatus(bool bActive);
+	void DoRespawn(AGTGreyboxPawn& P, int Who);
+	void TickLives(AGTGreyboxPawn& P, float RealDt);
+	void TickPause(AGTGreyboxPawn& P, float RealDt);
+	void SetSimPaused(bool bPaused);
+	/** Two side-by-side views (a second local player whose camera follows pilot 2) while a Versus round is flown; back to one view otherwise. */
+	void SetSplit(bool bOn);
+	void UpdateRivalCamera(float Dt, AGTGreyboxPawn& P);
+	void ResetRivalCamera(AGTGreyboxPawn& P);
+	void MarkWinner(AGTGreyboxPawn& P);
+	void LogFrameTime(float RealDt);
+	/** Split screen: each pilot sees only their own aircraft in their own view (the other is drawn in the other view only), so the two never overlap on one screen. */
+	void ApplySplitVisibility(bool bOn);
+	/** Development only (-GTVersusPauseDemo): pauses as pilot 2 two seconds into the round, takes a picture of the pause screen, resumes, and logs the music duck. */
+	void TickPauseDemo(float RealDt, const FGTFlightRun& Run);
 
 	TWeakObjectPtr<AGTGreyboxPawn> Pawn;
 	TWeakObjectPtr<AGTFlowDirector> Director;
@@ -72,4 +93,27 @@ private:
 	int ToastBy = -1;
 	int ToastKind = -1;
 	bool bRivalDrawn = false;
+	GTArcade::Versus::FPause Pause;
+	FGTVec3 StartPos;
+	FGTVec3 StartFwd = FGTVec3(0.0, 1.0, 0.0);
+	bool bPrevStart[2] = {false, false};
+	bool bPrevNav[2][3] = {{false, false, false}, {false, false, false}};
+	float SavedDilation = 1.0f;
+	bool bDilationHeld = false;
+	bool bEndedByRules = false;
+	FGTChaseCamera RivalCam;
+	FGTChaseCameraPose RivalPose;
+	bool bSplitOn = false;
+	TWeakObjectPtr<ULocalPlayer> SecondPlayer;
+	UPROPERTY(Transient)
+	TObjectPtr<ACameraActor> RivalCamActor;
+	std::vector<float> RouteCache;
+	int WinWho = -1;              // who the results camera shows (-1 none)
+	double FrameAccumS = 0.0;     // real time and frames since the last frame-time log line, while two views are on screen
+	double FrameWorstS = 0.0;
+	int FrameCount = 0;
+	int DemoStage = 0;
+	int VisTick = 0;
+	double SplitAspect = 0.0;     // width over height of one view
+	double DemoRealS = 0.0;
 };
