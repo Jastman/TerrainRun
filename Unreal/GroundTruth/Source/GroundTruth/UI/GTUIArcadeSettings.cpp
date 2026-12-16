@@ -39,7 +39,7 @@ void FGTUIScreenKit::ArcadeSettingsMenu()
 
 	// Three buttons in a fixed row. The highlight is colour only; a button that cannot be used now is dimmed.
 	constexpr float BtnW = 440.0f, BtnH = 66.0f, BtnGap = 30.0f;
-	const TCHAR* Names[3] = {TEXT("CHECK FOR UPDATES"), TEXT("INSTALL UPDATE"), TEXT("MORE SETTINGS")};
+	const TCHAR* Names[3] = {TEXT("CHECK FOR UPDATES"), V.bStaff ? TEXT("INSTALL UPDATE") : TEXT("INSTALL: STAFF ONLY"), TEXT("MORE SETTINGS")};   // a player's Settings (START+COIN or the SETTINGS item) cannot install
 	const bool bEnabled[3] = {V.bCheckEnabled, V.bInstallEnabled, true};
 	for (int32 I = 0; I < 3; ++I)
 	{
@@ -72,7 +72,7 @@ void FGTUIScreenKit::ArcadeSettingsMenu()
 		P.Text(U(V.NotesLines[static_cast<size_t>(I)]), EGTUIFont::Mono, 28.0f, FVector2f(NotesPos.X + 24.0f, NotesPos.Y + 12.0f + 38.0f * static_cast<float>(I)), White, EGTUIAlign::Left, 0.02f);
 	}
 
-	P.Text(TEXT("STICK UP DOWN  SELECT     STICK LEFT RIGHT  SCROLL     BUTTON A  PRESS     BUTTON B  BACK"), EGTUIFont::Mono, 22.0f, FVector2f(Left, BoxY + 928.0f), Label, EGTUIAlign::Left, 0.02f);
+	P.Text(TEXT("STICK UP DOWN  SELECT     STICK LEFT RIGHT  SCROLL     BUTTON A  PRESS     BUTTON B  BACK     START+COIN  CLOSE"), EGTUIFont::Mono, 22.0f, FVector2f(Left, BoxY + 928.0f), Label, EGTUIAlign::Left, 0.02f);
 	// Credit footer (fixed): the creator line, and under it the URL. The URL is a pointer target (opens the browser) except in kiosk, where it is plain text.
 	P.Text(TEXT("Creator: Jake Steinerman (jastman)"), EGTUIFont::Sans, 24.0f, FVector2f(Left, BoxY + 962.0f), Label, EGTUIAlign::Left, 0.02f);
 	const FVector2f UrlPos(Left, BoxY + 994.0f);

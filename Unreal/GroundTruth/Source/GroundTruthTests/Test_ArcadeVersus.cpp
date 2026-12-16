@@ -393,3 +393,30 @@ GT_TEST(arcade_versus_a_tall_split_view_keeps_the_vertical_field_of_view_and_wid
 	GT_CHECK(V::SplitHorizontalFov(76.0, Aspect) < 76.0);                        // a half-width view is narrower than the full screen
 	GT_CHECK(V::SplitHorizontalFov(92.0, Aspect) > V::SplitHorizontalFov(76.0, Aspect));   // the speed widening carries over
 }
+
+GT_TEST(arcade_versus_the_course_is_cut_to_about_two_minutes_at_cruise_speed_and_never_below_the_minimum)
+{
+	namespace V = GTArcade::Versus;
+	std::vector<FGTGate> Gates(40);
+	for (size_t I = 0; I < Gates.size(); ++I) { Gates[I].CentreM = FGTVec3(0.0, 300.0 * static_cast<double>(I + 1), 100.0); }   // 300 m apart, due north
+	const FGTVec3 Start(0.0, 0.0, 100.0);
+	const int Cap = V::CourseGateCap(Gates, Start, 40.0);   // 40 m/s: 7.5 s a gate, 105 s = 14 gates
+	GT_CHECK(Cap == 14);
+	GT_CHECK(V::CourseSeconds(Gates, Cap, Start, 40.0) <= V::kCourseTargetS + 1e-9);
+	GT_CHECK(V::CourseGateCap(Gates, Start, 400.0) == 40);        // a fast aircraft keeps the whole course
+	GT_CHECK(V::CourseGateCap(Gates, Start, 1.0) == V::kCourseMinGates);   // a slow one never drops below the minimum
+	std::vector<FGTGate> Few(4);
+	GT_CHECK(V::CourseGateCap(Few, Start, 1.0) == 4);             // a short course is left alone
+}
+
+GT_TEST(arcade_versus_the_tag_over_the_other_pilot_projects_like_the_gate_marker)
+{
+	namespace V = GTArcade::Versus;
+	const FGTVec3 Cam(0.0, 0.0, 100.0), Fwd(0.0, 1.0, 0.0), Up(0.0, 0.0, 1.0);
+	const V::FTagPoint Ahead = V::ProjectTag(Cam, Fwd, Up, 80.0, 0.889, FGTVec3(0.0, 200.0, 100.0));
+	GT_CHECK(Ahead.bOnScreen && std::fabs(Ahead.X) < 1e-6 && std::fabs(Ahead.Y) < 1e-6 && std::fabs(Ahead.DistM - 200.0f) < 1e-3f);
+	const V::FTagPoint Right = V::ProjectTag(Cam, Fwd, Up, 80.0, 0.889, FGTVec3(100.0, 200.0, 100.0));
+	GT_CHECK(Right.X > 0.0f);                                       // to the right of the view
+	const V::FTagPoint Behind = V::ProjectTag(Cam, Fwd, Up, 80.0, 0.889, FGTVec3(30.0, -50.0, 100.0));
+	GT_CHECK(!Behind.bOnScreen && std::fabs(Behind.X) >= 2.0f);     // behind the camera: pinned to the side, off screen
+}

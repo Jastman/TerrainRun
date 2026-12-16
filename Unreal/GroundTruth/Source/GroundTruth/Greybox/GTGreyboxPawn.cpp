@@ -360,6 +360,7 @@ void AGTGreyboxPawn::PrepareRun()
 {
 	if (!Mission.IsValid()) { return; }
 	FGTMissionSpec Spec = Mission->Spec;
+	if (VersusGateLimit > 0 && Spec.Gates.size() > static_cast<size_t>(VersusGateLimit)) { Spec.Gates.resize(static_cast<size_t>(VersusGateLimit)); }   // ARCADE Versus: the race is cut to about two minutes
 	Spec.bTerrainAssist = Settings.bAssist;
 	Spec.AssistMode = Settings.AssistMode;
 	Spec.bCrashOnImpact = Settings.bCrash && !Spec.bFreeFly;   // ARCADE Free Fly: nothing ends the flight; the ground bounces (the older arcade contact)
@@ -601,7 +602,9 @@ void AGTGreyboxPawn::RebuildGateRings()
 	GateRings->SetChevronTrail(GTArcade::kModeSelect && GTArcade::IsEasyAircraft(Mission->Spec.Aircraft) && !FParse::Param(FCommandLine::Get(), TEXT("GTNoChevrons")));   // ARCADE, EASY missions only
 	if (bDrawGates)
 	{
-		GateRings->Build(Mission->Spec.Gates, Mapper);
+		std::vector<FGTGate> RingGates = Mission->Spec.Gates;
+		if (VersusGateLimit > 0 && RingGates.size() > static_cast<size_t>(VersusGateLimit)) { RingGates.resize(static_cast<size_t>(VersusGateLimit)); }
+		GateRings->Build(RingGates, Mapper);
 		if (GTArcadeCabinetProfileOn() && !Mission->Spec.bFreeFly) { GateRings->BuildPickups(GTPickupsFor(Mission->Spec, GroundQuery.Get()), Mapper); }   // ARCADE power-ups
 	}
 	if (bDrawFinale)
@@ -631,6 +634,14 @@ void AGTGreyboxPawn::RebuildGateRings()
 			}
 		}
 	}
+}
+
+void AGTGreyboxPawn::SetVersusGateLimit(int32 Max)
+{
+	if (VersusGateLimit == Max) { return; }
+	VersusGateLimit = Max;
+	if (Max > 0 && !bFlightActive && Run.GetGates().size() > static_cast<size_t>(Max)) { Run.LimitGates(static_cast<size_t>(Max)); }
+	if (Mission.IsValid()) { RebuildGateRings(); }
 }
 
 void AGTGreyboxPawn::SetFinaleSuppressed(bool bSuppressed)

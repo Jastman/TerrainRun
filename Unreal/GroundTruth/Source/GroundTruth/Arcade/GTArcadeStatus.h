@@ -78,6 +78,8 @@ namespace GTArcade
 		bool bQuitPoll = false;      // the game is looking for the quit flag now (unattended only)
 		bool bQuitArmed = false;     // a request was accepted: the game leaves the next time it is on the Wall, unless somebody touches it first
 		std::string LastQuit = "none";   // what became of the last quit request this process saw: "armed", "honoured" or "declined-..."
+		double FNameMb = 0.0;        // 2026-12-15: size of the engine's FName string table (it is never freed); 0 = not measured, then the field is left out of the file
+		bool bRestartNeeded = false; // the FName table passed its limit and the game is leaving on its own so the launcher can start a fresh one
 	};
 
 	inline std::string JsonEscape(const std::string& In)
@@ -114,6 +116,8 @@ namespace GTArcade
 		Out += std::string(",\"quit_poll\":") + (S.bQuitPoll ? "true" : "false");
 		Out += std::string(",\"quit_armed\":") + (S.bQuitArmed ? "true" : "false");
 		Out += ",\"last_quit\":\"" + JsonEscape(S.LastQuit) + "\"";
+		if (S.FNameMb > 0.0) { char Buf[32]; std::snprintf(Buf, sizeof(Buf), "%.1f", S.FNameMb); Out += std::string(",\"fname_mb\":") + Buf; }
+		if (S.bRestartNeeded) { Out += ",\"restart_needed\":true"; }
 		Out += "}\n";
 		return Out;
 	}

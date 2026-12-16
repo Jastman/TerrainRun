@@ -30,14 +30,19 @@ namespace
 	const TCHAR* GTSeaMaterialPath = TEXT("/Game/GroundTruth/Materials/Water/M_GT_Sea.M_GT_Sea");
 
 	/** Sea height (ellipsoidal metres, from the 2026-12-07 height-probe measurements noted in Arcade/GTArcadeLocations.h) at the Free Fly places that have open sea. */
-	struct FSeaPlace { const char* Id; double SeaM; };
+	struct FSeaPlace { const char* Id; double SeaM; double BiasM; double FarKm; };   // BiasM < 0: the gt.Water.SeaBiasM default; FarKm: the plane's reach (50 = full; lakes and rivers get a short one so the plane cannot flood lower land far away)
 	const FSeaPlace GTSeaPlaces[] = {
-		{ "new_york", -34.5 },      // the Upper Bay
-		{ "rio", -5.6 },            // the mouth of Guanabara Bay
-		{ "hong_kong", -2.1 },      // Victoria Harbour
-		{ "dubai", -34.5 },         // the Gulf: not probed (the table's floor is -33); the first stills say whether it covers the shore
-		{ "milford_sound", 14.0 },  // the outer reach
-		{ "aurlandsfjord", 45.5 },  // mid-fjord
+		{ "new_york", -34.5, -1.0, 50.0 },      // the Upper Bay
+		{ "rio", -5.6, -1.0, 50.0 },            // the mouth of Guanabara Bay
+		{ "hong_kong", -2.1, -1.0, 50.0 },      // Victoria Harbour
+		{ "dubai", -34.5, -1.0, 50.0 },         // the Gulf: not probed (the table's floor is -33); the first stills say whether it covers the shore
+		{ "milford_sound", 14.0, -1.0, 50.0 },  // the outer reach
+		{ "aurlandsfjord", 45.5, -1.0, 50.0 },  // mid-fjord
+		// 2026-12-14, ALL water: ESTIMATED from the geoid at each place (mean sea level + the EGM geoid undulation), NOT probed with the height probe; the stills say whether the Google tiles' own water shows through (too low) or the plane floods the shore (too high).
+		{ "philadelphia", -33.5, 1.5, 8.0 },    // the Delaware at Penn's Landing (tidal, geoid about -33 m); short reach and a small bias so the plane stays on the river
+		{ "iceland", 66.0, -1.0, 50.0 },        // the south coast sea beyond Skogar (geoid about +66 m)
+		{ "table_mountain", 30.0, -1.0, 50.0 }, // Table Bay and the Atlantic (geoid about +30 m)
+		{ "fuji", 871.0, 0.8, 6.0 },            // Lake Kawaguchi (the table's lake height); short reach so the plane cannot flood the lower valleys
 	};
 
 	constexpr double kEarthRadiusCm = 637813700.0;
@@ -240,7 +245,7 @@ void UGTSeaPlaneSubsystem::Tick(float DeltaTime)
 			{
 				for (const FSeaPlace& S : GTSeaPlaces)
 				{
-					if (FCStringAnsi::Strcmp(S.Id, Loc.Id) == 0) { double BiasM = GTCVarSeaBiasM.GetValueOnGameThread(); FParse::Value(FCommandLine::Get(), TEXT("GTSeaBiasM="), BiasM); SeaM = S.SeaM + BiasM; bPlace = true; break; }
+					if (FCStringAnsi::Strcmp(S.Id, Loc.Id) == 0) { double BiasM = GTCVarSeaBiasM.GetValueOnGameThread(); FParse::Value(FCommandLine::Get(), TEXT("GTSeaBiasM="), BiasM); SeaM = S.SeaM + (S.BiasM >= 0.0 ? S.BiasM : BiasM); SeaFarKm = S.FarKm; bPlace = true; break; }
 				}
 			}
 		}
@@ -254,7 +259,7 @@ void UGTSeaPlaneSubsystem::Tick(float DeltaTime)
 			FActorSpawnParameters P;
 			P.ObjectFlags |= RF_Transient;
 			AGTSeaPlaneActor* A = W->SpawnActor<AGTSeaPlaneActor>(AGTSeaPlaneActor::StaticClass(), FTransform::Identity, P);
-			if (A && A->SetupMaterial()) { Actor = A; UE_LOG(LogGTSea, Display, TEXT("GTSEA: sea plane on, sea height %.1f m (ellipsoid, incl. bias)."), SeaM); }
+			if (A && A->SetupMaterial()) { Actor = A; A->SetActorScale3D(FVector(float(SeaFarKm / 50.0), float(SeaFarKm / 50.0), 1.0f)); UE_LOG(LogGTSea, Display, TEXT("GTSEA: sea plane on, sea height %.1f m (ellipsoid, incl. bias)."), SeaM); }
 			else { if (A) { A->Destroy(); } bWanted = false; SinceCheck = -5.0f; }
 		}
 	}

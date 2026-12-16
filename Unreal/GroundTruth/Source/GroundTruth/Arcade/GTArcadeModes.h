@@ -6,7 +6,7 @@
 // The mode screen is a STAGE of the Choose state (Flow/GTFlowController.h, FGTFlowConfig::bModeSelect), not a new state: Wall -> Choose (mode cards) -> Choose
 // (mission list) -> Brief. Back steps one stage at a time. Only the arcade branch turns it on; the booth loop is untouched.
 //
-// A mode whose bAvailable is false is drawn dimmed with COMING SOON and a press on it only shakes the card. Versus Battle is built (Docs/GroundTruth/ARCADE_VERSUS.md, Arcade/GTArcadeVersus.h): one screen, no split, both pilots on the mission aircraft, the rival drawn beside you.
+// A mode whose bAvailable is false is drawn dimmed with COMING SOON and a press on it only shakes the card. Versus Battle is built (Docs/GroundTruth/ARCADE_VERSUS.md, Arcade/GTArcadeVersus.h): true vertical split screen (P1 left, P2 right), both pilots on the mission aircraft, each drawn only in their own view.
 // Free Fly is built (Arcade/GTArcadeFreeFly.h): the globe with the preset places, the aircraft select, then a flight at the chosen place. It is one pilot for now.
 
 #include <cstdint>
@@ -37,7 +37,7 @@ namespace GTArcade
 	{
 		static const FModeInfo Table[kModeCount] = {
 			{EGTPlayMode::SinglePlayer, "SINGLE PLAYER", 				"Fly a real-world canyon run on your own. Thread the gates, beat the clock and post your initials.", "1 PILOT", true},
-			{EGTPlayMode::VersusBattle, "VERSUS BATTLE", 				"Two pilots, one screen, one course. Be first through the gates, sabotage your rival, win two rounds of three.", "2 PILOTS", true},
+			{EGTPlayMode::VersusBattle, "VERSUS BATTLE", 				"Two pilots, split screen, one course. Be first through the gates, sabotage your rival, win two rounds of three.", "2 PILOTS", true},
 			{EGTPlayMode::FreeFly, "FREE FLY", 				"Pick an aircraft and roam the planet at your own pace. Nothing to score, nowhere to be.", "1 PILOT", true},
 		};
 		return Table[Index < 0 ? 0 : (Index >= kModeCount ? kModeCount - 1 : Index)];

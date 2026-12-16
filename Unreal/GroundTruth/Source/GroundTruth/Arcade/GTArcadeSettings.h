@@ -13,6 +13,7 @@
 // The contract is in Docs/GroundTruth/ARCADE_RELEASE.md ("Settings and Update now"); the updater side is Scripts/arcade_updater_win.ps1.
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -53,6 +54,34 @@ namespace GTArcade
 
 	private:
 		double Held = 0.0;
+		bool bLatched = false;
+	};
+
+	/** The players' shortcut (Jake, 2026-12-15): one side's START and COIN pressed together, the later press within kStartCoinWindowSeconds of the earlier one, opens Settings at once; the same pair again closes it.
+	 *  No hold. It fires once per pair: both buttons must be let go before it can fire again, and a button already held when the other goes down long ago never counts. Per side, so P1's Start and P2's Coin do not make one. */
+	inline constexpr double kStartCoinWindowSeconds = 0.3;
+	class FStartCoinCombo
+	{
+	public:
+		double WindowSeconds = kStartCoinWindowSeconds;
+
+		/** Call every frame with the buttons' current state. True on the frame the pair completes. */
+		bool Update(double DeltaSeconds, bool bStart, bool bCoin)
+		{
+			const double Dt = DeltaSeconds > 0.0 ? DeltaSeconds : 0.0;
+			if (!bStart && !bCoin) { StartAge = CoinAge = -1.0; bLatched = false; return false; }
+			StartAge = bStart ? (StartAge < 0.0 ? 0.0 : StartAge + Dt) : -1.0;
+			CoinAge = bCoin ? (CoinAge < 0.0 ? 0.0 : CoinAge + Dt) : -1.0;
+			if (bLatched || !bStart || !bCoin) { return false; }
+			// Both are down: the gap between their presses is the difference of how long each has been down.
+			if (std::fabs(StartAge - CoinAge) <= WindowSeconds + 1.0e-9) { bLatched = true; return true; }
+			bLatched = true;   // one was held long before the other: not a combo, and not one until both are let go
+			return false;
+		}
+		void Reset() { StartAge = CoinAge = -1.0; bLatched = false; }
+
+	private:
+		double StartAge = -1.0, CoinAge = -1.0;
 		bool bLatched = false;
 	};
 
@@ -363,6 +392,8 @@ namespace GTArcade
 	struct FSettingsView
 	{
 		bool bActive = false;            // the cabinet's Settings screen is open on its Updates page
+		bool bOpenAny = false;           // Settings is open on either page
+		bool bStaff = true;              // staff access: INSTALL UPDATE and QUIT are only for them
 		std::string Version, LastUpdated, LastChecked, Latest, Status;
 		std::string StatsLine;           // "STATS: ON / NO KEY / OFFLINE (last sent ...)"
 		bool bCheckEnabled = true;
@@ -384,6 +415,7 @@ namespace GTArcade
 
 		bool bOpen = false;
 		bool bMore = false;          // the second page: the booth's volume and control rows
+		bool bStaff = true;          // opened by the hidden staff combo (true) or by a player's SETTINGS item or START+COIN (false): the staff-only actions (INSTALL UPDATE, QUIT) need true
 		int Cursor = 0;
 		int NotesFirst = 0;
 		double IdleSeconds = 0.0;
@@ -397,14 +429,14 @@ namespace GTArcade
 		std::string PendingAction;
 		double PendingSeconds = 0.0;
 
-		void Open() { bOpen = true; bMore = false; Cursor = 0; NotesFirst = 0; IdleSeconds = 0.0; }
+		void Open(bool bStaffAccess = true) { bStaff = bStaffAccess; bOpen = true; bMore = false; Cursor = 0; NotesFirst = 0; IdleSeconds = 0.0; }
 		void Close() { bOpen = false; bMore = false; Combo.Reset(); }
 
 		bool IsWaiting() const { return PendingUnix != 0 && State.HandledRequestUtc < PendingUnix; }
 		bool UpdaterSilent() const { return IsWaiting() && PendingSeconds >= kUpdaterAnswerSeconds && !State.IsBusy(); }
 		bool IsBusy() const { return IsWaiting() || State.IsBusy() || State.Phase == "ready"; }
 		bool CheckEnabled() const { return !IsBusy(); }
-		bool InstallEnabled() const { return State.bValid && State.bUpdateAvailable && !IsBusy() && State.Error.empty(); }
+		bool InstallEnabled() const { return bStaff && State.bValid && State.bUpdateAvailable && !IsBusy() && State.Error.empty(); }
 
 		/** The updater's newest state arrived. */
 		void SetState(const FUpdateState& S)
@@ -450,6 +482,8 @@ namespace GTArcade
 		{
 			FSettingsView V;
 			V.bActive = bOpen && !bMore;
+			V.bOpenAny = bOpen;
+			V.bStaff = bStaff;
 			V.Version = VersionLabel(State.bValid && !State.CurrentTag.empty() ? State.CurrentTag : LocalTag);
 			V.LastUpdated = FormatStamp(State.bValid && !State.LastUpdatedUtc.empty() ? State.LastUpdatedUtc : LocalUpdatedUtc);
 			V.LastChecked = State.bValid ? FormatStamp(State.LastCheckedUtc) : std::string("NEVER");

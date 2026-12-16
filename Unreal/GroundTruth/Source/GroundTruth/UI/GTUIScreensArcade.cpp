@@ -1,6 +1,7 @@
 #include "UI/GTUIScreens.h"
 
 #include "UI/GTUIScreenKit.h"
+#include "Arcade/GTArcadeBios.h"
 #include "Arcade/GTArcadeFreeFly.h"
 #include "Arcade/GTArcadeVersus.h"
 #include "Arcade/GTArcadeCeiling.h"
@@ -231,8 +232,9 @@ void FGTUIScreenKit::AircraftSelect()
 	{
 		const GTArcade::FRosterEntry& Entry = GTArcade::RosterEntry(Index);
 		const bool bLocked = F.bRosterLocked[Index];
+		const bool bClassified = GTArcade::ClassifiedView(GTGetAircraftSpec(Entry.Id).Name, !bLocked).bClassified;   // the stage too: no picture of the locked ANTIPODE
 		bool bDarken = false;
-		if (const FGTUILogo* Art = GTFFUIHangarArt(C.Logos, Entry, bLocked, bDarken))
+		if (const FGTUILogo* Art = bClassified ? nullptr : GTFFUIHangarArt(C.Logos, Entry, bLocked, bDarken))
 		{
 			// Drawn on the design canvas (not the window), so the picture and the panels over it stay in register on a screen that is not 16:9.
 			const float DrawW = FMath::Max(kDesignWidth, kDesignHeight * Art->Aspect);
@@ -246,7 +248,7 @@ void FGTUIScreenKit::AircraftSelect()
 		P.Gradient(FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, 700.0f), WithAlpha(Hex(0x0B1624), Alpha), WithAlpha(Hex(0x101C2A), Alpha), true);
 		P.Gradient(FVector2f(0.0f, 700.0f), FVector2f(kDesignWidth, 380.0f), WithAlpha(Hex(0x0C141D), Alpha), WithAlpha(Night, Alpha), true);
 		P.Rect(FVector2f(0.0f, 699.0f), FVector2f(kDesignWidth, 2.0f), WithAlpha(White, 0.10f * Alpha));
-		DrawSilhouette(Entry.Id, FVector2f(360.0f, 280.0f), FVector2f(820.0f, 440.0f), WithAlpha(bLocked ? White : Amber, (bLocked ? 0.30f : 0.9f) * Alpha));
+		DrawSilhouette(Entry.Id, FVector2f(360.0f, 280.0f), FVector2f(820.0f, 440.0f), bClassified ? WithAlpha(Hex(0x000000), Alpha) : WithAlpha(bLocked ? White : Amber, (bLocked ? 0.30f : 0.9f) * Alpha));
 	};
 	{
 		int32 Order[kGTMaxRosterTiles];
@@ -274,7 +276,7 @@ void FGTUIScreenKit::AircraftSelect()
 
 	// The stats panel of one player's cursor: name, class, the Agility and Speed bars of the mission list's card, one handling line. Nothing else. A locked aircraft shows its name
 	// dimmed, LOCKED, empty bars and how it is earned. Every line has one place and one size whichever aircraft is highlighted.
-	constexpr float kPanelW = 560.0f, kPanelH = 384.0f, kPanelY = 176.0f;
+	constexpr float kPanelW = 560.0f, kPanelH = 530.0f, kPanelY = 176.0f;
 	auto DrawStats = [&](int32 Player, FVector2f Pos, int32 Index)
 	{
 		const GTArcade::FRosterEntry& Entry = GTArcade::RosterEntry(Index);
@@ -293,11 +295,17 @@ void FGTUIScreenKit::AircraftSelect()
 		}
 		const FString Name = U(Spec.Name).ToUpper();
 		const float NamePx = GTFFUIFitPx(P, Name, EGTUIFont::Display, 84.0f, 48.0f, InnerW - 84.0f, 0.0f);
-		P.Text(Name, EGTUIFont::Display, NamePx, FVector2f(Ix, Pos.Y + 14.0f + 0.5f * (84.0f - NamePx)), bLocked ? WithAlpha(White, 0.62f) : Colour, EGTUIAlign::Left, 0.0f, true);
+	if (bLocked && GTArcade::ClassifiedView(Spec.Name, false).bRedactName)
+		{
+			P.Rect(FVector2f(Ix, Pos.Y + 20.0f), FVector2f(P.MeasureText(Name, EGTUIFont::Display, NamePx, 0.0f).X, 0.8f * NamePx), Hex(0x000000));   // a black bar where the name would be; the letters are never drawn
+			P.Text(U(GTArcade::kClassifiedStamp), EGTUIFont::Mono, 22.0f, FVector2f(Ix + 6.0f, Pos.Y + 24.0f + 0.8f * NamePx - 4.0f), Red, EGTUIAlign::Left, 0.14f, true);
+		}
+		else
+			P.Text(Name, EGTUIFont::Display, NamePx, FVector2f(Ix, Pos.Y + 14.0f + 0.5f * (84.0f - NamePx)), bLocked ? WithAlpha(White, 0.62f) : Colour, EGTUIAlign::Left, 0.0f, true);
 		if (bLocked)
 		{
 			GTFFUIDrawPadlock(P, FVector2f(Ix + 13.0f, Pos.Y + 129.0f), 30.0f, WithAlpha(White, 0.9f));
-			P.Text(TEXT("LOCKED"), EGTUIFont::Mono, 26.0f, FVector2f(Ix + 40.0f, Pos.Y + 114.0f), WithAlpha(White, 0.9f), EGTUIAlign::Left, 0.08f);
+			P.Text(GTArcade::IsUnlockAircraft(Spec.Name) ? U(GTArcade::kLockedLineShort) : FString(TEXT("LOCKED")), EGTUIFont::Mono, 26.0f, FVector2f(Ix + 40.0f, Pos.Y + 114.0f), WithAlpha(White, 0.9f), EGTUIAlign::Left, 0.08f);
 		}
 		else
 		{
@@ -306,19 +314,10 @@ void FGTUIScreenKit::AircraftSelect()
 			P.Text(Class, EGTUIFont::Mono, ClassPx, FVector2f(Ix, Pos.Y + 116.0f), Label, EGTUIAlign::Left, 0.04f);
 		}
 		P.Rect(FVector2f(Ix, Pos.Y + 162.0f), FVector2f(InnerW, 2.0f), WithAlpha(White, 0.14f));
-		if (bLocked)
-		{
-			// The unlock rule, wrapped inside the panel's own box (no resizing): the empty bars give way to it. Lines are 40 px apart, at most four, then the one-line note.
-			const TArray<FString> Rule = P.Wrap(U(GTArcade::kLockedRuleText), EGTUIFont::Sans, 32.0f, InnerW);
-			for (int32 L = 0; L < FMath::Min(Rule.Num(), 4); ++L) { P.Text(Rule[L], EGTUIFont::Sans, 32.0f, FVector2f(Ix, Pos.Y + 176.0f + 40.0f * static_cast<float>(L)), White); }
-			P.Rect(FVector2f(Ix, Pos.Y + 342.0f), FVector2f(InnerW, 2.0f), WithAlpha(White, 0.14f));
-			P.Text(U(GTArcade::kLockedRuleNote), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Pos.Y + 352.0f), Amber, EGTUIAlign::Left, 0.04f);
-			return;
-		}
 		auto Bar = [&](float Y, const TCHAR* Word, float Fraction)
 		{
 			P.Label(Word, FVector2f(Ix, Y + 1.0f), Label, EGTUIAlign::Left, 24.0f);
-			const int32 Filled = bLocked ? 0 : FMath::Clamp(FMath::RoundToInt(Clamp01(Fraction) * 10.0f), 0, 10);
+			const int32 Filled = FMath::Clamp(FMath::RoundToInt(Clamp01(Fraction) * 10.0f), 0, 10);
 			for (int32 I = 0; I < 10; ++I)   // ten segments, as the mission list's card, larger
 			{
 				P.Rect(FVector2f(Ix + 150.0f + static_cast<float>(I) * 35.0f, Y), FVector2f(30.0f, 28.0f), I < Filled ? Colour : WithAlpha(White, 0.14f));
@@ -327,9 +326,29 @@ void FGTUIScreenKit::AircraftSelect()
 		Bar(Pos.Y + 186.0f, TEXT("Agility"), Entry.Agility);
 		Bar(Pos.Y + 240.0f, TEXT("Speed"), GTArcade::RosterSpeedBar(Spec.MaxSpeedMps));
 		P.Rect(FVector2f(Ix, Pos.Y + 294.0f), FVector2f(InnerW, 2.0f), WithAlpha(White, 0.14f));
-		const FString Note = U(bLocked ? Entry.LockedHint : Entry.Handling);
-		const float NotePx = GTFFUIFitPx(P, Note, EGTUIFont::Sans, 30.0f, kMinTextPx, InnerW, 0.0f);
-		P.Text(Note, EGTUIFont::Sans, NotePx, FVector2f(Ix, Pos.Y + 318.0f), bLocked ? Label : Text);
+		const std::string_view BioText = GTArcade::BioFor(Spec.Name);
+		if (bLocked)
+		{
+			// How to open it (the whole rule, wrapped) and, under it, the bio as black bars: the real words are only measured, never drawn. Stats above stay readable.
+			const TArray<FString> Rule = P.Wrap(U(GTArcade::kLockedLineFull), EGTUIFont::Sans, 26.0f, InnerW);
+			float Y = Pos.Y + 312.0f;
+			for (int32 L = 0; L < Rule.Num(); ++L, Y += 30.0f) { P.Text(Rule[L], EGTUIFont::Sans, 26.0f, FVector2f(Ix, Y), L == 0 ? Amber : Label); }
+			P.Text(U(GTArcade::kLockedRuleNote), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Y + 2.0f), Label, EGTUIAlign::Left, 0.04f);
+			Y += 40.0f;
+			if (GTArcade::ClassifiedView(Spec.Name, false).bRedactBio)
+			{
+				const TArray<FString> Bio = P.Wrap(U(std::string(BioText)), EGTUIFont::Sans, kMinTextPx, InnerW);
+				for (int32 L = 0; L < FMath::Min(Bio.Num(), 4); ++L) { RedactBars(FVector2f(Ix, Y + 28.0f * static_cast<float>(L)), Bio[L], EGTUIFont::Sans, kMinTextPx, 0.0f, false, 18.0f); }
+			}
+		}
+		else
+		{
+			const FString Note = U(Entry.Handling);
+			const float NotePx = GTFFUIFitPx(P, Note, EGTUIFont::Sans, 30.0f, kMinTextPx, InnerW, 0.0f);
+			P.Text(Note, EGTUIFont::Sans, NotePx, FVector2f(Ix, Pos.Y + 312.0f), Text);
+			const TArray<FString> Bio = P.Wrap(U(std::string(BioText)), EGTUIFont::Sans, kMinTextPx, InnerW);
+			for (int32 L = 0; L < Bio.Num(); ++L) { P.Text(Bio[L], EGTUIFont::Sans, kMinTextPx, FVector2f(Ix, Pos.Y + 364.0f + 28.0f * static_cast<float>(L)), Label); }
+		}
 	};
 	DrawStats(0, FVector2f(kDesignWidth - kMargin - kPanelW + Shake, kPanelY), Sel);
 
@@ -343,6 +362,7 @@ void FGTUIScreenKit::AircraftSelect()
 	{
 		const GTArcade::FRosterEntry& Entry = GTArcade::RosterEntry(I);
 		const bool bLocked = F.bRosterLocked[I];
+		const bool bClassified = GTArcade::ClassifiedView(GTGetAircraftSpec(Entry.Id).Name, !bLocked).bClassified;   // the locked ANTIPODE: black silhouette, name bar, stamp (Arcade/GTArcadeUnlocks.h)
 		const bool bCur = I == Sel;
 		const float Fo = Clamp01(F.RosterFocus[I]);
 		const FRgba Colour = GTFFUIPlayerColour(0);
@@ -358,7 +378,7 @@ void FGTUIScreenKit::AircraftSelect()
 		const FVector2f ArtSize = Size - FVector2f(8.0f, 8.0f);
 		P.ClipBegin(ArtPos, ArtSize);
 		bool bDarken = false;
-		if (const FGTUILogo* Art = GTFFUIHangarArt(C.Logos, Entry, bLocked, bDarken))
+		if (const FGTUILogo* Art = bClassified ? nullptr : GTFFUIHangarArt(C.Logos, Entry, bLocked, bDarken))
 		{
 			const float DrawW = ArtSize.X / GTFFUICropWidth;
 			const float DrawH = DrawW / FMath::Max(Art->Aspect, 0.1f);
@@ -368,7 +388,7 @@ void FGTUIScreenKit::AircraftSelect()
 		else
 		{
 			P.Gradient(ArtPos, ArtSize, Hex(0x0B1624), Hex(0x101C2A), true);
-			DrawSilhouette(Entry.Id, ArtPos + FVector2f(24.0f, 6.0f), ArtSize - FVector2f(48.0f, 50.0f), WithAlpha(bLocked ? White : Amber, bLocked ? 0.30f : 0.9f));
+			DrawSilhouette(Entry.Id, ArtPos + FVector2f(24.0f, 6.0f), ArtSize - FVector2f(48.0f, 50.0f), bClassified ? Hex(0x000000) : WithAlpha(bLocked ? White : Amber, bLocked ? 0.30f : 0.9f));
 		}
 		P.Gradient(FVector2f(ArtPos.X, ArtPos.Y + ArtSize.Y - 62.0f), FVector2f(ArtSize.X, 62.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.92f), true);   // under the name
 		P.Rect(ArtPos, ArtSize, WithAlpha(Night, 0.40f * (1.0f - Fo)));   // the tiles the cursor is not on recede
@@ -377,6 +397,16 @@ void FGTUIScreenKit::AircraftSelect()
 		const FString Name = U(GTGetAircraftSpec(Entry.Id).Name).ToUpper();
 		const float NamePx = GTFFUIFitPx(P, Name, EGTUIFont::Display, 36.0f, kMinTextPx, Size.X - 28.0f, 0.02f);
 		const FRgba NameInk = bLocked ? WithAlpha(White, 0.45f + 0.25f * Fo) : GTFFUIMix(WithAlpha(White, 0.82f), Colour, Fo);
+	if (bClassified)
+		{
+			const float BarW = P.MeasureText(Name, EGTUIFont::Display, NamePx, 0.02f).X;
+			P.Rect(FVector2f(Pos.X + 14.0f, Pos.Y + Size.Y - 12.0f - 1.0f * NamePx), FVector2f(BarW, 0.8f * NamePx), Hex(0x000000));   // the name is a black bar
+			const FVector2f Mid(Pos.X + 0.5f * Size.X, Pos.Y + 0.5f * Size.Y + 40.0f);
+			P.FillTriangle(FVector2f(Pos.X + 4.0f, Mid.Y + 8.0f), FVector2f(Pos.X + Size.X - 4.0f, Mid.Y - 22.0f), FVector2f(Pos.X + Size.X - 4.0f, Mid.Y + 6.0f), WithAlpha(Red, 0.85f));
+			P.FillTriangle(FVector2f(Pos.X + 4.0f, Mid.Y + 8.0f), FVector2f(Pos.X + Size.X - 4.0f, Mid.Y + 6.0f), FVector2f(Pos.X + 4.0f, Mid.Y + 36.0f), WithAlpha(Red, 0.85f));
+			P.Text(U(GTArcade::kClassifiedStamp), EGTUIFont::Mono, 22.0f, FVector2f(Mid.X, Mid.Y - 12.0f), White, EGTUIAlign::Center, 0.14f, true);
+		}
+		else
 		P.Text(Name, EGTUIFont::Display, NamePx, FVector2f(Pos.X + 14.0f, Pos.Y + Size.Y - 12.0f - 1.16f * NamePx), NameInk, EGTUIAlign::Left, 0.02f, true);
 		// The cursor: frame, brackets and the player's tag on the tile's top left corner.
 		P.RoundRect(Pos, Size, 10.0f, WithAlpha(Night, 0.0f), WithAlpha(Colour, Fo), 4.0f);
@@ -648,18 +678,26 @@ void FGTUIScreenKit::FlySplit()
 	namespace V = GTArcade::Versus;
 	const FVector2f W = P.GetLocalSize();
 	const float FullW = SplitCanvasW(P);
+	const V::FStatus& WipeSt = V::StatusRef();
+	const bool bSettled = WipeSt.WipeT >= 1.0;   // GO: the divider slides in from the right edge to the middle; the HUDs appear when it has arrived
+	const float WipeEase = static_cast<float>(WipeSt.WipeT * WipeSt.WipeT * (3.0 - 2.0 * WipeSt.WipeT));
+	const float DivX = FullW * (1.0f - 0.5f * WipeEase);
 	for (int32 Who = 0; Who < 2; ++Who)
 	{
+		if (!bSettled) { break; }
 		P.SetView(FVector2f(Who == 0 ? 0.0f : 0.5f * W.X, 0.0f), FVector2f(0.5f * W.X, W.Y), FVector2f(0.5f * FullW, kDesignHeight));
 		P.ClipBegin(FVector2f(0.0f, 0.0f), FVector2f(0.5f * FullW, kDesignHeight));
 		DrawSplitView(Who, Who == 0 ? S.Live : S.RivalLive);
 		P.ClipEnd();
 	}
 	P.SetView(FVector2f::ZeroVector, W, FVector2f(FullW, kDesignHeight));   // the whole window, no letterbox
-	P.Rect(FVector2f(0.5f * FullW - 2.0f, 0.0f), FVector2f(4.0f, kDesignHeight), WithAlpha(Night, 0.85f));   // the divider
-	P.Rect(FVector2f(0.5f * FullW - 0.75f, 0.0f), FVector2f(1.5f, kDesignHeight), WithAlpha(White, 0.55f));
-	DrawVersusMiniMap();
-	DrawVersusHud();   // the bar, and the pause over everything
+	P.Rect(FVector2f(DivX - 2.0f, 0.0f), FVector2f(4.0f, kDesignHeight), WithAlpha(Night, 0.85f));   // the divider
+	P.Rect(FVector2f(DivX - 0.75f, 0.0f), FVector2f(1.5f, kDesignHeight), WithAlpha(White, 0.55f));
+	if (bSettled)
+	{
+		DrawVersusMiniMap();
+		DrawVersusHud();   // the bar, and the pause over everything
+	}
 	P.ResetView();
 }
 
@@ -791,6 +829,73 @@ void FGTUIScreenKit::DrawSplitView(int32 Who, const FGTLiveFlight& L)
 		P.RoundRect(Pp, FVector2f(PW, PH), 12.0f, WithAlpha(Night, 0.55f), WithAlpha(White, 0.2f), 1.0f);
 		P.Text(Alt + TEXT("   ") + Speed, EGTUIFont::Mono, 28.0f, FVector2f(Pp.X + 0.5f * PW, Pp.Y + 10.0f), White, EGTUIAlign::Center, 0.05f, true);
 	}
+	DrawSplitTag(Who);
+}
+
+void FGTUIScreenKit::DrawSplitTag(int32 Who)
+{
+	using namespace GTUI;
+	namespace V = GTArcade::Versus;
+	const V::FStatus& St = V::StatusRef();
+	const float CW = 0.5f * SplitCanvasW(P);
+	const float CH = kDesignHeight;
+	// The tag over the other pilot's aircraft: P1 / P2 in their colour with the distance, readable from far, fading out at close range; an arrow at the edge while they are off screen.
+	if (St.bTag[Who])
+	{
+		const int32 Other = 1 - Who;
+		const FRgba TC = GTFFUIPlayerColour(Other);
+		const float Dm = St.TagDistM[Who];
+		const float Fade = Clamp01((Dm - 25.0f) / 45.0f);   // gone inside 25 m, full beyond 70 m
+		const FVector2f Pt(0.5f * CW + St.TagX[Who] * 0.5f * CW, 0.5f * CH - St.TagY[Who] * 0.5f * CH);
+		const FString Dist = Dm >= 1000.0f ? FString::Printf(TEXT("%.1f KM"), Dm / 1000.0f) : FString::Printf(TEXT("%d M"), FMath::RoundToInt(Dm));
+		const bool bOn = FMath::Abs(St.TagX[Who]) <= 1.0f && FMath::Abs(St.TagY[Who]) <= 1.0f;
+		if (bOn)
+		{
+			if (Fade > 0.02f)
+			{
+				P.FillTriangle(FVector2f(Pt.X, Pt.Y - 24.0f), FVector2f(Pt.X - 14.0f, Pt.Y - 50.0f), FVector2f(Pt.X + 14.0f, Pt.Y - 50.0f), WithAlpha(Night, 0.6f * Fade));
+				P.FillTriangle(FVector2f(Pt.X, Pt.Y - 28.0f), FVector2f(Pt.X - 11.0f, Pt.Y - 48.0f), FVector2f(Pt.X + 11.0f, Pt.Y - 48.0f), WithAlpha(TC, Fade));
+				P.Text(FString::Printf(TEXT("P%d"), Other + 1), EGTUIFont::Display, 42.0f, FVector2f(Pt.X, Pt.Y - 100.0f), WithAlpha(TC, Fade), EGTUIAlign::Center, 0.03f, true);
+				P.Text(Dist, EGTUIFont::Mono, 22.0f, FVector2f(Pt.X, Pt.Y - 128.0f), WithAlpha(White, 0.9f * Fade), EGTUIAlign::Center, 0.04f, true);
+			}
+		}
+		else
+		{
+			FVector2f Dir(St.TagX[Who] * 0.5f * CW, -St.TagY[Who] * 0.5f * CH);
+			Dir /= FMath::Max(1.0f, Dir.Size());
+			const FVector2f Edge(FMath::Clamp(Pt.X, 60.0f, CW - 60.0f), FMath::Clamp(Pt.Y, 160.0f, CH - 170.0f));
+			const FVector2f Perp(-Dir.Y, Dir.X);
+			P.FillTriangle(Edge + Dir * 26.0f, Edge - Dir * 12.0f + Perp * 20.0f, Edge - Dir * 12.0f - Perp * 20.0f, WithAlpha(TC, 0.95f));
+			P.Text(FString::Printf(TEXT("P%d  %s"), Other + 1, *Dist), EGTUIFont::Mono, 24.0f, FVector2f(Edge.X, Edge.Y + 26.0f), TC, EGTUIAlign::Center, 0.04f, true);
+		}
+	}
+}
+
+// Versus Launch: the split view is up BEFORE the 3-2-1 (Jake, 2026-12-15): the divider slides in, each half shows its own pilot with the tag over the other one, and the countdown runs over both.
+void FGTUIScreenKit::DrawVersusLaunchCaption()
+{
+	using namespace GTUI;
+	namespace V = GTArcade::Versus;
+	const V::FStatus& St = V::StatusRef();
+	if (!St.bSplit || !S.Session.bVersus) { return; }
+	const FVector2f W = P.GetLocalSize();
+	const float FullW = SplitCanvasW(P);
+	const float WipeEase = static_cast<float>(St.WipeT * St.WipeT * (3.0 - 2.0 * St.WipeT));
+	const float DivX = FullW * (1.0f - 0.5f * WipeEase);
+	if (St.WipeT >= 1.0)
+	{
+		for (int32 Who = 0; Who < 2; ++Who)
+		{
+			P.SetView(FVector2f(Who == 0 ? 0.0f : 0.5f * W.X, 0.0f), FVector2f(0.5f * W.X, W.Y), FVector2f(0.5f * FullW, kDesignHeight));
+			P.ClipBegin(FVector2f(0.0f, 0.0f), FVector2f(0.5f * FullW, kDesignHeight));
+			DrawSplitTag(Who);
+			P.ClipEnd();
+		}
+	}
+	P.SetView(FVector2f::ZeroVector, W, FVector2f(FullW, kDesignHeight));
+	P.Rect(FVector2f(DivX - 2.0f, 0.0f), FVector2f(4.0f, kDesignHeight), WithAlpha(Night, 0.85f));
+	P.Rect(FVector2f(DivX - 0.75f, 0.0f), FVector2f(1.5f, kDesignHeight), WithAlpha(White, 0.55f));
+	P.ResetView();
 }
 
 void FGTUIScreenKit::DrawVersusMiniMap()
@@ -814,6 +919,21 @@ void FGTUIScreenKit::DrawVersusMiniMap()
 	for (int32 Who = 0; Who < 2; ++Who) { MaxD = FMath::Max(MaxD, FVector2f(St.PilotXY[Who][0] - Mid.X, St.PilotXY[Who][1] - Mid.Y).Size()); }
 	const float Fit = (Radius - 16.0f) / MaxD;
 	const auto ToPanel = [&](float X0, float Y0) { return FVector2f(Ctr.X + (X0 - Mid.X) * Fit, Ctr.Y - (Y0 - Mid.Y) * Fit); };
+	// The imagery behind the route (the same Bing basemap the single-player minimap uses), cropped to the circle.
+	if (const FGTUIBasemap* Basemap = C.Logos.FindBasemap(FString(UTF8_TO_TCHAR(S.Mission.MissionId.c_str()))); Basemap && Basemap->Brush.IsValid())
+	{
+		const FVector2f ImgTL = ToPanel(static_cast<float>(Basemap->MinEastM), static_cast<float>(Basemap->MaxNorthM));
+		const FVector2f ImgBR = ToPanel(static_cast<float>(Basemap->MaxEastM), static_cast<float>(Basemap->MinNorthM));
+		const float Inner = Radius - 2.0f;
+		if (ImgBR.X - ImgTL.X > 1.0f && ImgBR.Y - ImgTL.Y > 1.0f)
+		{
+			const FVector2f Org = Ctr - FVector2f(Inner, Inner);
+			const FVector2f Box(2.0f * Inner, 2.0f * Inner);
+			const FVector2f UV0((Org.X - ImgTL.X) / (ImgBR.X - ImgTL.X), (Org.Y - ImgTL.Y) / (ImgBR.Y - ImgTL.Y));
+			const FVector2f UV1((Org.X + Box.X - ImgTL.X) / (ImgBR.X - ImgTL.X), (Org.Y + Box.Y - ImgTL.Y) / (ImgBR.Y - ImgTL.Y));
+			P.ImageCircleUV(Basemap->Brush.Get(), UV0, UV1, Ctr, Inner, Hex(0xA0A0A0, 1.0f));
+		}
+	}
 	TArray<FVector2f> Line;
 	for (size_t I = 0; I + 1 < St.RouteXY.size(); I += 2) { Line.Add(ToPanel(St.RouteXY[I], St.RouteXY[I + 1])); }
 	if (Line.Num() > 1) { P.Poly(Line, WithAlpha(White, 0.4f), 2.0f); }

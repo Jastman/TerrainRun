@@ -3227,7 +3227,10 @@ void addInstanceFeatureIds(
 }
 
 inline FName createNewMaterialName() {
-  return (*(TEXT("CesiumMaterial") + FString::FromInt(nextMaterialId++)));
+  // 2026-12-15 (arcade Wall crash "FName overflow, 1024MB"): "CesiumMaterial<counter>" was a NEW unique FName string for every glTF primitive, and FName strings are
+  // never freed. NAME_None lets Unreal pick "MaterialInstanceDynamic_<n>": the number lives inside the FName, no new string is stored.
+  (void)nextMaterialId;
+  return NAME_None;
 }
 
 /**
@@ -3626,7 +3629,16 @@ UStaticMesh* createStaticMesh(
     TUniquePtr<FStaticMeshRenderData>&& pRenderData) {
   TRACE_CPUPROFILER_EVENT_SCOPE(Cesium::SetupMesh)
 
-  auto* pStaticMesh = NewObject<UStaticMesh>(pMeshComponent, componentName);
+  // 2026-12-15: an empty name made Unreal call the mesh "StaticMesh_<global counter>", and the engine's RHI debug labels ("<name>_VB", "_IB", "_TC", "_TB") then stored
+  // four new never-freed FName strings per mesh (non-shipping builds). A fixed "CesiumMesh" per outer repeats the same strings for every tile.
+  // (MakeUniqueObjectName was tried first: its suffix is a global counter, so the labels were still unique per mesh.)
+  const FName fixedMeshName(TEXT("CesiumMesh"));
+  const FName meshName = componentName.IsNone()
+      ? (StaticFindObjectFast(UStaticMesh::StaticClass(), pMeshComponent, fixedMeshName) == nullptr
+             ? fixedMeshName
+             : MakeUniqueObjectName(pMeshComponent, UStaticMesh::StaticClass(), fixedMeshName))
+      : componentName;
+  auto* pStaticMesh = NewObject<UStaticMesh>(pMeshComponent, meshName);
   // Unreal will crash trying to generate ray tracing information for a
   // static mesh without triangles (and it doesn't make sense anyways!)
   switch (primitiveMode) {

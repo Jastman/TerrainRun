@@ -107,6 +107,8 @@ public:
 	/** ARCADE Versus lives: with this on a crash does NOT end the run. The aircraft stays where it hit (frozen, IsDowned) until Respawn() puts it back on the route. */
 	void SetRespawnOnCrash(bool bOn) { bRespawnOnCrash = bOn; }
 	bool IsDowned() const { return bDowned; }
+	/** ARCADE Versus: cut the course to its first Max gates (before the run flies). */
+	void LimitGates(size_t Max) { if (Mission.Gates.size() > Max) { Mission.Gates.resize(Max); GateTracker.Reset(Mission.Gates); } }
 	int GetCrashCount() const { return CrashCount; }
 	/** Puts a downed (or any running) aircraft at Pos flying along Forward (level, horizontal part used) at SpeedMps; the gates, the clock and the score go on. */
 	void Respawn(const FGTVec3& Pos, const FGTVec3& Forward, double SpeedMps);

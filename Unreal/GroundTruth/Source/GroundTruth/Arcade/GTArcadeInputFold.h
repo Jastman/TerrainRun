@@ -65,6 +65,9 @@ namespace GTArcade
 		return (Raw.IsDown(EGTControl::ArcAdminA) && Raw.IsDown(EGTControl::ArcAdminB)) || (Raw.IsDown(EGTControl::PadBack) && Raw.IsDown(EGTControl::PadStart));
 	}
 
+	/** One side's START and COIN both down: the players' Settings shortcut (GTArcade::FStartCoinCombo). While the pair is held the menu fold ignores both, so it cannot also start the Wall. */
+	inline bool StartCoinDown(const FGTRawInput& Raw, int Side) { return Raw.bArcadeProfile && Raw.IsDown(SideControl(Side, SideStart)) && Raw.IsDown(SideControl(Side, SideCoin)); }
+
 	/** ADMIN A down and ADMIN B up: the first half of the staff's Settings combo (Arcade/GTArcadeSettings.h). While it is held every player control is ignored, so the two coin buttons
 	 *  of the combo do not start the Wall. Both admin buttons together are the staff exit instead, which this never is. */
 	inline bool StaffModifierDown(const FGTRawInput& Raw) { return Raw.bArcadeProfile && Raw.IsDown(EGTControl::ArcAdminA) && !Raw.IsDown(EGTControl::ArcAdminB); }
@@ -127,6 +130,7 @@ namespace GTArcade
 				case EGTArcadePad::RT: Scratch.Set(C::KeyM, true); Scratch.Set(C::KeyPeriod, true); break;
 				}
 			}
+			if (StartCoinDown(Device, Side)) { continue; }   // START+COIN together is the players' Settings shortcut (Flow/GTFlowDirectorArcadeSettings.cpp): neither press may also start the Wall or confirm
 			if (Device.IsDown(SideControl(Side, SideStart)))
 			{
 				if (P.bStartConfirms) { Scratch.Set(C::KeyEnter, true); }   // confirm, and start-eligible; never a scan input

@@ -62,6 +62,10 @@ struct FGTUIExtras
 	bool bShowQuitHint = false;
 	/** Development mode: a small "TAB SETTINGS" hint beside the quit hint, on the screens where the menu may open. Set by the flow; never in kiosk mode. */
 	bool bShowSettingsHint = false;
+	/** ARCADE cabinet: the SETTINGS item (gear and word, bottom left) and the footer hint "START+COIN SETTINGS". bSettingsChipFocusable: the stick can reach it here (Wall, mode cards); bSettingsChipFocus: it has the focus now. */
+	bool bCabinetSettingsChip = false;
+	bool bSettingsChipFocusable = false;
+	bool bSettingsChipFocus = false;
 	/** Kiosk (booth) mode: the small second line of a prompt pill that names the OTHER device's key ("ENTER OR SPACE" under the gamepad
 	 *  button) is not drawn while the gamepad is the active device. The pad glyph and the one-word instruction stay. Set by the flow in kiosk mode. */
 	bool bHideSecondaryHints = false;

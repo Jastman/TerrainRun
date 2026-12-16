@@ -43,42 +43,159 @@ WATER_VECTORS = [
 WATER_BLOCK = r"""
 float2 wp = P.xy * 0.01;
 float wpix = max(length(ddx(wp)), length(ddy(wp))) + 1e-4;
-// 2026-12-11: the seven sines used to line up in a cross-hatch lattice (perpendicular pairs of near-equal wavelength read as boxy tiles on the water). Now: wavelengths with an irrational-ish ratio (about
-// 2.1), directions spread within +-60 deg of the wind with no mirrored pairs, each phase warped by a low-frequency value noise (rotated and offset per wave, so no two waves share a lattice),
-// and the amplitude modulated by a 600 m gust field. Three noise evaluations in all, shared by the seven waves.
-const float WL[7] = { 91.0, 43.3, 20.1, 9.3, 4.4, 2.05, 0.97 };
-const float WS[7] = { 0.050, 0.060, 0.070, 0.075, 0.075, 0.065, 0.055 };
-const float WA[7] = { 0.05, 0.71, -0.62, 1.03, -0.28, -1.04, 0.41 };
-float2 wq1 = wp / 170.0 + float2(11.3, 5.7); float2 wi1 = floor(wq1); float2 wf1 = frac(wq1); wf1 = wf1 * wf1 * (3.0 - 2.0 * wf1);
-float wn1 = lerp(lerp(frac(sin(dot(wi1, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(wi1 + float2(1, 0), float2(127.1, 311.7))) * 43758.5453), wf1.x),
-                 lerp(frac(sin(dot(wi1 + float2(0, 1), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(wi1 + float2(1, 1), float2(127.1, 311.7))) * 43758.5453), wf1.x), wf1.y);
-float2 wq2 = float2(wp.x * 0.8 - wp.y * 0.6, wp.x * 0.6 + wp.y * 0.8) / 47.0 + float2(3.1, 17.9); float2 wi2 = floor(wq2); float2 wf2 = frac(wq2); wf2 = wf2 * wf2 * (3.0 - 2.0 * wf2);
-float wn2 = lerp(lerp(frac(sin(dot(wi2, float2(269.5, 183.3))) * 43758.5453), frac(sin(dot(wi2 + float2(1, 0), float2(269.5, 183.3))) * 43758.5453), wf2.x),
-                 lerp(frac(sin(dot(wi2 + float2(0, 1), float2(269.5, 183.3))) * 43758.5453), frac(sin(dot(wi2 + float2(1, 1), float2(269.5, 183.3))) * 43758.5453), wf2.x), wf2.y);
-float2 wq3 = float2(wp.x * 0.5 + wp.y * 0.866, -wp.x * 0.866 + wp.y * 0.5) / 600.0 + float2(29.4, 2.2); float2 wi3 = floor(wq3); float2 wf3 = frac(wq3); wf3 = wf3 * wf3 * (3.0 - 2.0 * wf3);
-float wn3 = lerp(lerp(frac(sin(dot(wi3, float2(419.2, 371.9))) * 43758.5453), frac(sin(dot(wi3 + float2(1, 0), float2(419.2, 371.9))) * 43758.5453), wf3.x),
-                 lerp(frac(sin(dot(wi3 + float2(0, 1), float2(419.2, 371.9))) * 43758.5453), frac(sin(dot(wi3 + float2(1, 1), float2(419.2, 371.9))) * 43758.5453), wf3.x), wf3.y);
+// 2026-12-14: NOT a sum of sines any more (the sines read as a cross-hatch lattice, and the stopgap warp kept a faint regular wave texture). Five octaves of anisotropic gradient noise (stretched
+// along the wind, each rotated by its own jitter, wavelengths 140 / 53 / 19 / 7 / 2.6 m: coprime-ish, no shared lattice), their slopes summed analytically, plus three long swells whose phase is warped by
+// the first octave. Foam is modulated by the fourth octave so it breaks up into patches. Each octave fades by its pixel footprint (the energy it loses goes to roughness: no shimmer, a cheap far fallback).
+float wn0 = 0.0; float whf = 0.0;
 float2 wg = float2(0, 0); float wlost = 0.0; float wfar = 0.0;
-[unroll] for (int wi = 0; wi < 7; wi++) {
-  float k = 6.2831853 / WL[wi];
-  float ang = radians(WindDirDeg) + WA[wi];
-  float2 dir = float2(cos(ang), sin(ang));
-  float warp = (wn1 - 0.5) * 5.0 + (wn2 - 0.5) * 2.6 * (1.0 + 0.25 * float(wi));
-  float ph = dot(dir, wp) * k + Time * sqrt(9.81 * k) * 0.5 + float(wi) * 1.7 + warp;
-  float aa = saturate(1.0 - wpix * 2.0 / WL[wi]);
-  float s = WS[wi] * WaveStrength * (0.55 + 0.9 * wn3);
-  wg += dir * (s * aa * cos(ph));
-  wlost += 0.5 * s * s * (1.0 - aa * aa);
-  wfar += (WL[wi] > 12.0 ? aa * 0.5 * (0.5 + 0.5 * sin(ph * 0.37 + 2.0)) : 0.0);
+{
+  float a0 = radians(WindDirDeg) + 0.1;
+  float2 d0 = float2(cos(a0), sin(a0)); float2 p0 = float2(-d0.y, d0.x);
+  float2 q0 = float2((dot(wp, d0) - Time * 5.175) / (140.0 * 2.2), dot(wp, p0) / 140.0) + float2(3.70, 9.10);
+  float2 i0 = floor(q0); float2 f0 = q0 - i0;
+  float2 u0 = f0 * f0 * f0 * (f0 * (f0 * 6.0 - 15.0) + 10.0); float2 du0 = 30.0 * f0 * f0 * (f0 * (f0 - 2.0) + 1.0);
+  float2 c0 = fmod(i0, 509.0), c1 = fmod(i0 + float2(1, 0), 509.0), c2 = fmod(i0 + float2(0, 1), 509.0), c3 = fmod(i0 + float2(1, 1), 509.0);
+  float2 ga = float2(frac(sin(dot(c0, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c0, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gb = float2(frac(sin(dot(c1, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c1, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gc = float2(frac(sin(dot(c2, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c2, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gd = float2(frac(sin(dot(c3, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c3, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float va = dot(ga, f0), vb = dot(gb, f0 - float2(1, 0)), vc = dot(gc, f0 - float2(0, 1)), vd = dot(gd, f0 - float2(1, 1));
+  float vk = va - vb - vc + vd;
+  float nv = va + u0.x * (vb - va) + u0.y * (vc - va) + u0.x * u0.y * vk;
+  float2 nd = ga + u0.x * (gb - ga) + u0.y * (gc - ga) + u0.x * u0.y * (ga - gb - gc + gd) + du0 * (u0.yx * vk + float2(vb, vc) - va);
+  float aa0 = saturate(1.0 - wpix * 2.0 / 140.0);
+  float s0 = 0.05 * WaveStrength;
+  float2 gw = (nd.x * d0 / 2.2 + nd.y * p0) * (22.2817 / 140.0) * 2.2;
+  wg += gw * (s0 * aa0 * 6.2831853 * 0.5);
+  wlost += 0.5 * s0 * s0 * (1.0 - aa0 * aa0);
+  wn0 = nv;
+  
+  wfar += aa0 * (0.5 + 0.5 * nv);
 }
-float3 wn0 = normalize(VN);
-float3 wN = normalize(wn0 + float3(-wg.x, -wg.y, 0.0));
+{
+  float a1 = radians(WindDirDeg) + -0.3;
+  float2 d1 = float2(cos(a1), sin(a1)); float2 p1 = float2(-d1.y, d1.x);
+  float2 q1 = float2((dot(wp, d1) - Time * 3.184) / (53.0 * 2.0), dot(wp, p1) / 53.0) + float2(15.00, 15.00);
+  float2 i1 = floor(q1); float2 f1 = q1 - i1;
+  float2 u1 = f1 * f1 * f1 * (f1 * (f1 * 6.0 - 15.0) + 10.0); float2 du1 = 30.0 * f1 * f1 * (f1 * (f1 - 2.0) + 1.0);
+  float2 c0 = fmod(i1, 509.0), c1 = fmod(i1 + float2(1, 0), 509.0), c2 = fmod(i1 + float2(0, 1), 509.0), c3 = fmod(i1 + float2(1, 1), 509.0);
+  float2 ga = float2(frac(sin(dot(c0, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c0, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gb = float2(frac(sin(dot(c1, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c1, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gc = float2(frac(sin(dot(c2, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c2, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gd = float2(frac(sin(dot(c3, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c3, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float va = dot(ga, f1), vb = dot(gb, f1 - float2(1, 0)), vc = dot(gc, f1 - float2(0, 1)), vd = dot(gd, f1 - float2(1, 1));
+  float vk = va - vb - vc + vd;
+  float nv = va + u1.x * (vb - va) + u1.y * (vc - va) + u1.x * u1.y * vk;
+  float2 nd = ga + u1.x * (gb - ga) + u1.y * (gc - ga) + u1.x * u1.y * (ga - gb - gc + gd) + du1 * (u1.yx * vk + float2(vb, vc) - va);
+  float aa1 = saturate(1.0 - wpix * 2.0 / 53.0);
+  float s1 = 0.06 * WaveStrength;
+  float2 gw = (nd.x * d1 / 2.0 + nd.y * p1) * (8.4352 / 53.0) * 2.2;
+  wg += gw * (s1 * aa1 * 6.2831853 * 0.5);
+  wlost += 0.5 * s1 * s1 * (1.0 - aa1 * aa1);
+  
+  
+  
+}
+{
+  float a2 = radians(WindDirDeg) + 0.38;
+  float2 d2 = float2(cos(a2), sin(a2)); float2 p2 = float2(-d2.y, d2.x);
+  float2 q2 = float2((dot(wp, d2) - Time * 1.921) / (19.3 * 1.7), dot(wp, p2) / 19.3) + float2(26.30, 20.90);
+  float2 i2 = floor(q2); float2 f2 = q2 - i2;
+  float2 u2 = f2 * f2 * f2 * (f2 * (f2 * 6.0 - 15.0) + 10.0); float2 du2 = 30.0 * f2 * f2 * (f2 * (f2 - 2.0) + 1.0);
+  float2 c0 = fmod(i2, 509.0), c1 = fmod(i2 + float2(1, 0), 509.0), c2 = fmod(i2 + float2(0, 1), 509.0), c3 = fmod(i2 + float2(1, 1), 509.0);
+  float2 ga = float2(frac(sin(dot(c0, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c0, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gb = float2(frac(sin(dot(c1, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c1, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gc = float2(frac(sin(dot(c2, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c2, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gd = float2(frac(sin(dot(c3, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c3, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float va = dot(ga, f2), vb = dot(gb, f2 - float2(1, 0)), vc = dot(gc, f2 - float2(0, 1)), vd = dot(gd, f2 - float2(1, 1));
+  float vk = va - vb - vc + vd;
+  float nv = va + u2.x * (vb - va) + u2.y * (vc - va) + u2.x * u2.y * vk;
+  float2 nd = ga + u2.x * (gb - ga) + u2.y * (gc - ga) + u2.x * u2.y * (ga - gb - gc + gd) + du2 * (u2.yx * vk + float2(vb, vc) - va);
+  float aa2 = saturate(1.0 - wpix * 2.0 / 19.3);
+  float s2 = 0.07 * WaveStrength;
+  float2 gw = (nd.x * d2 / 1.7 + nd.y * p2) * (3.0717 / 19.3) * 2.2;
+  wg += gw * (s2 * aa2 * 6.2831853 * 0.5);
+  wlost += 0.5 * s2 * s2 * (1.0 - aa2 * aa2);
+  
+  
+  
+}
+{
+  float a3 = radians(WindDirDeg) + -0.52;
+  float2 d3 = float2(cos(a3), sin(a3)); float2 p3 = float2(-d3.y, d3.x);
+  float2 q3 = float2((dot(wp, d3) - Time * 1.165) / (7.1 * 1.4), dot(wp, p3) / 7.1) + float2(37.60, 26.80);
+  float2 i3 = floor(q3); float2 f3 = q3 - i3;
+  float2 u3 = f3 * f3 * f3 * (f3 * (f3 * 6.0 - 15.0) + 10.0); float2 du3 = 30.0 * f3 * f3 * (f3 * (f3 - 2.0) + 1.0);
+  float2 c0 = fmod(i3, 509.0), c1 = fmod(i3 + float2(1, 0), 509.0), c2 = fmod(i3 + float2(0, 1), 509.0), c3 = fmod(i3 + float2(1, 1), 509.0);
+  float2 ga = float2(frac(sin(dot(c0, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c0, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gb = float2(frac(sin(dot(c1, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c1, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gc = float2(frac(sin(dot(c2, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c2, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gd = float2(frac(sin(dot(c3, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c3, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float va = dot(ga, f3), vb = dot(gb, f3 - float2(1, 0)), vc = dot(gc, f3 - float2(0, 1)), vd = dot(gd, f3 - float2(1, 1));
+  float vk = va - vb - vc + vd;
+  float nv = va + u3.x * (vb - va) + u3.y * (vc - va) + u3.x * u3.y * vk;
+  float2 nd = ga + u3.x * (gb - ga) + u3.y * (gc - ga) + u3.x * u3.y * (ga - gb - gc + gd) + du3 * (u3.yx * vk + float2(vb, vc) - va);
+  float aa3 = saturate(1.0 - wpix * 2.0 / 7.1);
+  float s3 = 0.07 * WaveStrength;
+  float2 gw = (nd.x * d3 / 1.4 + nd.y * p3) * (1.1300 / 7.1) * 2.2;
+  wg += gw * (s3 * aa3 * 6.2831853 * 0.5);
+  wlost += 0.5 * s3 * s3 * (1.0 - aa3 * aa3);
+  
+  whf = nv;
+  
+}
+{
+  float a4 = radians(WindDirDeg) + 0.66;
+  float2 d4 = float2(cos(a4), sin(a4)); float2 p4 = float2(-d4.y, d4.x);
+  float2 q4 = float2((dot(wp, d4) - Time * 0.705) / (2.6 * 1.2), dot(wp, p4) / 2.6) + float2(48.90, 32.70);
+  float2 i4 = floor(q4); float2 f4 = q4 - i4;
+  float2 u4 = f4 * f4 * f4 * (f4 * (f4 * 6.0 - 15.0) + 10.0); float2 du4 = 30.0 * f4 * f4 * (f4 * (f4 - 2.0) + 1.0);
+  float2 c0 = fmod(i4, 509.0), c1 = fmod(i4 + float2(1, 0), 509.0), c2 = fmod(i4 + float2(0, 1), 509.0), c3 = fmod(i4 + float2(1, 1), 509.0);
+  float2 ga = float2(frac(sin(dot(c0, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c0, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gb = float2(frac(sin(dot(c1, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c1, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gc = float2(frac(sin(dot(c2, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c2, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float2 gd = float2(frac(sin(dot(c3, float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(c3, float2(269.5, 183.3))) * 43758.5453)) * 2.0 - 1.0;
+  float va = dot(ga, f4), vb = dot(gb, f4 - float2(1, 0)), vc = dot(gc, f4 - float2(0, 1)), vd = dot(gd, f4 - float2(1, 1));
+  float vk = va - vb - vc + vd;
+  float nv = va + u4.x * (vb - va) + u4.y * (vc - va) + u4.x * u4.y * vk;
+  float2 nd = ga + u4.x * (gb - ga) + u4.y * (gc - ga) + u4.x * u4.y * (ga - gb - gc + gd) + du4 * (u4.yx * vk + float2(vb, vc) - va);
+  float aa4 = saturate(1.0 - wpix * 2.0 / 2.6);
+  float s4 = 0.055 * WaveStrength;
+  float2 gw = (nd.x * d4 / 1.2 + nd.y * p4) * (0.4138 / 2.6) * 2.2;
+  wg += gw * (s4 * aa4 * 6.2831853 * 0.5);
+  wlost += 0.5 * s4 * s4 * (1.0 - aa4 * aa4);
+  
+  
+  
+}
+
+{
+  const float SL3[3] = { 230.0, 118.0, 71.0 };
+  const float SA3[3] = { -0.45, 0.32, 0.78 };
+  const float SS3[3] = { 0.030, 0.034, 0.036 };
+  [unroll] for (int sw = 0; sw < 3; sw++) {
+    float k = 6.2831853 / SL3[sw];
+    float ang = radians(WindDirDeg) + SA3[sw];
+    float2 dir = float2(cos(ang), sin(ang));
+    float ph = dot(dir, wp) * k + Time * sqrt(9.81 * k) * 0.5 + float(sw) * 2.3 + wn0 * 4.0;
+    float aas = saturate(1.0 - wpix * 2.0 / SL3[sw]);
+    float s = SS3[sw] * WaveStrength;
+    wg += dir * (s * aas * cos(ph));
+    wlost += 0.5 * s * s * (1.0 - aas * aas);
+  }
+}
+float3 wn0v = normalize(VN);
+float3 wN = normalize(wn0v + float3(-wg.x, -wg.y, 0.0));
 float wr0 = WaterRoughNear;
 float wR = clamp(sqrt(sqrt(wr0 * wr0 * wr0 * wr0 + 2.0 * wlost)), 0.02, 0.5);
 float wsteep = length(wg);
-float wFoam = saturate((wsteep - 0.20 * max(WaveStrength, 0.2)) * 9.0) * saturate(1.0 - wlost * 40.0) * FoamAmount;
-float tintMix = saturate(0.35 + 0.5 * wfar);
+float wFoam = saturate((wsteep - 0.20 * max(WaveStrength, 0.2)) * 7.0) * smoothstep(-0.15, 0.35, whf) * saturate(1.0 - wlost * 40.0) * FoamAmount;
+float3 wV = normalize(CamP - P);
+float wfres = pow(saturate(1.0 - dot(wV, wN)), 4.0);
+float wmacro = saturate(0.5 + 0.9 * wn0);
+float tintMix = saturate(0.30 + 0.35 * wmacro + 0.25 * wfar);
 float3 wBC = lerp(DeepColor.rgb, ShallowColor.rgb, tintMix * 0.6);
+wBC = lerp(wBC, float3(0.10, 0.20, 0.30), wfres * 0.35);   // the sky in the grazing reflection, on top of the lighting's own
 """
 
 TERRAIN_WATER_TAIL = r"""

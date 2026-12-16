@@ -399,21 +399,26 @@ void UGTAudioSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	MixComponent = UGameplayStatics::CreateSound2D(&InWorld, MixWave, 1.f, 1.f, 0.f, nullptr, false, false);
 	SynthWave = NewObject<UGTFlightSynthWave>(this);
 	SynthComponent = UGameplayStatics::CreateSound2D(&InWorld, SynthWave, 1.f, 1.f, 0.f, nullptr, false, false);
+	RivalSynthWave = NewObject<UGTFlightSynthWave>(this);
+	RivalSynthComponent = UGameplayStatics::CreateSound2D(&InWorld, RivalSynthWave, 1.f, 1.f, 0.f, nullptr, false, false);
 	bActive = MixComponent != nullptr;   // null without an audio device (-nosound)
 	if (!bActive) { return; }
 	MixComponent->Play();
 	if (SynthComponent) { SynthComponent->Play(); }
+	if (RivalSynthComponent) { RivalSynthComponent->Play(); }
 	UE_LOG(LogGTAudio, Log, TEXT("Audio: on (%d engines configured, %d cue files)."), Engines.Num(), CueFiles.Num());
 }
 
 void UGTAudioSubsystem::Deinitialize()
 {
-	for (UAudioComponent* C : {MixComponent.Get(), SynthComponent.Get()})
+	for (UAudioComponent* C : {MixComponent.Get(), SynthComponent.Get(), RivalSynthComponent.Get()})
 	{
 		if (C) { C->Stop(); C->DestroyComponent(); }
 	}
 	MixComponent = nullptr;
 	SynthComponent = nullptr;
+	RivalSynthComponent = nullptr;
+	RivalSynthWave = nullptr;
 	MixWave = nullptr;
 	SynthWave = nullptr;
 	FrameShots.Reset();
@@ -489,6 +494,7 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 		LastSynthVolume = SynthVolume;
 		MixComponent->SetVolumeMultiplier(FMath::Max(Master, 0.001f));   // never exactly 0: a silent component may be virtualised and stop rendering
 		if (SynthComponent) { SynthComponent->SetVolumeMultiplier(FMath::Max(SynthVolume, 0.001f)); }
+		if (RivalSynthComponent) { RivalSynthComponent->SetVolumeMultiplier(FMath::Max(SynthVolume, 0.001f)); }
 	}
 
 	if (!Director.IsValid())
@@ -512,6 +518,12 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 	CueIn.BoostAmount = BoostAmount;
 	CueIn.bAirbrake = bAirbrake;
 	PlayCues(Cues.Update(S, CueIn), S);
+	// ARCADE: the NEW AIRCRAFT UNLOCKED banner's moment, once, with the existing acquisition-success cue (the reveal starts 0.35 s into the result screen).
+	if (S.Unlock.bJustUnlocked != bUnlockCueSeen)
+	{
+		bUnlockCueSeen = S.Unlock.bJustUnlocked;
+		if (bUnlockCueSeen && SynthWave) { SynthWave->QueueCue(GTFlightAudio::ECue::AcqSuccess, 1.f); }
+	}
 
 	// [Gemini GEM-AUDIO] Cache UTF-8 -> uppercase FString conversions so Tick performs zero FString allocations per frame.
 	if (S.Mission.AircraftName != CachedAircraftUtf8)
@@ -669,5 +681,18 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 		}
 		E.Volume = EngineLevel;
 		SynthWave->SetEngine(E);
+		if (RivalSynthWave)
+		{
+			// ARCADE Versus: pilot 2's engine, with the afterburner, from the Versus status (its own aircraft is not the pawn).
+			const GTArcade::Versus::FStatus& VS = GTArcade::Versus::StatusRef();
+			RivalLevel = GTAudio::Smooth(RivalLevel, (VS.bRivalEngine && bRuns) ? 1.f : 0.f, Dt, VS.bRivalEngine ? 0.4f : 0.15f);
+			GTFlightAudio::FEngineState RE;
+			RE.Kind = static_cast<GTFlightAudio::EEngine>(Engine && Engine->SynthKind ? Engine->SynthKind : CachedDefaultSynth);
+			RE.Power = VS.RivalThrust;
+			RE.Speed = VS.RivalSpeed;
+			RE.Boost = VS.RivalBoost;
+			RE.Volume = RivalLevel * 0.55f;
+			RivalSynthWave->SetEngine(RE);
+		}
 	}
 }

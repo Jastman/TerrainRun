@@ -1,0 +1,793 @@
+{
+ "schema": "groundtruth.gates/1",
+ "label": "ILLUSTRATIVE optional gates on the best line of a generic fictional mission over Cesium World Terrain; not a real site or radar.",
+ "mission_id": "real_lantern_zion",
+ "aircraft_id": "LANTERN",
+ "frame": {
+  "origin": {
+   "lat": 37.290437,
+   "lon": -112.941379,
+   "height_m": 1655.09
+  },
+  "axes": "ENU metres about the origin: east, north, up. Same origin and axes as the floor meshes and the corridor file (the header's mesh_origin). position_enu_m is the true 3-D point (up includes earth curvature, as the mesh)."
+ },
+ "count": 28,
+ "radius_m": 9.0,
+ "cruise_speed_mps": 10.0,
+ "definitions": {
+  "s_m": "distance along the route centreline (the corridor file's stations, 10 m apart, from the route start)",
+  "offset_m": "lateral distance from the centreline at s_m; POSITIVE = RIGHT of the direction of travel",
+  "height_agl_m": "gate centre height above the ground at the gate position",
+  "radius_m": "gate sphere radius; see pass_test",
+  "position_enu_m": "gate centre [east, north, up] in the mesh frame",
+  "forward_unit": "unit pass direction [e, n, u] of the best line at the gate",
+  "hidden_margin_m": "radar floor minus gate centre altitude at the gate, metres; positive = hidden; every gate is at least 4.0 m",
+  "radar_margin_m": "the game's margin: gate altitude minus radar floor (negative = hidden)",
+  "bank_to_next_deg": "peak bank on the best line from this gate to the next (the last value: gate to the route end)"
+ },
+ "pass_test": "A path segment From->To passes a gate (centre C, radius_m R) when the closest approach of the segment to C is within R: T = clamp(dot(C-From, To-From) / |To-From|^2, 0, 1); pass iff |From + T (To-From) - C| <= R (3-D, mesh ENU metres). The old project's SegmentPassesGate (FOBApp_DroneFlightModel.cpp). A fast segment that straddles the gate counts. Gates are taken in order; missing one never ends the run.",
+ "requirements": {
+  "count": "5 to 7",
+  "spacing_m": [
+   150,
+   300
+  ],
+  "hidden_margin_min_m": 4.0,
+  "reachable": "a Hermite line through the gate centres with the gate tangents keeps bank under 31.0 deg (limit 35.0 deg minus the design margin), turn rate under 80 deg/s and climb under 3.4 m/s at 10 m/s, stays at least 3 m above ground and under the radar floor"
+ },
+ "limits": {
+  "aircraft": "LANTERN",
+  "speed_mps": 10.0,
+  "max_bank_deg": 35.0,
+  "design_bank_deg": 31.0,
+  "max_turn_rate_dps": 80.0,
+  "max_climb_mps": 4.0,
+  "min_radius_m": 14.558,
+  "design_min_radius_m": 16.965,
+  "design_climb_mps": 3.4,
+  "design_max_grade": 0.362,
+  "assist_min_agl_m": 3.0
+ },
+ "line": {
+  "start_agl_m": 12.0,
+  "length_m": 3363.0,
+  "time_s_at_cruise": 336.3,
+  "bank_max_deg": 30.8,
+  "turn_rate_max_dps": 33.5,
+  "climb_rate_max_mps": 3.93,
+  "agl_min_m": 5.0,
+  "radar_margin_max_m": -15.5,
+  "exposed_samples": 0,
+  "note": "the Hermite line is a constructive proof that the gates are reachable, not the flown path"
+ },
+ "gates": [
+  {
+   "id": 1,
+   "s_m": 70.0,
+   "offset_m": 10.0,
+   "height_agl_m": 11.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    453.71,
+    -944.22,
+    322.92
+   ],
+   "forward_unit": [
+    0.9978,
+    -0.0658,
+    0.0091
+   ],
+   "lon": -112.9362645,
+   "lat": 37.2819317,
+   "ground_m": 1967.1,
+   "height_abs_m": 1978.1,
+   "floor_agl_m": 270.6,
+   "hidden_margin_m": 259.6,
+   "radar_margin_m": -259.6,
+   "feature": "slalom",
+   "bank_to_next_deg": 9.7
+  },
+  {
+   "id": 2,
+   "s_m": 202.5,
+   "offset_m": -10.0,
+   "height_agl_m": 20.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    582.95,
+    -898.77,
+    347.07
+   ],
+   "forward_unit": [
+    0.9802,
+    -0.0442,
+    0.1932
+   ],
+   "lon": -112.9348076,
+   "lat": 37.2823411,
+   "ground_m": 1982.25,
+   "height_abs_m": 2002.25,
+   "floor_agl_m": 243.8,
+   "hidden_margin_m": 223.8,
+   "radar_margin_m": -223.8,
+   "feature": "slalom",
+   "bank_to_next_deg": 10.1
+  },
+  {
+   "id": 3,
+   "s_m": 325.0,
+   "offset_m": 8.0,
+   "height_agl_m": 9.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    669.04,
+    -975.96,
+    371.09
+   ],
+   "forward_unit": [
+    0.4168,
+    -0.8854,
+    0.2059
+   ],
+   "lon": -112.9338371,
+   "lat": 37.2816457,
+   "ground_m": 2017.29,
+   "height_abs_m": 2026.29,
+   "floor_agl_m": 201.7,
+   "hidden_margin_m": 192.7,
+   "radar_margin_m": -192.7,
+   "feature": "slalom",
+   "bank_to_next_deg": 6.2
+  },
+  {
+   "id": 4,
+   "s_m": 450.0,
+   "offset_m": -12.0,
+   "height_agl_m": 21.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    757.55,
+    -1063.09,
+    400.19
+   ],
+   "forward_unit": [
+    0.7257,
+    -0.6849,
+    0.066
+   ],
+   "lon": -112.9328395,
+   "lat": 37.280861,
+   "ground_m": 2034.41,
+   "height_abs_m": 2055.41,
+   "floor_agl_m": 179.5,
+   "hidden_margin_m": 158.5,
+   "radar_margin_m": -158.5,
+   "feature": "slalom",
+   "bank_to_next_deg": 17.0
+  },
+  {
+   "id": 5,
+   "s_m": 582.5,
+   "offset_m": 10.0,
+   "height_agl_m": 10.5,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    867.38,
+    -1115.89,
+    383.97
+   ],
+   "forward_unit": [
+    0.822,
+    0.564,
+    -0.0791
+   ],
+   "lon": -112.9316016,
+   "lat": 37.2803852,
+   "ground_m": 2028.72,
+   "height_abs_m": 2039.22,
+   "floor_agl_m": 178.4,
+   "hidden_margin_m": 167.9,
+   "radar_margin_m": -167.9,
+   "feature": "slalom",
+   "bank_to_next_deg": 14.8
+  },
+  {
+   "id": 6,
+   "s_m": 712.5,
+   "offset_m": -10.0,
+   "height_agl_m": 20.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    875.69,
+    -990.73,
+    392.18
+   ],
+   "forward_unit": [
+    -0.098,
+    0.9951,
+    -0.0166
+   ],
+   "lon": -112.9315077,
+   "lat": 37.2815126,
+   "ground_m": 2027.4,
+   "height_abs_m": 2047.4,
+   "floor_agl_m": 160.3,
+   "hidden_margin_m": 140.3,
+   "radar_margin_m": -140.3,
+   "feature": "slalom",
+   "bank_to_next_deg": 9.9
+  },
+  {
+   "id": 7,
+   "s_m": 845.0,
+   "offset_m": 8.0,
+   "height_agl_m": 9.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    892.33,
+    -855.58,
+    377.04
+   ],
+   "forward_unit": [
+    -0.3813,
+    0.924,
+    -0.03
+   ],
+   "lon": -112.93132,
+   "lat": 37.2827299,
+   "ground_m": 2023.25,
+   "height_abs_m": 2032.25,
+   "floor_agl_m": 142.6,
+   "hidden_margin_m": 133.6,
+   "radar_margin_m": -133.6,
+   "feature": "slalom",
+   "bank_to_next_deg": 11.2
+  },
+  {
+   "id": 8,
+   "s_m": 975.0,
+   "offset_m": -12.0,
+   "height_agl_m": 21.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    782.17,
+    -779.52,
+    378.97
+   ],
+   "forward_unit": [
+    -0.6766,
+    0.7316,
+    -0.0837
+   ],
+   "lon": -112.9325617,
+   "lat": 37.2834151,
+   "ground_m": 2013.16,
+   "height_abs_m": 2034.16,
+   "floor_agl_m": 156.2,
+   "hidden_margin_m": 135.2,
+   "radar_margin_m": -135.2,
+   "feature": "slalom",
+   "bank_to_next_deg": 8.8
+  },
+  {
+   "id": 9,
+   "s_m": 1105.0,
+   "offset_m": 10.0,
+   "height_agl_m": 10.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    739.24,
+    -651.53,
+    355.99
+   ],
+   "forward_unit": [
+    -0.538,
+    0.8423,
+    0.0334
+   ],
+   "lon": -112.9330455,
+   "lat": 37.2845681,
+   "ground_m": 2001.15,
+   "height_abs_m": 2011.15,
+   "floor_agl_m": 159.4,
+   "hidden_margin_m": 149.4,
+   "radar_margin_m": -149.4,
+   "feature": "slalom",
+   "bank_to_next_deg": 9.7
+  },
+  {
+   "id": 10,
+   "s_m": 1235.0,
+   "offset_m": -10.0,
+   "height_agl_m": 20.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    655.08,
+    -548.54,
+    383.94
+   ],
+   "forward_unit": [
+    -0.1398,
+    0.9797,
+    0.1437
+   ],
+   "lon": -112.9339941,
+   "lat": 37.2854958,
+   "ground_m": 2019.08,
+   "height_abs_m": 2039.08,
+   "floor_agl_m": 142.9,
+   "hidden_margin_m": 122.9,
+   "radar_margin_m": -122.9,
+   "feature": "slalom",
+   "bank_to_next_deg": 8.0
+  },
+  {
+   "id": 11,
+   "s_m": 1362.5,
+   "offset_m": 8.0,
+   "height_agl_m": 9.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    687.03,
+    -421.66,
+    397.86
+   ],
+   "forward_unit": [
+    0.1044,
+    0.9888,
+    0.1065
+   ],
+   "lon": -112.9336338,
+   "lat": 37.2866387,
+   "ground_m": 2044.0,
+   "height_abs_m": 2053.0,
+   "floor_agl_m": 93.8,
+   "hidden_margin_m": 84.8,
+   "radar_margin_m": -84.8,
+   "feature": "slalom",
+   "bank_to_next_deg": 10.3
+  },
+  {
+   "id": 12,
+   "s_m": 1490.0,
+   "offset_m": -8.0,
+   "height_agl_m": 21.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    710.99,
+    -296.08,
+    410.85
+   ],
+   "forward_unit": [
+    0.7381,
+    0.6737,
+    -0.0364
+   ],
+   "lon": -112.9333637,
+   "lat": 37.2877698,
+   "ground_m": 2044.99,
+   "height_abs_m": 2065.99,
+   "floor_agl_m": 70.2,
+   "hidden_margin_m": 49.2,
+   "radar_margin_m": -49.2,
+   "feature": "slalom",
+   "bank_to_next_deg": 11.2
+  },
+  {
+   "id": 13,
+   "s_m": 1617.5,
+   "offset_m": 10.0,
+   "height_agl_m": 21.5,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    833.69,
+    -299.69,
+    383.61
+   ],
+   "forward_unit": [
+    0.953,
+    -0.2926,
+    -0.0791
+   ],
+   "lon": -112.9319803,
+   "lat": 37.2877372,
+   "ground_m": 2017.26,
+   "height_abs_m": 2038.76,
+   "floor_agl_m": 75.1,
+   "hidden_margin_m": 53.6,
+   "radar_margin_m": -53.6,
+   "feature": "slalom",
+   "bank_to_next_deg": 4.6
+  },
+  {
+   "id": 14,
+   "s_m": 1745.0,
+   "offset_m": -6.0,
+   "height_agl_m": 20.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    961.91,
+    -311.93,
+    395.86
+   ],
+   "forward_unit": [
+    0.9763,
+    -0.197,
+    -0.0893
+   ],
+   "lon": -112.930535,
+   "lat": 37.2876268,
+   "ground_m": 2031.03,
+   "height_abs_m": 2051.03,
+   "floor_agl_m": 45.3,
+   "hidden_margin_m": 25.3,
+   "radar_margin_m": -25.3,
+   "feature": "slalom",
+   "bank_to_next_deg": 7.2
+  },
+  {
+   "id": 15,
+   "s_m": 1872.5,
+   "offset_m": 8.0,
+   "height_agl_m": 9.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1086.31,
+    -347.91,
+    388.64
+   ],
+   "forward_unit": [
+    0.9861,
+    0.0826,
+    0.1439
+   ],
+   "lon": -112.9291325,
+   "lat": 37.2873025,
+   "ground_m": 2034.83,
+   "height_abs_m": 2043.83,
+   "floor_agl_m": 38.2,
+   "hidden_margin_m": 29.2,
+   "radar_margin_m": -29.2,
+   "feature": "slalom",
+   "bank_to_next_deg": 7.3
+  },
+  {
+   "id": 16,
+   "s_m": 1997.5,
+   "offset_m": -12.0,
+   "height_agl_m": 21.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1189.25,
+    -281.45,
+    406.0
+   ],
+   "forward_unit": [
+    0.7116,
+    0.7024,
+    -0.0157
+   ],
+   "lon": -112.9279719,
+   "lat": 37.2879011,
+   "ground_m": 2040.21,
+   "height_abs_m": 2061.21,
+   "floor_agl_m": 37.9,
+   "hidden_margin_m": 16.9,
+   "radar_margin_m": -16.9,
+   "feature": "slalom",
+   "bank_to_next_deg": 8.2
+  },
+  {
+   "id": 17,
+   "s_m": 2125.0,
+   "offset_m": 10.0,
+   "height_agl_m": 10.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1266.49,
+    -180.32,
+    388.56
+   ],
+   "forward_unit": [
+    0.1051,
+    0.9944,
+    -0.007
+   ],
+   "lon": -112.927101,
+   "lat": 37.2888119,
+   "ground_m": 2033.77,
+   "height_abs_m": 2043.77,
+   "floor_agl_m": 78.5,
+   "hidden_margin_m": 68.5,
+   "radar_margin_m": -68.5,
+   "feature": "slalom",
+   "bank_to_next_deg": 8.1
+  },
+  {
+   "id": 18,
+   "s_m": 2252.5,
+   "offset_m": -10.0,
+   "height_agl_m": 20.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1234.82,
+    -52.47,
+    406.55
+   ],
+   "forward_unit": [
+    0.0217,
+    0.9997,
+    0.014
+   ],
+   "lon": -112.9274579,
+   "lat": 37.2899636,
+   "ground_m": 2041.76,
+   "height_abs_m": 2061.76,
+   "floor_agl_m": 50.4,
+   "hidden_margin_m": 30.4,
+   "radar_margin_m": -30.4,
+   "feature": "slalom",
+   "bank_to_next_deg": 5.7
+  },
+  {
+   "id": 19,
+   "s_m": 2380.0,
+   "offset_m": 8.0,
+   "height_agl_m": 9.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1265.04,
+    74.01,
+    393.01
+   ],
+   "forward_unit": [
+    0.0168,
+    0.9995,
+    -0.0277
+   ],
+   "lon": -112.927117,
+   "lat": 37.2911028,
+   "ground_m": 2039.22,
+   "height_abs_m": 2048.22,
+   "floor_agl_m": 99.2,
+   "hidden_margin_m": 90.2,
+   "radar_margin_m": -90.2,
+   "feature": "slalom",
+   "bank_to_next_deg": 5.0
+  },
+  {
+   "id": 20,
+   "s_m": 2505.0,
+   "offset_m": -12.0,
+   "height_agl_m": 23.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1245.28,
+    199.16,
+    391.28
+   ],
+   "forward_unit": [
+    0.0047,
+    0.9573,
+    -0.289
+   ],
+   "lon": -112.9273395,
+   "lat": 37.2922301,
+   "ground_m": 2023.49,
+   "height_abs_m": 2046.49,
+   "floor_agl_m": 104.6,
+   "hidden_margin_m": 81.6,
+   "radar_margin_m": -81.6,
+   "feature": "slalom",
+   "bank_to_next_deg": 10.0
+  },
+  {
+   "id": 21,
+   "s_m": 2632.5,
+   "offset_m": 6.0,
+   "height_agl_m": 26.5,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1240.85,
+    325.94,
+    358.75
+   ],
+   "forward_unit": [
+    -0.5773,
+    0.7831,
+    -0.2313
+   ],
+   "lon": -112.9273892,
+   "lat": 37.2933721,
+   "ground_m": 1987.47,
+   "height_abs_m": 2013.97,
+   "floor_agl_m": 150.4,
+   "hidden_margin_m": 123.9,
+   "radar_margin_m": -123.9,
+   "feature": "slalom",
+   "bank_to_next_deg": 9.9
+  },
+  {
+   "id": 22,
+   "s_m": 2752.0,
+   "offset_m": 6.0,
+   "height_agl_m": 10.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1227.17,
+    422.04,
+    328.09
+   ],
+   "forward_unit": [
+    -0.0681,
+    0.9977,
+    -0.0011
+   ],
+   "lon": -112.9275432,
+   "lat": 37.2942378,
+   "ground_m": 1973.31,
+   "height_abs_m": 1983.31,
+   "floor_agl_m": 149.6,
+   "hidden_margin_m": 139.6,
+   "radar_margin_m": -139.6,
+   "feature": "booth gate",
+   "bank_to_next_deg": 22.2
+  },
+  {
+   "id": 23,
+   "s_m": 2842.0,
+   "offset_m": -10.0,
+   "height_agl_m": 20.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1157.98,
+    484.78,
+    324.05
+   ],
+   "forward_unit": [
+    -0.4204,
+    0.9041,
+    0.0768
+   ],
+   "lon": -112.9283232,
+   "lat": 37.2948029,
+   "ground_m": 1959.26,
+   "height_abs_m": 1979.26,
+   "floor_agl_m": 107.0,
+   "hidden_margin_m": 87.0,
+   "radar_margin_m": -87.0,
+   "feature": "booth gate",
+   "bank_to_next_deg": 29.4
+  },
+  {
+   "id": 24,
+   "s_m": 2927.0,
+   "offset_m": 8.0,
+   "height_agl_m": 9.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1209.08,
+    550.46,
+    345.42
+   ],
+   "forward_unit": [
+    0.5703,
+    0.7826,
+    0.2497
+   ],
+   "lon": -112.9277469,
+   "lat": 37.2953945,
+   "ground_m": 1991.64,
+   "height_abs_m": 2000.64,
+   "floor_agl_m": 113.7,
+   "hidden_margin_m": 104.7,
+   "radar_margin_m": -104.7,
+   "feature": "booth gate",
+   "bank_to_next_deg": 30.8
+  },
+  {
+   "id": 25,
+   "s_m": 3012.0,
+   "offset_m": -12.0,
+   "height_agl_m": 21.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1178.39,
+    609.75,
+    354.49
+   ],
+   "forward_unit": [
+    -0.764,
+    0.6228,
+    -0.1684
+   ],
+   "lon": -112.9280929,
+   "lat": 37.2959286,
+   "ground_m": 1988.72,
+   "height_abs_m": 2009.72,
+   "floor_agl_m": 92.2,
+   "hidden_margin_m": 71.2,
+   "radar_margin_m": -71.2,
+   "feature": "booth gate",
+   "bank_to_next_deg": 24.7
+  },
+  {
+   "id": 26,
+   "s_m": 3097.0,
+   "offset_m": 10.0,
+   "height_agl_m": 9.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1160.54,
+    670.64,
+    343.88
+   ],
+   "forward_unit": [
+    0.6254,
+    0.7776,
+    0.065
+   ],
+   "lon": -112.928294,
+   "lat": 37.2964771,
+   "ground_m": 1990.11,
+   "height_abs_m": 1999.11,
+   "floor_agl_m": 78.0,
+   "hidden_margin_m": 69.0,
+   "radar_margin_m": -69.0,
+   "feature": "booth gate",
+   "bank_to_next_deg": 20.4
+  },
+  {
+   "id": 27,
+   "s_m": 3182.0,
+   "offset_m": -12.0,
+   "height_agl_m": 20.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1202.12,
+    727.4,
+    345.93
+   ],
+   "forward_unit": [
+    -0.0601,
+    0.9961,
+    -0.064
+   ],
+   "lon": -112.9278252,
+   "lat": 37.2969883,
+   "ground_m": 1981.17,
+   "height_abs_m": 2001.17,
+   "floor_agl_m": 140.8,
+   "hidden_margin_m": 120.8,
+   "radar_margin_m": -120.8,
+   "feature": "booth gate",
+   "bank_to_next_deg": 13.9
+  },
+  {
+   "id": 28,
+   "s_m": 3232.0,
+   "offset_m": 0.0,
+   "height_agl_m": 14.0,
+   "radius_m": 9.0,
+   "position_enu_m": [
+    1182.03,
+    765.58,
+    338.85
+   ],
+   "forward_unit": [
+    -0.7331,
+    0.6801,
+    -0.0103
+   ],
+   "lon": -112.9280516,
+   "lat": 37.2973323,
+   "ground_m": 1980.09,
+   "height_abs_m": 1994.09,
+   "floor_agl_m": 125.4,
+   "hidden_margin_m": 111.4,
+   "radar_margin_m": -111.4,
+   "feature": "booth gate",
+   "bank_to_next_deg": 2.1
+  }
+ ]
+}

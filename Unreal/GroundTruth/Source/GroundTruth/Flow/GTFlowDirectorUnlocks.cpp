@@ -17,10 +17,18 @@
 #include "GroundTruth.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
+#include "Misc/DateTime.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 
 namespace
 {
+	/** Today's local date as the unlock file keeps it ("YYYY-MM-DD"). */
+	std::string GTULToday() { return std::string(TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%Y-%m-%d")))); }
+	FString GTULFile() { return FPaths::Combine(FPaths::ProjectSavedDir(), UTF8_TO_TCHAR(GTArcade::kUnlockFileName)); }
+	bool GTULFlourish = false;   // the result on screen opened the jet for the day (not just for the session): the NEW AIRCRAFT UNLOCKED banner plays
+
 	constexpr EGTAircraftId GTULAircraft = EGTAircraftId::Nightjar;   // the aircraft behind the lock (GTArcade::kUnlockAircraftName)
 
 	/** -GTTileLog (a measurement, not a game feature): once a second of a flight, how much of the view the terrain has loaded (ACesium3DTileset::GetLoadProgress, 0..100, the lowest
@@ -84,23 +92,29 @@ void AGTFlowDirector::BeginUnlocks()
 	GTULTiles.bOn = FParse::Param(FCommandLine::Get(), TEXT("GTTileLog"));
 	UnlockSession.End();
 	bUnlockJetFlown = false;
-	Flow.SetRosterLocked(GTULAircraft, !bUnlockPreview);
+	// The day's unlock: still open when the file says it was earned today (a restart, a crash and a reboot do not take it away).
+	FString DayText;
+	FFileHelper::LoadFileToString(DayText, *GTULFile());
+	DayUnlock.Load(std::string(TCHAR_TO_UTF8(*DayText)), GTULToday());
+	DayCheckRealSeconds = FPlatformTime::Seconds();
+	const bool bOpenAtStart = !IsCardLocked(GTULAircraft);
+	Flow.SetRosterLocked(GTULAircraft, !bOpenAtStart);
 	Flow.Config.bDebriefContinuesSession = false;
-	Flow.Config.AttractSkipAircraft = bUnlockPreview ? EGTAircraftId::Count : GTULAircraft;
+	Flow.Config.AttractSkipAircraft = bOpenAtStart ? EGTAircraftId::Count : GTULAircraft;
 	Snapshot.Unlock = FGTUnlockState();
 	Snapshot.Unlock.AircraftName = GTArcade::kUnlockAircraftName;
-	Snapshot.Unlock.bUnlocked = bUnlockPreview;
+	Snapshot.Unlock.bUnlocked = bOpenAtStart;
 	if (!GTArcade::IsUnlockAircraft(GTAircraftName(GTULAircraft)))
 	{
 		UE_LOG(LogGroundTruth, Error, TEXT("GTUNLOCK the lock names %s but the aircraft behind it is %s."), UTF8_TO_TCHAR(GTArcade::kUnlockAircraftName), UTF8_TO_TCHAR(GTAircraftName(GTULAircraft)));
 	}
 	UE_LOG(LogGroundTruth, Display, TEXT("GTUNLOCK %s: %s (one ACE RUN in a session unlocks it: every gate, par or better, the full scan; the end of the session locks it again)."),
-		UTF8_TO_TCHAR(GTArcade::kUnlockAircraftName), bUnlockPreview ? TEXT("unlocked for every session (-GTArcadeUnlocked)") : TEXT("locked"));
+		UTF8_TO_TCHAR(GTArcade::kUnlockAircraftName), bUnlockPreview ? TEXT("unlocked for every session (-GTArcadeUnlocked)") : (DayUnlock.IsUnlocked() ? TEXT("UNLOCKED, earned earlier today (unlocks.json)") : TEXT("locked")));
 }
 
 bool AGTFlowDirector::IsCardLocked(EGTAircraftId Id) const
 {
-	return Id == GTULAircraft && !bUnlockPreview && !UnlockSession.IsUnlocked();
+	return Id == GTULAircraft && !bUnlockPreview && !UnlockSession.IsUnlocked() && !DayUnlock.IsUnlocked();
 }
 
 int32 AGTFlowDirector::UnlockCardIndex() const
@@ -127,6 +141,16 @@ void AGTFlowDirector::ApplyUnlockState()
 void AGTFlowDirector::UpdateUnlocks(const FGTFlowEvents& Events)
 {
 	const bool bWasOpen = !IsCardLocked(GTULAircraft);
+	// A new day locks the jet again: checked as the Wall or the mission list opens and every 15 s while one of them is up, never in a flight or on a result.
+	{
+		const EGTFlowState Now = Flow.GetState();
+		const double Real = FPlatformTime::Seconds();
+		if ((Now == EGTFlowState::Wall || Now == EGTFlowState::Choose) && DayUnlock.IsUnlocked() && (Events.bStateChanged || Real - DayCheckRealSeconds >= 15.0))
+		{
+			DayCheckRealSeconds = Real;
+			if (DayUnlock.Refresh(GTULToday())) { UE_LOG(LogGroundTruth, Display, TEXT("GTUNLOCK the day changed: %s locks again."), UTF8_TO_TCHAR(GTArcade::kUnlockAircraftName)); }
+		}
+	}
 	if (Events.bNewSession)
 	{
 		// The Wall's Start. The attract flight (nobody at the controls) is not a session.
@@ -136,6 +160,7 @@ void AGTFlowDirector::UpdateUnlocks(const FGTFlowEvents& Events)
 	if (Events.bStartRun)
 	{
 		UnlockSession.StartRun();
+		GTULFlourish = false;
 		// The unattended autopilot gets one flight with the jet open, whatever it flies (the jet when it has a card; nothing else if gt.Flow.Finished leaves the jet out), so a
 		// soak run can never loop on "the session goes on". Seen 2026-12-07: a finished list without the jet flew PETREL's ACE RUN again and again.
 		if (bWasOpen && !Flow.IsFreeFly() && (Flow.GetSelectedAircraft() == GTULAircraft || Settings.bFlowAutopilot)) { bUnlockJetFlown = true; }
@@ -165,6 +190,15 @@ void AGTFlowDirector::UpdateUnlocks(const FGTFlowEvents& Events)
 		const bool bCounts = !bAttractSession && !Flow.IsAttractDemo();
 		const GTArcade::FAceReport Report = GTArcade::AceReport(CachedSummary);
 		const bool bUnlockedNow = UnlockSession.RecordRun(CachedSummary, 0, bCounts);
+		if (bUnlockedNow && !bUnlockPreview)
+		{
+			// Earned: the jet stays open for the rest of the local day, through a restart. Only the first one of the day plays the banner.
+			GTULFlourish = DayUnlock.Grant(GTULToday());
+			if (GTULFlourish && !FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(DayUnlock.ToJson().c_str())), *GTULFile()))
+			{
+				UE_LOG(LogGroundTruth, Warning, TEXT("GTUNLOCK could not write %s: the jet is open for this session only."), *GTULFile());
+			}
+		}
 		UE_LOG(LogGroundTruth, Display, TEXT("GTUNLOCK result on %s: finished %d, gates %d (%d of %d, %d missed), par %d (%.1f s against %.1f s), scan %d (attempted %d) -> %s%s"),
 			UTF8_TO_TCHAR(CachedSummary.MissionId.c_str()), Report.bFinished ? 1 : 0, Report.bGates ? 1 : 0, CachedSummary.GatesPassed, CachedSummary.GatesTotal, CachedSummary.GatesMissed,
 			Report.bPar ? 1 : 0, CachedSummary.FlightSeconds, CachedSummary.ParSeconds, Report.bScan ? 1 : 0, Report.bHasScan ? 1 : 0,
@@ -192,7 +226,10 @@ void AGTFlowDirector::UpdateUnlocks(const FGTFlowEvents& Events)
 	// While the session holds the jet, the result screen leads back to the cards. The unattended autopilot only for one more flight (the jet's): a soak run must end.
 	Flow.Config.bDebriefContinuesSession = GTArcade::SessionContinuesAfterDebrief(UnlockSession) && !(Settings.bFlowAutopilot && bUnlockJetFlown);
 	Snapshot.Unlock.bUnlocked = bOpen;
-	Snapshot.Unlock.bJustUnlocked = UnlockSession.JustUnlocked() && !bUnlockPreview;   // the check switch has nothing to announce: the jet was open already
+	Snapshot.Unlock.CardIndex = UnlockCardIndex();   // the locked row's stats come from this card
+	Snapshot.Unlock.bJustUnlocked = UnlockSession.JustUnlocked() && !bUnlockPreview && GTULFlourish;
+	static const bool bFlourishPreview = FParse::Param(FCommandLine::Get(), TEXT("GTUnlockFlourishPreview"));   // a check of the banner: every result screen plays it
+	if (bFlourishPreview) { Snapshot.Unlock.bJustUnlocked = Flow.GetState() == EGTFlowState::Debrief; }   // the check switch has nothing to announce: the jet was open already
 	GTULTickTileLog(GetWorld(), Pawn.Get(), Flow.GetState() == EGTFlowState::Fly);   // -GTTileLog only
 
 	// ARCADE usage statistics (Arcade/GTArcadeStatsRuntime.h): feed this frame's events and flight, and take the Wall's FUN FACTS card for the snapshot.

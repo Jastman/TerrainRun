@@ -274,8 +274,20 @@ if ($ok) { "TOKENS-OK" }
       $api = "http://127.0.0.1:" + ($server.StandardOutput.ReadLine() -replace "\D", "")
       $hroot = Join-Path $WorkDir "http"
       $h1 = Get-LatestRelease -InstallRoot $hroot -ApiBase $api -Force
-      $h2 = Get-LatestRelease -InstallRoot $hroot -ApiBase $api -Force
+      $h2 = Get-LatestRelease -InstallRoot $hroot -ApiBase $api -MinMinutes 0   # (-Force now skips the ETag on purpose)
       Check ($h1.Tag -eq $Tags.B -and $h1.Source -eq "github" -and -not $h1.FromCache -and $h2.Tag -eq $Tags.B -and $h2.FromCache) "the release list is read from the API; an unchanged list comes back as 304 and the remembered answer is used"
+      # An ETag that outlived its release (state.json has etag + latest_source but no usable latest): the 304 must not leave the updater with nothing.
+      $stx = Get-ArcadeUpdateState $hroot; $stx.latest = $null; Set-ArcadeUpdateState $hroot $stx
+      $nm0 = (Invoke-ArcadeHttpJson ($api + "/stats")).Json.not_modified
+      $h2b = Get-LatestRelease -InstallRoot $hroot -ApiBase $api -MinMinutes 0
+      Check ($h2b -and $h2b.Tag -eq $Tags.B -and -not $h2b.FromCache -and @($h2b.Assets).Count -gt 0) "a 304 with no cached release is refetched without the ETag (the bug that left an install with 'no release could be read')"
+      Check ((Get-Content -LiteralPath (Join-Path $hroot "Updates\updater.log") -Raw) -match "unchanged \(304\) but no cached release: refetching") "...and says so in the updater log"
+      $h2c = Get-LatestRelease -InstallRoot $hroot -ApiBase $api -MinMinutes 0
+      Check ($h2c.Tag -eq $Tags.B -and $h2c.FromCache) "afterwards the stored ETag works again (304, remembered answer)"
+      $stx = Get-ArcadeUpdateState $hroot; $stx.latest = $null; $stx.etag = "W/""stale"""; Set-ArcadeUpdateState $hroot $stx
+      $nm1 = (Invoke-ArcadeHttpJson ($api + "/stats")).Json.not_modified
+      $h2d = Get-LatestRelease -InstallRoot $hroot -ApiBase $api -Force
+      Check ($h2d -and $h2d.Tag -eq $Tags.B -and -not $h2d.FromCache -and (Get-ArcadeUpdateState $hroot).etag -ne 'W/"stale"') "-Force never sends the stored ETag and replaces a stale one"
       $calls = 0
       do { $d = Download-ReleaseParts -Release $h1 -InstallRoot $hroot -SliceSeconds 0.001 -BufferBytes 65536; $calls++ } while (-not $d.Complete -and $calls -lt 600)
       $stats = (Invoke-ArcadeHttpJson ($api + "/stats")).Json
@@ -286,6 +298,13 @@ if ($ok) { "TOKENS-OK" }
     $h3 = Get-LatestRelease -InstallRoot $hroot -ApiBase $api -Force
     Check ($h3 -and $h3.Tag -eq $Tags.B -and $h3.FromCache) "with the server gone (offline) the check fails quietly and the last known answer stands"
   }
+
+  Section "a deliberately missing tokens zip is an info line, not a warning (unless the cabinet has no Cesium token)"
+  $skipA = Join-Path $WorkDir "skip-a"; $skipB = Join-Path $WorkDir "skip-b"
+  [void][IO.Directory]::CreateDirectory((Join-Path $skipA "Tokens")); [IO.File]::WriteAllText((Join-Path $skipA "Tokens\cesium_ion_token"), "DUMMY`n"); [void][IO.Directory]::CreateDirectory($skipB)
+  $mA = Get-ArcadeSkippedPartMessage -InstallRoot $skipA -PartName "tokens" -Where "release x"; $mB = Get-ArcadeSkippedPartMessage -InstallRoot $skipB -PartName "tokens" -Where "release x"
+  Check ($mA -notmatch "WARNING" -and $mA -match "stays") "tokens zip absent, token installed: a quiet info line"
+  Check ($mB -match "WARNING" -and $mB -match "NO Cesium ion token") "tokens zip absent, no token installed: a warning"
 
   Section "the usage-stats key rides in the tokens part (dummy key, release cut with and without it)"
   $skTok = New-FakeTokens "S"; [IO.File]::WriteAllText((Join-Path $skTok "stats_key"), "DUMMY-STATS-KEY-S`n")

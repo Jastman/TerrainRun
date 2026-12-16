@@ -2,6 +2,9 @@
 #include "Arcade/GTArcadeTitle.h"
 #include "Arcade/GTArcadeLoadingLines.h"
 #include "Arcade/GTArcadeLocations.h"
+#include "Arcade/GTArcadeVersion.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 // The world loading screen, the LAUNCH beat (pre-flight, then 3-2-1) and the MISSION START banner. Same rules as the other screens:
 // design pixels on 1920 x 1080, content between y = 54 and y = 940, text 22 px or larger, no disclaimer copy.
@@ -96,9 +99,25 @@ void FGTUIScreenKit::Loading()
 	const bool bPlaceLoad = !L.bLaunch && S.Session.bFreeFly && !L.MissionName.empty();
 	FString StillKey = U(L.MissionId);
 	if (bPlaceLoad && StillKey.StartsWith(TEXT("freefly_"))) { StillKey = StillKey.RightChop(8); }
+	// ARCADE 2-player Versus (a mission load): a split screen, player 1 teal on the left against player 2 coral on the right, so it reads from across the room.
+	const bool bVersusLoad = !L.bLaunch && S.Session.bVersus && !bPlaceLoad && !L.MissionName.empty();
 	const FGTUILogo* Still = (!L.bLaunch && !L.MissionId.empty()) ? C.Logos.FindLoadingStill(StillKey) : nullptr;
 	const FGTUILogo& Hero = Still ? *Still : (C.Logos.KeyArt.IsValid() ? C.Logos.KeyArt : C.Logos.WallHero);   // key art (ArtSource/KeyArt) unless the mission has its own still
-	if (Hero.IsValid())
+	if (bVersusLoad)
+	{
+		// Two halves with a slanted seam: thin horizontal strips, each cut a little further left as it goes down.
+		constexpr float Strip = 12.0f;
+		for (float Yv = 0.0f; Yv < kDesignHeight; Yv += Strip)
+		{
+			const float Seam = 960.0f + (540.0f - (Yv + 0.5f * Strip)) * 0.18f;
+			const float Lit = 1.0f - 0.55f * (Yv / kDesignHeight);
+			P.Rect(FVector2f(-480.0f, Yv), FVector2f(Seam + 480.0f, Strip + 0.5f), FRgba{0.04f * Lit + 0.02f, 0.42f * Lit + 0.06f, 0.48f * Lit + 0.07f, 1.0f});
+			P.Rect(FVector2f(Seam, Yv), FVector2f(kDesignWidth - Seam + 480.0f, Strip + 0.5f), FRgba{0.62f * Lit + 0.08f, 0.17f * Lit + 0.04f, 0.10f * Lit + 0.03f, 1.0f});
+		}
+		P.Line(FVector2f(1057.0f, 0.0f), FVector2f(863.0f, kDesignHeight), WithAlpha(White, 0.85f), 7.0f);
+		P.FullBleedGradient(FVector2f(0.0f, 600.0f), FVector2f(1920.0f, 480.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.55f), true);
+	}
+	else if (Hero.IsValid())
 	{
 		// WINDOWS-FIX: the backdrop covers the whole window (no bars), under the same scrims as the Wall.
 		// [Gemini GEM-UI] Full-bleed scrims cover ultrawide/16:10 margins seamlessly.
@@ -120,7 +139,7 @@ void FGTUIScreenKit::Loading()
 	{
 		P.ImageCover(C.Logos.LoadingClipBrush, C.Logos.LoadingClipAspect, WithAlpha(White, ClipA));
 		P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(900.0f, 1080.0f), WithAlpha(Night, 0.42f * ClipA), WithAlpha(Night, 0.0f), false);
-		P.FullBleedGradient(FVector2f(0.0f, 760.0f), FVector2f(1920.0f, 320.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.55f * ClipA), true);
+		P.FullBleedGradient(FVector2f(0.0f, 560.0f), FVector2f(1920.0f, 520.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.85f * ClipA), true);   // the bar sits over the clip's lower part
 	}
 	const float Plain = 1.0f - ClipA;
 
@@ -132,10 +151,30 @@ void FGTUIScreenKit::Loading()
 	};
 
 	Rise(0.0f);
-	if (!bPlaceLoad) { DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left); }
+	if (!bPlaceLoad && !bVersusLoad) { DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left); }
+
+	// Bar geometry: bottom left over the picture (and over a Free Fly clip), or centred under the two aircraft of a Versus load.
+	const float BarX = bVersusLoad ? 460.0f : GTUILoadBarX;
+	const float BarY = bVersusLoad ? 868.0f : (bPlaceLoad ? 868.0f : GTUILoadBarY);
+	const float BarW = bVersusLoad ? 1000.0f : GTUILoadBarW;
+	const float BarH = GTUILoadBarH;
 
 	Rise(0.12f, true);
-	if (L.bLaunch || L.MissionName.empty())
+	if (bVersusLoad)
+	{
+		const FString Name = U(L.MissionName).ToUpper();
+		P.Text(TEXT("VERSUS"), EGTUIFont::Display, 200.0f, FVector2f(0.5f * kDesignWidth, 70.0f), White, EGTUIAlign::Center, 0.04f, true);
+		P.Text(TEXT("PLAYER 1"), EGTUIFont::Display, 64.0f, FVector2f(470.0f, 318.0f), Hex(0x6FF0F5), EGTUIAlign::Center, 0.04f, true);
+		P.Text(TEXT("VS"), EGTUIFont::Display, 64.0f, FVector2f(0.5f * kDesignWidth, 318.0f), Amber, EGTUIAlign::Center, 0.04f, true);
+		P.Text(TEXT("PLAYER 2"), EGTUIFont::Display, 64.0f, FVector2f(1450.0f, 318.0f), Hex(0xFF9A78), EGTUIAlign::Center, 0.04f, true);
+		const EGTAircraftId A1 = S.Session.Players[0].Aircraft, A2 = S.Session.Players[1].Aircraft;
+		DrawSilhouette(A1, FVector2f(320.0f, 406.0f), FVector2f(300.0f, 188.0f), Hex(0x6FF0F5), 90.0f);    // nose to the right
+		DrawSilhouette(A2, FVector2f(1300.0f, 406.0f), FVector2f(300.0f, 188.0f), Hex(0xFF9A78), -90.0f);   // nose to the left
+		P.Label(TEXT("Mission"), FVector2f(0.5f * kDesignWidth - 60.0f, 654.0f));
+		const TArray<FString> NameLines = P.Wrap(Name, EGTUIFont::Display, 76.0f, 1700.0f);
+		if (NameLines.Num() > 0) { P.Text(NameLines[0], EGTUIFont::Display, 76.0f, FVector2f(0.5f * kDesignWidth, 684.0f), White, EGTUIAlign::Center, 0.0f, true); }
+	}
+	else if (L.bLaunch || L.MissionName.empty())
 	{
 		P.Text(TEXT("TERRAIN"), EGTUIFont::Display, 170.0f, FVector2f(58.0f, 290.0f), White, EGTUIAlign::Left, 0.0f, true);
 		P.Text(TEXT("RUN"), EGTUIFont::Display, 170.0f, FVector2f(58.0f, 290.0f + 150.0f), Amber, EGTUIAlign::Left, 0.0f, true);
@@ -143,7 +182,8 @@ void FGTUIScreenKit::Loading()
 	}
 	else
 	{
-		if (!bPlaceLoad) { P.Label(TEXT("Loading mission"), FVector2f(58.0f, 330.0f)); }   // ARCADE Free Fly: just the place's name, no label
+		if (bPlaceLoad) { P.Text(TEXT("FREE FLY"), EGTUIFont::Mono, 28.0f, FVector2f(62.0f, 324.0f), Amber, EGTUIAlign::Left, 0.32f); }   // ARCADE Free Fly: a letterspaced HUD label above the place's name
+		else { P.Label(TEXT("Loading mission"), FVector2f(58.0f, 330.0f)); }
 		const FString Name = U(L.MissionName).ToUpper();
 		const TArray<FString> Lines = P.Wrap(Name, EGTUIFont::Display, 120.0f, 1280.0f);
 		float Yn = 372.0f;
@@ -161,7 +201,8 @@ void FGTUIScreenKit::Loading()
 	}
 
 	// Stage line, percentage, bar.
-	Rise(0.26f);
+	Rise(0.26f, true);   // ARCADE: the bar, percentage and words stay on top of a playing loading clip (a dark backing keeps them readable)
+	if (ClipA > 0.002f) { P.RoundRect(FVector2f(BarX - 24.0f, BarY - 84.0f), FVector2f(BarW + 48.0f, 168.0f), 16.0f, WithAlpha(Night, 0.55f * ClipA), WithAlpha(Night, 0.0f), 0.0f); }
 	const float RevealFill = EaseOutCubic(Clamp01(Reveal / 0.4f));
 	const float Shown = Clamp01(FMath::Lerp(GTUIUnit(L.Progress), 1.0f, RevealFill));
 	const bool bAllDone = Shown >= 0.999f;
@@ -173,20 +214,20 @@ void FGTUIScreenKit::Loading()
 		const float In = SmoothStep(Clamp01(Frac / 0.16f));
 		const float Out = (Cur == 2 || bAllDone) ? 1.0f : SmoothStep(Clamp01((1.0f - Frac) / 0.16f));
 		const float WordA = bAllDone ? 1.0f : FMath::Min(In, Out);
-		P.Label(FString(GTUIStepText(Cur, L.bLaunch || S.Session.bFreeFly, bHasBuildings, Shown)).ToUpper(), FVector2f(GTUILoadBarX, GTUILoadBarY - 52.0f + 7.0f * (1.0f - WordA)), WithAlpha(Label, WordA));   // ARCADE Free Fly: no route to prepare, so the first words are the app start's
+		P.Label(FString(GTUIStepText(Cur, L.bLaunch || S.Session.bFreeFly, bHasBuildings, Shown)).ToUpper(), FVector2f(BarX, BarY - 52.0f + 7.0f * (1.0f - WordA)), WithAlpha(Label, WordA));   // ARCADE Free Fly: no route to prepare, so the first words are the app start's
 	}
 	P.Text(FString::Printf(TEXT("%d%%"), FMath::Clamp(FMath::FloorToInt(Shown * 100.0f + 0.001f), 0, 100)), EGTUIFont::Mono, 28.0f,
-		FVector2f(GTUILoadBarX + GTUILoadBarW, GTUILoadBarY - 56.0f), White, EGTUIAlign::Right, 0.04f);   // missions and Free Fly places alike
+		FVector2f(BarX + BarW, BarY - 56.0f), White, EGTUIAlign::Right, 0.04f);   // missions and Free Fly places alike
 
-	const FVector2f BarPos(GTUILoadBarX, GTUILoadBarY);
-	P.RoundRect(BarPos, FVector2f(GTUILoadBarW, GTUILoadBarH), 0.5f * GTUILoadBarH, WithAlpha(White, 0.10f), WithAlpha(White, 0.0f), 0.0f);
-	const float FillW = FMath::Max(GTUILoadBarH, GTUILoadBarW * Shown);
-	P.RoundRect(BarPos, FVector2f(FillW, GTUILoadBarH), 0.5f * GTUILoadBarH, Amber, WithAlpha(Amber, 0.0f), 0.0f);
-	GTUIDrawShimmer(P, BarPos, FVector2f(FillW, GTUILoadBarH), T);
-	P.Dot(FVector2f(BarPos.X + FillW, BarPos.Y + 0.5f * GTUILoadBarH), 5.0f + 2.0f * FMath::Sin(T * 5.0f), WithAlpha(Amber, 0.35f));   // a soft glow at the leading edge
+	const FVector2f BarPos(BarX, BarY);
+	P.RoundRect(BarPos, FVector2f(BarW, BarH), 0.5f * BarH, WithAlpha(White, bPlaceLoad ? 0.22f : 0.10f), WithAlpha(White, 0.0f), 0.0f);
+	const float FillW = FMath::Max(BarH, BarW * Shown);
+	P.RoundRect(BarPos, FVector2f(FillW, BarH), 0.5f * BarH, Amber, WithAlpha(Amber, 0.0f), 0.0f);
+	GTUIDrawShimmer(P, BarPos, FVector2f(FillW, BarH), T);
+	P.Dot(FVector2f(BarPos.X + FillW, BarPos.Y + 0.5f * BarH), 5.0f + 2.0f * FMath::Sin(T * 5.0f), WithAlpha(Amber, 0.35f));   // a soft glow at the leading edge
 
 	// Three steps under the bar: done, current (breathing ring) and still to come.
-	Rise(0.40f);
+	Rise(0.40f, bPlaceLoad);
 	if (bPlaceLoad)
 	{
 		// ARCADE Free Fly: a playful line rotates under the bar (decoration only; the words above and the percentage are the real status).
@@ -195,9 +236,9 @@ void FGTUIScreenKit::Loading()
 		const float Ph = static_cast<float>(GTArcade::LoadingLinePhase(Elapsed));
 		const float LineA = Elapsed < 0.0 ? 0.0f : SmoothStep(Clamp01(Ph / 0.12f)) * (1.0f - SmoothStep(Clamp01((Ph - 0.88f) / 0.12f)));
 		const FString Line = FString(UTF8_TO_TCHAR(GTArcade::LoadingLineFor(TCHAR_TO_UTF8(*PlaceId), GTArcade::LoadingLineSlot(Elapsed))));
-		P.Text(Line, EGTUIFont::Sans, 28.0f, FVector2f(GTUILoadBarX, GTUILoadBarY + 34.0f + 6.0f * (1.0f - LineA)), WithAlpha(Text, 0.85f * LineA), EGTUIAlign::Left);
+		P.Text(Line, EGTUIFont::Sans, 28.0f, FVector2f(BarX, BarY + 34.0f + 6.0f * (1.0f - LineA)), WithAlpha(Text, 0.85f * LineA), EGTUIAlign::Left);
 	}
-	if (!bPlaceLoad)
+	if (!bPlaceLoad && !bVersusLoad)
 	{
 		// [Gemini GEM-UI] Show "Atmosphere" on non-Manhattan missions; keep "Buildings" on Manhattan.
 		const TCHAR* Steps[3] = { TEXT("Terrain"), bHasBuildings ? TEXT("Buildings") : TEXT("Atmosphere"), TEXT("Detail") };
@@ -233,14 +274,46 @@ void FGTUIScreenKit::Loading()
 	{
 		P.ClearGroup();
 		P.SetGroup(ClipA * Content, 0.0f);
-		if (C.Logos.bLoadingClipSkipHint) { P.Text(TEXT("PRESS ANY BUTTON TO SKIP"), EGTUIFont::Mono, 24.0f, FVector2f(kDesignWidth - 58.0f, 900.0f), WithAlpha(White, 0.80f), EGTUIAlign::Right, 0.06f); }
-		if (bPlaceLoad) { P.Text(TEXT("Imagery: Google Photorealistic 3D Tiles via Cesium"), EGTUIFont::Sans, 22.0f, FVector2f(58.0f, 900.0f), WithAlpha(White, 0.60f), EGTUIAlign::Left); }
+		if (C.Logos.bLoadingClipSkipHint) { P.Text(TEXT("PRESS ANY BUTTON TO SKIP"), EGTUIFont::Mono, 24.0f, FVector2f(kDesignWidth - 58.0f, 964.0f), WithAlpha(White, 0.80f), EGTUIAlign::Right, 0.06f); }
+		if (bPlaceLoad) { P.Text(TEXT("Imagery: Google Photorealistic 3D Tiles via Cesium"), EGTUIFont::Sans, 22.0f, FVector2f(58.0f, 964.0f), WithAlpha(White, 0.60f), EGTUIAlign::Left); }
 	}
 	if (L.bTimedOut)
 	{
 		Rise(0.0f);
 		P.Text(TEXT("Taking longer than usual. Starting with what has streamed."), EGTUIFont::Sans, 26.0f, FVector2f(GTUILoadBarX, GTUILoadBarY + 104.0f), Amber);
 	}
+	P.ClearGroup();
+}
+
+// ---- Version label --------------------------------------------------------------------------------------------------------------
+
+void FGTUIScreenKit::VersionTag()
+{
+	using namespace GTUI;
+	const FGTLoadingState& L = S.Loading;
+	const bool bBoot = L.bActive && L.bLaunch;
+	const bool bWall = S.State == EGTFlowState::Wall && !L.bActive && !S.bAttractDemo;
+	if (!bBoot && !bWall) { return; }
+	float Alpha = 1.0f;
+	if (bBoot)
+	{
+		const float Reveal = L.RevealSeconds >= 0.0 ? Clamp01(static_cast<float>(L.RevealSeconds / GTLoadRevealSeconds)) : 0.0f;
+		Alpha = 1.0f - SmoothStep(Clamp01(Reveal / 0.4f));
+	}
+	if (Alpha <= 0.01f) { return; }
+	// The install's version.json (one folder above the packaged project folder), read once; a development run has none.
+	static FString VersionStr;
+	static bool bRead = false;
+	if (!bRead)
+	{
+		bRead = true;
+		FString Json;
+		FFileHelper::LoadFileToString(Json, *FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT(".."), TEXT("version.json"))));
+		VersionStr = U(GTArcade::VersionTextFromJson(std::string(TCHAR_TO_UTF8(*Json))));
+	}
+	P.ClearGroup();
+	P.SetGroup(Alpha, 0.0f);
+	P.Text(VersionStr, EGTUIFont::Mono, 22.0f, FVector2f(kDesignWidth - 16.0f, kDesignHeight - 38.0f), WithAlpha(Label, 0.85f), EGTUIAlign::Right, 0.04f);
 	P.ClearGroup();
 }
 

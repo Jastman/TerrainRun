@@ -1533,12 +1533,50 @@ void FGTUIScreenKit::Debrief()
 	// else on the screen moves or resizes for it.
 	if (S.Unlock.bJustUnlocked && !S.Unlock.AircraftName.empty())
 	{
+		// Jake, 2026-12-15: NEW AIRCRAFT UNLOCKED. The result opens on the CLASSIFIED stamp over a redacted name; the stamp slides away and the redaction wipes off the name
+		// (GTArcade::FlourishReveal), the banner holds, then settles into the old small line (FlourishBig). Every phase is a function of the result screen's age.
+		const double Age = S.StateSeconds;
+		const float Reveal = static_cast<float>(GTArcade::FlourishReveal(Age));
+		const float Big = static_cast<float>(GTArcade::FlourishBig(Age));
 		const FString Line = U(GTArcade::kUnlockedLine) + TEXT("   ") + U(S.Unlock.AircraftName);
 		constexpr float UnlockPx = 30.0f, UnlockTracking = 0.08f, UnlockPadX = 30.0f, UnlockH = 58.0f;
 		const float UnlockW = P.MeasureText(Line, EGTUIFont::Mono, UnlockPx, UnlockTracking).X + 2.0f * UnlockPadX;
 		const FVector2f UnlockPos(Mx + 0.5f * (Mw - UnlockW), My + 22.0f);
-		P.RoundRect(UnlockPos, FVector2f(UnlockW, UnlockH), 0.5f * UnlockH, WithAlpha(Night, 0.94f), Amber, 2.0f);
-		P.Text(Line, EGTUIFont::Mono, UnlockPx, FVector2f(UnlockPos.X + UnlockPadX, UnlockPos.Y + 0.5f * (UnlockH - UnlockPx) - 4.0f), Amber, EGTUIAlign::Left, UnlockTracking);
+		if (Big < 1.0f)   // the settled line, fading in as the banner leaves
+		{
+			const float Fade = 1.0f - Big;
+			P.RoundRect(UnlockPos, FVector2f(UnlockW, UnlockH), 0.5f * UnlockH, WithAlpha(Night, 0.94f * Fade), WithAlpha(Amber, Fade), 2.0f);
+			P.Text(Line, EGTUIFont::Mono, UnlockPx, FVector2f(UnlockPos.X + UnlockPadX, UnlockPos.Y + 0.5f * (UnlockH - UnlockPx) - 4.0f), WithAlpha(Amber, Fade), EGTUIAlign::Left, UnlockTracking);
+		}
+		if (Big > 0.0f)
+		{
+			constexpr float BW = 940.0f, BH = 230.0f;
+			const FVector2f Bp(Mx + 0.5f * (Mw - BW), My + 22.0f);
+			const float Pulse = 0.5f + 0.5f * FMath::Sin(static_cast<float>(Age) * 7.0f);
+			P.RoundRect(Bp, FVector2f(BW, BH), 18.0f, WithAlpha(Night, 0.96f * Big), WithAlpha(Amber, (0.55f + 0.45f * Pulse * Reveal) * Big), 3.0f);
+			P.Text(U(GTArcade::kNewAircraftLine), EGTUIFont::Mono, 34.0f, FVector2f(Bp.X + 0.5f * BW, Bp.Y + 22.0f), WithAlpha(Amber, Big * (0.35f + 0.65f * Reveal)), EGTUIAlign::Center, 0.12f);
+			const FString Name = U(S.Unlock.AircraftName);
+			constexpr float NamePx = 104.0f;
+			const FVector2f NameSize = P.MeasureText(Name, EGTUIFont::Display, NamePx, 0.04f);
+			const FVector2f NamePos(Bp.X + 0.5f * BW, Bp.Y + 78.0f);
+			const float NameX0 = NamePos.X - 0.5f * NameSize.X;
+			P.Text(Name, EGTUIFont::Display, NamePx, NamePos, WithAlpha(White, Big), EGTUIAlign::Center, 0.04f, true);
+			// the redaction: a black bar over the name that wipes off to the right as the reveal runs, with the red stamp sliding away over it
+			if (Reveal < 1.0f)
+			{
+				const float Pad = 14.0f;
+				const float Covered = (NameSize.X + 2.0f * Pad) * (1.0f - Reveal);
+				P.Rect(FVector2f(NameX0 - Pad + (NameSize.X + 2.0f * Pad) - Covered, NamePos.Y + 6.0f), FVector2f(Covered, NameSize.Y - 8.0f), WithAlpha(Hex(0x000000), 0.98f * Big));
+				const float StampA = (1.0f - Reveal) * Big;
+				const FVector2f Sp(Bp.X + 0.5f * (BW - 560.0f) + 260.0f * Reveal, Bp.Y + 112.0f);
+				P.RoundRect(Sp, FVector2f(560.0f, 84.0f), 6.0f, WithAlpha(Hex(0xD8333A), 0.92f * StampA), WithAlpha(White, StampA), 3.0f);
+				P.Text(U(GTArcade::kClassifiedStamp), EGTUIFont::Display, 62.0f, FVector2f(Sp.X + 280.0f, Sp.Y + 8.0f), WithAlpha(White, StampA), EGTUIAlign::Center, 0.08f, true);
+			}
+			else
+			{
+				P.Text(U(GTArcade::kUnlockedLine), EGTUIFont::Mono, 26.0f, FVector2f(Bp.X + 0.5f * BW, Bp.Y + BH - 38.0f), WithAlpha(Amber, Big), EGTUIAlign::Center, 0.1f);
+			}
+		}
 	}
 	EndEnter();
 }

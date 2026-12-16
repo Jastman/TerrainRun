@@ -405,6 +405,19 @@ namespace GTArcade
 			bool bWinCam = false;                // the results screen's orbit camera is on the winner
 			double WinPos[3] = {0.0, 0.0, 0.0};  // the winner's position (flight core frame, metres)
 			double WinSizeM = 2.0;               // the winner's airframe length
+			int LaunchWho = -1;                  // the countdown cinematic: whose camera is on screen (0 pilot 1, 1 pilot 2, 2 both), -1 none
+			double WipeT = 1.0;                  // the split wipe at GO: 0 = the whole screen is pilot 1's, 1 = settled into two halves
+			int CourseGates = 0;                 // gates in this race (the course is cut to about two minutes: CourseGateCap)
+			/** In view Who: where the OTHER pilot's aircraft is on that view (-1..1 from the view's centre, +Y up; behind the camera: X = +-2), its distance, and whether it is on screen at all. */
+			bool bTag[2] = {false, false};
+			float TagX[2] = {0.0f, 0.0f};
+			float TagY[2] = {0.0f, 0.0f};
+			float TagDistM[2] = {0.0f, 0.0f};
+			/** Pilot 2's engine for the audio (pilot 1's comes from the pawn): thrust, speed fraction and boost look 0..1, and whether it is running. */
+			bool bRivalEngine = false;
+			float RivalThrust = 0.0f;
+			float RivalSpeed = 0.0f;
+			float RivalBoost = 0.0f;
 		};
 		inline FStatus& StatusRef() { static FStatus S; return S; }
 		/** One split view is tall (about 8:9), not 16:9: the horizontal field of view that keeps the vertical one of the 16:9 view (widened by Widen) at that aspect. */
@@ -424,6 +437,58 @@ namespace GTArcade
 			Aim = FGTVec3(S.WinPos[0], S.WinPos[1], S.WinPos[2]);
 			Eye = Aim + FGTVec3(std::cos(Angle) * Radius, std::sin(Angle) * Radius, Size * (0.55 + 0.25 * std::sin(T * 0.3)));
 			return true;
+		}
+		/** A race is cut to about two minutes at the aircraft's cruise speed (Jake, 2026-12-15: "races feel way too long"): the number of the course's gates to keep. Start is where both pilots begin. */
+		inline constexpr double kCourseTargetS = 105.0;
+		inline constexpr int kCourseMinGates = 6;
+		inline int CourseGateCap(const std::vector<FGTGate>& Gates, const FGTVec3& Start, double CruiseSpeedMps, double TargetS = kCourseTargetS, int MinGates = kCourseMinGates)
+		{
+			const int N = static_cast<int>(Gates.size());
+			if (N <= MinGates || CruiseSpeedMps < 0.1) { return N; }
+			double Len = 0.0;
+			FGTVec3 Prev = Start;
+			int Keep = 0;
+			for (int I = 0; I < N; ++I)
+			{
+				Len += (Gates[static_cast<size_t>(I)].CentreM - Prev).Size();
+				Prev = Gates[static_cast<size_t>(I)].CentreM;
+				if (Len / CruiseSpeedMps > TargetS) { break; }
+				Keep = I + 1;
+			}
+			return std::min(N, std::max(MinGates, Keep));
+		}
+		/** The seconds a course of Gates gates takes at cruise speed (the audit and the log). */
+		inline double CourseSeconds(const std::vector<FGTGate>& Gates, int Count, const FGTVec3& Start, double CruiseSpeedMps)
+		{
+			double Len = 0.0;
+			FGTVec3 Prev = Start;
+			for (int I = 0; I < Count && I < static_cast<int>(Gates.size()); ++I) { Len += (Gates[static_cast<size_t>(I)].CentreM - Prev).Size(); Prev = Gates[static_cast<size_t>(I)].CentreM; }
+			return CruiseSpeedMps > 0.1 ? Len / CruiseSpeedMps : 0.0;
+		}
+		/** Where a point is on a view (the tag over the other pilot): NDC over the view itself, as the HUD's next-gate marker. */
+		struct FTagPoint { bool bOnScreen = false; float X = 0.0f; float Y = 0.0f; float DistM = 0.0f; };
+		inline FTagPoint ProjectTag(const FGTVec3& CamPos, const FGTVec3& Fwd, const FGTVec3& UpHint, double HFovDeg, double ViewAspect, const FGTVec3& Pt)
+		{
+			FTagPoint T;
+			FGTVec3 Right(Fwd.Y * UpHint.Z - Fwd.Z * UpHint.Y, Fwd.Z * UpHint.X - Fwd.X * UpHint.Z, Fwd.X * UpHint.Y - Fwd.Y * UpHint.X);
+			const double RL = std::sqrt(Right.X * Right.X + Right.Y * Right.Y + Right.Z * Right.Z);
+			if (RL < 1.0e-6) { return T; }
+			Right = FGTVec3(Right.X / RL, Right.Y / RL, Right.Z / RL);
+			const FGTVec3 Up(Right.Y * Fwd.Z - Right.Z * Fwd.Y, Right.Z * Fwd.X - Right.X * Fwd.Z, Right.X * Fwd.Y - Right.Y * Fwd.X);
+			const FGTVec3 Rel = Pt - CamPos;
+			const double Depth = Rel.X * Fwd.X + Rel.Y * Fwd.Y + Rel.Z * Fwd.Z;
+			const double Side = Rel.X * Right.X + Rel.Y * Right.Y + Rel.Z * Right.Z;
+			const double Upm = Rel.X * Up.X + Rel.Y * Up.Y + Rel.Z * Up.Z;
+			const double TanH = std::tan(0.5 * HFovDeg * 3.14159265358979 / 180.0);
+			T.DistM = static_cast<float>(std::sqrt(Rel.X * Rel.X + Rel.Y * Rel.Y + Rel.Z * Rel.Z));
+			if (Depth > 1.0 && TanH > 1.0e-6)
+			{
+				T.X = static_cast<float>((Side / Depth) / TanH);
+				T.Y = static_cast<float>((Upm / Depth) * ViewAspect / TanH);
+				T.bOnScreen = std::fabs(T.X) <= 1.0f && std::fabs(T.Y) <= 1.0f;
+			}
+			else { T.X = Side >= 0.0 ? 2.0f : -2.0f; T.Y = Upm >= 0.0 ? 0.6f : -0.6f; }
+			return T;
 		}
 		/** The music level the pause ducks (read by Audio/GTAudioSubsystem as a factor on the music gain); 1 outside a pause. */
 		inline double& MusicDuckRef() { static double G = 1.0; return G; }

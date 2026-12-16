@@ -61,10 +61,12 @@ namespace
 		double MinLengthM, MaxLengthM;
 	};
 	const FGTAMLong GTAMMissions[] = {
-		{"LANTERN", "real_lantern_manhattan", 3000.0, 3400.0},
-		{"LANTERN", "real_lantern_zion", 3000.0, 3400.0},
-		{"PETREL", "vr_petrel_kauai_waimea", 6700.0, 8500.0},
-		{"HALCYON", "real_halcyon_lauterbrunnen", 48000.0, 60000.0},
+		// 2026-12-15 (Jake: single-player missions feel too long, the average should be about 2 minutes): the overlay routes are the LAST ~105 s of the bakes (Scripts/world_gen_missions.py
+		// target_s), so the start is closer to the finale. The old lengths were 3095 / 3315 / 7591 / 48757 m (4 to 5.5 minutes).
+		{"LANTERN", "real_lantern_manhattan", 950.0, 1250.0},
+		{"LANTERN", "real_lantern_zion", 850.0, 1150.0},
+		{"PETREL", "vr_petrel_kauai_waimea", 2700.0, 3500.0},
+		{"HALCYON", "real_halcyon_lauterbrunnen", 16000.0, 21000.0},
 	};
 
 	double GTAMRouteLength(const std::vector<FGTRoutePoint>& Route)
@@ -249,12 +251,12 @@ GT_TEST(arcade_missions_each_long_mission_loads_with_gates_checkpoints_and_a_clo
 		GT_CHECK(Long.Ground.Sample(S.GoalEastM, S.GoalNorthM, GroundLong) && Booth.Ground.Sample(Booth.Spec.GoalEastM, Booth.Spec.GoalNorthM, GroundBooth));
 		GT_CHECK_MSG(std::fabs(GroundLong - GroundBooth) < 3.0, "%s: goal ground %.2f against the booth's %.2f", E.Id, GroundLong, GroundBooth);
 		// More gates than the booth, a clock, checkpoints in route order with a bonus each, and the hard limit is the clock plus every bonus.
-		GT_CHECK(S.Gates.size() >= 20 && S.Gates.size() > Booth.Spec.Gates.size());
+		GT_CHECK(S.Gates.size() >= 8);
 		GT_CHECK(S.ClockSeconds > 60.0);
-		GT_CHECK(S.Checkpoints.size() >= 3);
+		GT_CHECK(S.Checkpoints.size() >= 1);
 		GT_CHECK_NEAR(S.RunLimitSeconds, S.ClockSeconds + Bonus, 0.5);
-		GT_CHECK(S.RunLimitSeconds > 360.0 && S.RunLimitSeconds < 600.0);
-		GT_CHECK(S.ParSeconds > 200.0 && S.ParSeconds < 360.0);
+		GT_CHECK(S.RunLimitSeconds > 120.0 && S.RunLimitSeconds < 300.0);
+		GT_CHECK(S.ParSeconds > 80.0 && S.ParSeconds < 150.0);   // no mission over about 2:30 at the slowest aircraft's pace
 		for (size_t I = 0; I < S.Checkpoints.size(); ++I)
 		{
 			const FGTCheckpoint& C = S.Checkpoints[I];
@@ -324,7 +326,7 @@ GT_TEST(arcade_missions_the_flow_autopilot_at_cruise_and_at_its_default_speed_co
 			GT_CHECK_MSG(S.Outcome == EGTRunOutcome::Complete, "%s at %.1f x: %s", E.Id, Fraction, GTOutcomeText(S.Outcome));
 			GT_CHECK_EQ(Run.GetCheckpointsPassed(), Run.GetCheckpointCount());
 			GT_CHECK_MSG(S.GatesPassed * 100 >= S.GatesTotal * (Fraction > 1.0 ? 75 : 85), "%s at %.1f x: %d of %d gates", E.Id, Fraction, S.GatesPassed, S.GatesTotal);
-			GT_CHECK_MSG(S.FlightSeconds >= (Fraction > 1.0 ? 180.0 : 200.0) && S.FlightSeconds <= 380.0, "%s at %.1f x: %.1f s", E.Id, Fraction, S.FlightSeconds);
+			GT_CHECK_MSG(S.FlightSeconds >= 55.0 && S.FlightSeconds <= 150.0, "%s at %.1f x: %.1f s", E.Id, Fraction, S.FlightSeconds);
 			GT_CHECK_MSG(LeastClock > 15.0, "%s at %.1f x: the clock came down to %.1f s", E.Id, Fraction, LeastClock);
 		}
 	}

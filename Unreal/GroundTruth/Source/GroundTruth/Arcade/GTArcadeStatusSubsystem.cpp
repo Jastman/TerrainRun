@@ -20,6 +20,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "UObject/NameTypes.h"
 
 namespace
 {
@@ -52,6 +53,11 @@ struct UGTArcadeStatusSubsystem::FState
 	double RetryWriteSeconds = 0.0;   // > 0: the last status write did not get through; try again at this time
 	bool bExitRequested = false;
 	bool bExitWritten = false;
+	double FNameMb = 0.0;                 // last measured size of the engine's FName string table
+	double NextFNameSampleSeconds = 0.0;
+	double NextFNameDumpSeconds = 0.0;
+	int32 FNameBaseline = -1;
+	bool bRestartNeeded = false;
 };
 
 bool UGTArcadeStatusSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -110,7 +116,9 @@ bool UGTArcadeStatusSubsystem::WriteStatus(bool bExiting)
 	FState& S = *State;
 	const long long Pid = static_cast<long long>(FPlatformProcess::GetCurrentProcessId());
 	const long long NowUnix = static_cast<long long>(FDateTime::UtcNow().ToUnixTimestamp());
-	const GTArcade::FStatus Status = bExiting ? S.Beacon.MakeExitStatus(Pid, NowUnix) : S.Beacon.MakeStatus(Pid, NowUnix);
+	GTArcade::FStatus Status = bExiting ? S.Beacon.MakeExitStatus(Pid, NowUnix) : S.Beacon.MakeStatus(Pid, NowUnix);
+	Status.FNameMb = S.FNameMb;
+	Status.bRestartNeeded = S.bRestartNeeded;
 	const FString Json = UTF8_TO_TCHAR(GTArcade::FormatStatusJson(Status).c_str());
 	// A whole-file replace, so a reader never sees half a file (for an instant it may see none, and then simply reads again). The replace fails while another process has
 	// the file open without sharing it for delete (measured on this PC, 2026-12-07). An ordinary write is then left to the caller, which tries again a quarter of a second
@@ -160,6 +168,40 @@ bool UGTArcadeStatusSubsystem::TickBeacon(float DeltaSeconds)
 			for (TActorIterator<AGTFlowDirector> It(World); It; ++It) { S.Director = *It; break; }
 		}
 	}
+	// 2026-12-15: the FName table is never freed; an 8 h Wall run died of "FName overflow, allocated 1024MB". Measure it every 30 s (GTSTATS line), and past 600 MB leave
+	// in an orderly way while nobody is playing, so the launcher starts a fresh process (the status file says restart_needed).
+	if (Now >= S.NextFNameSampleSeconds)
+	{
+		S.NextFNameSampleSeconds = Now + 30.0;
+		S.FNameMb = static_cast<double>(FName::GetNameEntryMemorySize()) / (1024.0 * 1024.0);
+		UE_LOG(LogGroundTruth, Display, TEXT("GTSTATS fnames=%d mb=%.1f state=%s"), FName::GetNumAnsiNames() + FName::GetNumWideNames(), S.FNameMb, S.Director.IsValid() ? UTF8_TO_TCHAR(GTFlowStateName(S.Director->GetSnapshot().State)) : TEXT("none"));
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("GTFNameDump")) && Now >= S.NextFNameDumpSeconds)   // a check: which names were added last (the table is in creation order)
+	{
+		S.NextFNameDumpSeconds = Now + 120.0;
+		const TArray<const FNameEntry*> Entries = FName::DebugDump();
+		if (S.FNameBaseline < 0) { S.FNameBaseline = Entries.Num(); }
+		else
+		{
+			// What was added since the first sample, with the digits folded to '#': the top patterns are the culprits.
+			TMap<FString, int32> Patterns;
+			for (int32 I = S.FNameBaseline; I < Entries.Num(); ++I)
+			{
+				FString N = Entries[I]->GetPlainNameString().Left(70);
+				for (TCHAR& C : N) { if (FChar::IsDigit(C)) { C = TEXT('#'); } }
+				Patterns.FindOrAdd(N) += 1;
+			}
+			int32 Samples = 0;
+			for (int32 I = Entries.Num() - 1; I >= S.FNameBaseline && Samples < 6; --I)
+			{
+				const FString Full = Entries[I]->GetPlainNameString();
+				if (Full.StartsWith(TEXT("/Game/"))) { UE_LOG(LogGroundTruth, Display, TEXT("GTFNAMEFULL %d %s"), I, *Full.Right(200)); ++Samples; }
+			}
+			Patterns.ValueSort([](int32 A, int32 B) { return A > B; });
+			int32 Shown = 0;
+			for (const TPair<FString, int32>& P : Patterns) { UE_LOG(LogGroundTruth, Display, TEXT("GTFNAMEPAT added=%d of %d: %6d  %s"), Entries.Num() - S.FNameBaseline, Patterns.Num(), P.Value, *P.Key); if (++Shown >= 12) { break; } }
+		}
+	}
 	GTArcade::FStatusBeacon::FIn In;
 	In.NowSeconds = Now;
 	In.bInputActivity = S.Processor.IsValid() && S.Processor->Tally.Consume(Now);
@@ -174,6 +216,16 @@ bool UGTArcadeStatusSubsystem::TickBeacon(float DeltaSeconds)
 	}
 	const bool bWasArmed = S.Beacon.IsArmed();
 	const GTArcade::FStatusBeacon::FOut Out = S.Beacon.Tick(In);
+	static const double RestartMb = []() { double V = 600.0; FParse::Value(FCommandLine::Get(), TEXT("GTFNameRestartMb="), V); return V; }();   // -GTFNameRestartMb=<mb>: tests only
+	if (S.FNameMb > RestartMb && S.Beacon.IsUnattended() && !S.bExitRequested)
+	{
+		S.bRestartNeeded = true;
+		S.bExitRequested = true;
+		WriteStatus(true);
+		UE_LOG(LogGroundTruth, Warning, TEXT("GTARCADE restart needed: the FName table is %.0f MB (the engine stops at 1024 MB); leaving in an orderly way so the launcher can restart the game."), S.FNameMb);
+		FPlatformMisc::RequestExit(false, TEXT("GTArcadeFNameRestart"));
+		return true;
+	}
 	if (Out.bExitNow)
 	{
 		S.bExitRequested = true;

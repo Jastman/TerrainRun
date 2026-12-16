@@ -337,7 +337,16 @@ private:
 	bool ArcadeSettingsAllowed() const;
 	/** Every frame, after the staff chord: the combo, the 60 s idle close, the once-a-second read of arcade_update_state.json, and leaving once an install is ready. */
 	void TickArcadeSettings(const APlayerController* Controller, float RealDt);
-	void OpenArcadeSettings();
+	void OpenArcadeSettings(bool bStaff = true);
+	/** The players' route (START+COIN, or the SETTINGS item with the stick and A): Wall, the Choose screens, Debrief and Recap only (never Brief, never a flight), opened without staff access. */
+	bool ArcadePublicSettingsAllowed() const;
+	bool ArcadeChipFocusable() const;
+	void FillArcadeSettingsChip(FGTUIExtras& Extras) const;
+	/** Before the loop sees the frame: the SETTINGS item's focus (stick down), A to open, up or B to give it back. */
+	void RunArcadeSettingsChip(FGTFlowInput& In);
+	GTArcade::FStartCoinCombo ArcStartCoin[2];
+	bool bArcChipFocus = false;   // the SETTINGS item on the Wall and the mode cards has the stick's focus (A opens it, up or B gives it back)
+	int32 ArcChipPushedKey = -1;   // the focus and focusable bits last pushed to the UI (it only gets new extras when something changed)
 	void RunArcadeSettingsInput(const FGTFlowInput& In);
 	void HandleArcadeSettingsResult(GTArcade::FSettingsController::EResult Result);
 	void PollArcadeUpdateState();
@@ -391,5 +400,7 @@ private:
 	bool IsCardLocked(EGTAircraftId Id) const;
 	GTArcade::FUnlockSession UnlockSession;
 	bool bUnlockPreview = false;     // -GTArcadeUnlocked: every session starts with the jet unlocked (a check of the jet without an ACE RUN first)
+	GTArcade::FDayUnlock DayUnlock;  // the jet's unlock for the day (saved Saved/GroundTruth/Arcade/unlocks.json; Arcade/GTArcadeUnlocks.h)
+	double DayCheckRealSeconds = 0.0;
 	bool bUnlockJetFlown = false;    // the unattended autopilot flies the unlocked jet once, then lets the session end
 };

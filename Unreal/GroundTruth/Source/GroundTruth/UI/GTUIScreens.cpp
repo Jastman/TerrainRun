@@ -8,6 +8,7 @@
 #include "Arcade/GTArcadeModes.h"
 #include "Arcade/GTArcadeStickTuning.h"
 #include "Arcade/GTArcadeTitle.h"
+#include "Arcade/GTArcadeBios.h"
 #include "Arcade/GTArcadeUnlocks.h"
 #include "Arcade/GTArcadePressStart.h"
 
@@ -215,6 +216,28 @@ void FGTUIScreenKit::Footer()
 void FGTUIScreenKit::DevHints()
 {
 	using namespace GTUI;
+	if (X.bCabinetSettingsChip)
+	{
+		// ARCADE cabinet: a small SETTINGS item in the bottom left corner (gear and word) and the footer hint. With the stick down on the Wall and the mode cards it takes the focus (amber frame), A opens it.
+		const bool bMenu = S.State == EGTFlowState::Wall || S.State == EGTFlowState::Choose || S.State == EGTFlowState::Debrief || S.State == EGTFlowState::Recap;
+		if (!(bMenu && !S.Loading.bActive && !S.bAttractDemo && !S.bSettingsOpen)) { return; }
+		P.ClearGroup();
+		const bool bFocus = X.bSettingsChipFocus;
+		const FVector2f Pos(kDesignWidth - 40.0f - 232.0f, kDesignHeight - 104.0f);   // bottom right, in the clear row between the two data-credit lines
+		const FVector2f Size(232.0f, 52.0f);
+		P.RoundRect(Pos, Size, 12.0f, bFocus ? WithAlpha(Amber, 0.28f) : WithAlpha(Night, 0.78f), bFocus ? Amber : WithAlpha(Amber, 0.55f), bFocus ? 3.5f : 1.5f);
+		const FVector2f Gear(Pos.X + 30.0f, Pos.Y + 26.0f);
+		for (int32 Tooth = 0; Tooth < 8; ++Tooth)
+		{
+			const float Ang = Tooth * (PI / 4.0f);
+			P.Dot(Gear + FVector2f(FMath::Cos(Ang), FMath::Sin(Ang)) * 15.0f, 3.5f, bFocus ? White : Label);
+		}
+		P.Circle(Gear, 11.0f, bFocus ? White : Label, 3.5f, 24);
+		P.Dot(Gear, 4.0f, bFocus ? White : Label);
+		P.Text(TEXT("SETTINGS"), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + 62.0f, Pos.Y + 13.0f), bFocus ? White : Label, EGTUIAlign::Left, 0.08f);
+		P.Text(bFocus ? TEXT("A  OPEN     STICK UP  BACK") : (X.bSettingsChipFocusable ? TEXT("START+COIN  SETTINGS     STICK DOWN  SELECT") : TEXT("START+COIN  SETTINGS")), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X - 20.0f, Pos.Y + 13.0f), bFocus ? Amber : WithAlpha(Label, 0.9f), EGTUIAlign::Right, 0.04f);
+		return;
+	}
 	if (!X.bShowSettingsHint) { return; }   // ARCADE: the chip is the settings chip only (there is no separate quit hint); the cabinet profile turns it off
 	P.ClearGroup();
 	// One button, only where the menu can open (the menu screens, not loading, not the idle demo): "SETTINGS" and the key that opens it (TAB, or the
@@ -258,6 +281,8 @@ void FGTUIScreenKit::SettingsMenu()
 	P.Text(TEXT("Changes apply at once and are saved when you close this."), EGTUIFont::Sans, 24.0f, FVector2f(BoxX + 40.0f, BoxY + 86.0f), Label, EGTUIAlign::Left);
 	{
 		// "QUIT [ESC]" at the top right of the panel: closes the menu and asks the quit question, exactly as Esc does.
+		if (!(S.ArcadeSettings.bOpenAny && !S.ArcadeSettings.bStaff))   // ARCADE: a player's Settings has no QUIT (only the hidden staff combo shows it)
+		{
 		constexpr float QuitW = 250.0f, QuitH = 54.0f;
 		const FVector2f QuitPos(BoxX + BoxW - QuitW - 40.0f, BoxY + 30.0f);
 		const FGTUITarget QuitT = GTUIMakeTarget(EGTUITargetKind::SettingsQuit);
@@ -265,6 +290,7 @@ void FGTUIScreenKit::SettingsMenu()
 		P.RegisterTarget(QuitT, QuitPos, FVector2f(QuitW, QuitH));
 		P.RoundRect(QuitPos, FVector2f(QuitW, QuitH), 10.0f, bQuitHov ? WithAlpha(Amber, 0.30f) : WithAlpha(White, 0.06f), bQuitHov ? Amber : WithAlpha(Amber, 0.80f), bQuitHov ? 2.5f : 1.5f);
 		P.Text(TEXT("QUIT [ESC]"), EGTUIFont::Mono, 24.0f, FVector2f(QuitPos.X + 0.5f * QuitW, QuitPos.Y + 14.0f), bQuitHov ? White : Label, EGTUIAlign::Center, 0.08f);
+		}
 	}
 
 	constexpr float RowH = 54.0f, RowPitch = 60.0f;
@@ -384,13 +410,18 @@ float FGTUIScreenKit::DrawLogoPair(FVector2f Pos, float CesiumHeight, float Bent
 	return Total;
 }
 
-void FGTUIScreenKit::DrawSilhouette(EGTAircraftId Aircraft, FVector2f Pos, FVector2f Size, const GTUI::FRgba& Color)
+void FGTUIScreenKit::DrawSilhouette(EGTAircraftId Aircraft, FVector2f Pos, FVector2f Size, const GTUI::FRgba& Color, float RotateDeg)
 {
 	using namespace GTUI;
 	// Placeholder line art in a 64 x 40 box, until the aircraft models give real thumbnails. Generic shapes, not a real aircraft.
 	const float Sc = FMath::Min(Size.X / 64.0f, Size.Y / 40.0f);
 	const FVector2f Origin = Pos + FVector2f(0.5f * (Size.X - 64.0f * Sc), 0.5f * (Size.Y - 40.0f * Sc));
-	auto Pt = [&](float Xp, float Yp) { return Origin + FVector2f(Xp, Yp) * Sc; };
+	const float RotRad = FMath::DegreesToRadians(RotateDeg), RotC = FMath::Cos(RotRad), RotS = FMath::Sin(RotRad);
+	auto Pt = [&](float Xp, float Yp)
+	{
+		const float Dx = Xp - 32.0f, Dy = Yp - 20.0f;   // about the centre of the 64 x 40 box
+		return Origin + FVector2f(32.0f + Dx * RotC - Dy * RotS, 20.0f + Dx * RotS + Dy * RotC) * Sc;
+	};
 	const float W = FMath::Max(2.0f, 1.9f * Sc);
 	auto Poly = [&](std::initializer_list<FVector2f> Pts, bool bClosed)
 	{
@@ -809,15 +840,19 @@ void FGTUIScreenKit::Choose()
 	}
 	const FGTGlobePin* CursorPin = Cursor >= 0 ? &S.Globe.Pins[static_cast<size_t>(Cursor)] : nullptr;
 	const bool bCursorLocked = CursorPin && CursorPin->bLocked;
+	// ARCADE: the locked ANTIPODE row shows its panel CLASSIFIED (Arcade/GTArcadeUnlocks.h): silhouette and stamp, name and bio redacted, the stats readable.
+	const bool bClassifiedPanel = bCursorLocked && CursorPin && S.Unlock.CardIndex >= 0 && S.Unlock.CardIndex < static_cast<int>(S.Aircraft.size()) && GTArcade::ClassifiedView(CursorPin->AircraftName, S.Unlock.bUnlocked).bClassified;
+	const FGTAircraftChoice& ClassifiedCard = S.Aircraft[static_cast<size_t>(bClassifiedPanel ? S.Unlock.CardIndex : SelIndex)];
 
 	// The selected aircraft's card (bottom right) and its portrait above it; sizes first, because the pins keep clear of both.
 	constexpr float CardW = 600.0f;
 	const float CardX = kDesignWidth - kMargin - CardW;
 	// The handling sentence wraps inside the card; a second line makes the card 28 px taller.
 	const TArray<FString> HandlingLines = bCursorLocked ? TArray<FString>() : P.Wrap(U(Sel.HandlingText), EGTUIFont::Sans, 24.0f, CardW - 48.0f);
-	const float Extra = bCursorLocked ? 0.0f : 28.0f * static_cast<float>(FMath::Max(0, HandlingLines.Num() - 1));
+	const TArray<FString> BioLines = bCursorLocked ? TArray<FString>() : P.Wrap(U(std::string(GTArcade::BioFor(Sel.Name))), EGTUIFont::Sans, kMinTextPx, CardW - 48.0f);   // the aircraft's bio (Arcade/GTArcadeBios.h) under the handling line
+	const float Extra = bCursorLocked ? 0.0f : 28.0f * static_cast<float>(FMath::Max(0, HandlingLines.Num() - 1)) + (BioLines.Num() > 0 ? 8.0f + 26.0f * static_cast<float>(BioLines.Num()) : 0.0f);
 	// [Gemini GEM-UI] Raised unlocked card height (330 -> 352) for a clean 16 px gap between countdown bar and Fly pill.
-	const float Ch = bCursorLocked ? 200.0f : 352.0f + Extra;
+	const float Ch = bClassifiedPanel ? 404.0f : (bCursorLocked ? 200.0f : 352.0f + Extra);
 	const float CardY = kContentBottom - Ch;
 	const float ImgX = CardX, ImgW = CardW, ImgY = 128.0f, ImgH = CardY - 14.0f - ImgY;
 
@@ -966,7 +1001,7 @@ void FGTUIScreenKit::Choose()
 				P.Line(FVector2f(Gx + 2.5f, Gy + 8.0f), FVector2f(Gx + 2.5f, Gy + 3.0f), Grey, 2.0f);
 				P.Line(FVector2f(Gx + LockW - 2.5f, Gy + 8.0f), FVector2f(Gx + LockW - 2.5f, Gy + 3.0f), Grey, 2.0f);
 				P.Line(FVector2f(Gx + 2.5f, Gy + 3.0f), FVector2f(Gx + LockW - 2.5f, Gy + 3.0f), Grey, 2.0f);
-				P.Text(TEXT("LOCKED"), EGTUIFont::Mono, kMinTextPx, FVector2f(Lx, Ly + 6.0f), WithAlpha(White, (bCur ? 0.6f : 0.38f) * Fade), Al, 0.06f);
+				P.Text(GTArcade::IsUnlockAircraft(Pin.AircraftName) ? U(GTArcade::kLockedLineShort) : FString(TEXT("LOCKED")), EGTUIFont::Mono, kMinTextPx, FVector2f(Lx, Ly + 6.0f), WithAlpha(White, (bCur ? 0.6f : 0.38f) * Fade), Al, 0.06f);
 			}
 			if (bSettled) { P.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::ChoosePin, I), At - FVector2f(30.0f, 30.0f), FVector2f(60.0f, 60.0f)); }
 			continue;
@@ -993,7 +1028,8 @@ void FGTUIScreenKit::Choose()
 	Enter(2);
 	const float Cx = CardX, Cw = CardW, Cy = CardY;
 	const float Ix = Cx + 24.0f;
-	if (!bCursorLocked)
+	if (bClassifiedPanel) { ClassifiedImage(FVector2f(ImgX, ImgY), FVector2f(ImgW, ImgH), ClassifiedCard.Name); }
+	else if (!bCursorLocked)
 	{
 		P.Glass(FVector2f(ImgX, ImgY), FVector2f(ImgW, ImgH));
 		const FGTUILogo* Portrait = C.Logos.FindAircraftImage(U(Sel.Name).ToUpper());
@@ -1004,7 +1040,8 @@ void FGTUIScreenKit::Choose()
 		P.Brackets(FVector2f(ImgX + 10.0f, ImgY + 10.0f), FVector2f(ImgW - 20.0f, ImgH - 20.0f), WithAlpha(Amber, 0.7f), 26.0f, 2.0f);
 	}
 	P.Glass(FVector2f(Cx, Cy), FVector2f(Cw, Ch));
-	if (bCursorLocked)
+	if (bClassifiedPanel) { ClassifiedPanel(FVector2f(Cx, Cy), Cw, ClassifiedCard, CursorPin->Label); }
+	else if (bCursorLocked)
 	{
 		P.Text(U(CursorPin->Label).ToUpper(), EGTUIFont::Display, 44.0f, FVector2f(Ix, Cy + 14.0f), WithAlpha(White, 0.9f));
 		P.Text(TEXT("LOCKED"), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 66.0f), Label, EGTUIAlign::Left, 0.06f);
@@ -1023,6 +1060,7 @@ void FGTUIScreenKit::Choose()
 		if (S.Session.bVersus) { DrawVersusChips(FVector2f(Cx + Cw - 216.0f, Cy + 27.0f)); }   // ARCADE Versus Battle: both players fly this aircraft
 		P.Text(U(Sel.ClassText).ToUpper(), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 70.0f), Label, EGTUIAlign::Left, 0.06f);
 		for (int32 L = 0; L < HandlingLines.Num(); ++L) { P.Text(HandlingLines[L], EGTUIFont::Sans, 24.0f, FVector2f(Ix, Cy + 102.0f + 28.0f * static_cast<float>(L)), Text); }
+		for (int32 L = 0; L < BioLines.Num(); ++L) { P.Text(BioLines[L], EGTUIFont::Sans, kMinTextPx, FVector2f(Ix, Cy + 102.0f + 28.0f * static_cast<float>(HandlingLines.Num()) + 4.0f + 26.0f * static_cast<float>(L)), Label); }
 		P.Label(TEXT("Agility"), FVector2f(Ix, Cy + 140.0f + Extra), Label, EGTUIAlign::Left, kMinTextPx);
 		DrawBar(FVector2f(Ix + 124.0f, Cy + 144.0f + Extra), Sel.ControlBar, Amber, WithAlpha(White, 0.14f));
 		P.Label(TEXT("Speed"), FVector2f(Ix, Cy + 168.0f + Extra), Label, EGTUIAlign::Left, kMinTextPx);
@@ -1048,6 +1086,64 @@ void FGTUIScreenKit::Choose()
 	Choose.KeyHint = "Up / down or click";
 	PromptPill(Choose, TEXT("Choose"), FVector2f(kMargin, kContentBottom - 84.0f), FGTUITarget(), false, false);   // bottom left, under the list
 	EndEnter();
+}
+
+// ---- ARCADE: the CLASSIFIED treatment of the locked ANTIPODE (Arcade/GTArcadeUnlocks.h ClassifiedView) --------------------------
+
+/** Black bars where the words would be: one per word, as wide as that word would print. The real letters are never drawn. */
+void FGTUIScreenKit::RedactBars(FVector2f Pos, const FString& Text, EGTUIFont Font, float Px, float Tracking, bool bBold, float BarHeight)
+{
+	using namespace GTUI;
+	const std::string Plain(TCHAR_TO_UTF8(*Text));
+	for (const GTArcade::FRedactRun& Run : GTArcade::RedactionRuns(Plain))
+	{
+		const FString Before = U(Plain.substr(0, static_cast<size_t>(Run.Start)));
+		const FString Word = U(Plain.substr(static_cast<size_t>(Run.Start), static_cast<size_t>(Run.Length)));
+		const float X0 = Run.Start == 0 ? 0.0f : P.MeasureText(Before + TEXT("."), Font, Px, Tracking).X - P.MeasureText(TEXT("."), Font, Px, Tracking).X;
+		const float W = P.MeasureText(Word, Font, Px, Tracking).X;
+		P.Rect(FVector2f(Pos.X + X0, Pos.Y), FVector2f(W, BarHeight), WithAlpha(Hex(0x000000), 0.96f));
+	}
+}
+
+void FGTUIScreenKit::ClassifiedImage(FVector2f Pos, FVector2f Size, const std::string& AircraftName)
+{
+	using namespace GTUI;
+	P.Glass(Pos, Size);
+	const FVector2f Mid(Pos.X + 0.5f * Size.X, Pos.Y + 0.5f * Size.Y);
+	for (int32 K = 0; K < 6; ++K) { P.Dot(Mid, 250.0f - 36.0f * static_cast<float>(K), WithAlpha(Red, 0.035f)); }   // a dull red glow instead of the amber one
+	// The shape is a solid black blot with a soft halo: layered, widening, fainter copies stand in for a blur. It is the family icon, not the aircraft.
+	for (int32 K = 4; K >= 1; --K) { GTUIDrawAircraftGlyph(P, AircraftGlyphOf(AircraftName), Mid, 260.0f + 22.0f * static_cast<float>(K), WithAlpha(Hex(0x000000), 0.12f)); }
+	GTUIDrawAircraftGlyph(P, AircraftGlyphOf(AircraftName), Mid, 260.0f, Hex(0x000000));
+	P.Brackets(FVector2f(Pos.X + 10.0f, Pos.Y + 10.0f), FVector2f(Size.X - 20.0f, Size.Y - 20.0f), WithAlpha(Red, 0.7f), 26.0f, 2.0f);
+	// A slanted red band across the middle with the stamp on it.
+	const float Rise = 46.0f, Half = 34.0f;
+	const FVector2f TL(Pos.X + 8.0f, Mid.Y + Rise - Half), TR(Pos.X + Size.X - 8.0f, Mid.Y - Rise - Half), BR(Pos.X + Size.X - 8.0f, Mid.Y - Rise + Half), BL(Pos.X + 8.0f, Mid.Y + Rise + Half);
+	P.FillTriangle(TL, TR, BR, WithAlpha(Red, 0.82f));
+	P.FillTriangle(TL, BR, BL, WithAlpha(Red, 0.82f));
+	TArray<FVector2f> Edge;
+	Edge.Add(TL); Edge.Add(TR); Edge.Add(BR); Edge.Add(BL);
+	P.Poly(Edge, White, 3.0f, true);
+	P.Text(U(GTArcade::kClassifiedStamp), EGTUIFont::Display, 64.0f, FVector2f(Mid.X, Mid.Y - 38.0f), White, EGTUIAlign::Center, 0.12f, true);
+}
+
+void FGTUIScreenKit::ClassifiedPanel(FVector2f Pos, float Width, const FGTAircraftChoice& Card, const std::string& MissionLabel)
+{
+	using namespace GTUI;
+	const float Ix = Pos.X + 24.0f, Cy = Pos.Y;
+	// The name and the bio are bars; the real words are only measured for the bars' width, never drawn.
+	RedactBars(FVector2f(Ix, Cy + 20.0f), U(Card.Name).ToUpper(), EGTUIFont::Display, 50.0f, 0.0f, false, 40.0f);
+	RedactBars(FVector2f(Ix, Cy + 76.0f), U(Card.ClassText).ToUpper(), EGTUIFont::Mono, kMinTextPx, 0.06f, false, 18.0f);
+	const TArray<FString> Bio = P.Wrap(U(std::string(GTArcade::BioFor(Card.Name))), EGTUIFont::Sans, kMinTextPx, Width - 48.0f);
+	for (int32 L = 0; L < FMath::Min(Bio.Num(), 4); ++L) { RedactBars(FVector2f(Ix, Cy + 106.0f + 26.0f * static_cast<float>(L)), Bio[L], EGTUIFont::Sans, kMinTextPx, 0.0f, false, 18.0f); }
+	// The stats stay readable.
+	P.Label(TEXT("Agility"), FVector2f(Ix, Cy + 224.0f), Label, EGTUIAlign::Left, kMinTextPx);
+	DrawBar(FVector2f(Ix + 124.0f, Cy + 228.0f), Card.ControlBar, Amber, WithAlpha(White, 0.14f));
+	P.Label(TEXT("Speed"), FVector2f(Ix, Cy + 252.0f), Label, EGTUIAlign::Left, kMinTextPx);
+	DrawBar(FVector2f(Ix + 124.0f, Cy + 256.0f), Card.SpeedBar, Amber, WithAlpha(White, 0.14f));
+	// How to open it.
+	const TArray<FString> Rule = P.Wrap(U(GTArcade::kLockedLineFull), EGTUIFont::Mono, kMinTextPx, Width - 48.0f);
+	for (int32 L = 0; L < Rule.Num(); ++L) { P.Text(Rule[L], EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 290.0f + 26.0f * static_cast<float>(L)), L == 0 ? Amber : Label, EGTUIAlign::Left, 0.04f); }
+	(void)MissionLabel;
 }
 
 // ---- 03 The drop -----------------------------------------------------------------------------------------------------------
@@ -1361,7 +1457,7 @@ void GTUIPaintScreen(FGTUIPainter& Painter, const FGTUIPaintContext& Context)
 		case EGTFlowState::Choose: Kit.Choose(); break;
 		case EGTFlowState::Drop: Kit.Drop(); break;
 		case EGTFlowState::Brief: Kit.Brief(); break;
-		case EGTFlowState::Launch: Kit.Launch(); break;
+		case EGTFlowState::Launch: Kit.Launch(); Kit.DrawVersusLaunchCaption(); break;   // the tags after the countdown ring, so "P2 21 M" is not covered by it
 		case EGTFlowState::Fly: Kit.Fly(); break;
 		case EGTFlowState::Acquire: Kit.Acquire(); break;
 		case EGTFlowState::Scan: Kit.Scan(); break;
@@ -1386,6 +1482,7 @@ void GTUIPaintScreen(FGTUIPainter& Painter, const FGTUIPaintContext& Context)
 	{
 		Kit.Footer();
 		Kit.DevHints();
+		Kit.VersionTag();
 	}
 	Kit.GalleryTag();
 	Kit.SettingsMenu();

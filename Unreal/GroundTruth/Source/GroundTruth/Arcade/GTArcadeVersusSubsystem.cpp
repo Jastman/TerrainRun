@@ -26,6 +26,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Greybox/GTGreyboxMission.h"
 #include "Greybox/GTGreyboxPawn.h"
+#include "Greybox/GTGateRingsActor.h"
+#include "Cesium3DTileset.h"
+#include "Cameras/GTCinematicShots.h"
 #include "Greybox/GTRawInputUnreal.h"
 #include "Scoring/GTScoring.h"
 #include "GroundTruth.h"
@@ -35,6 +38,8 @@ namespace
 	namespace V = GTArcade::Versus;
 	/** Pilot 2 keeps flying this long after pilot 1 has finished, then the round closes with what it has. */
 	constexpr double kGraceSeconds = 12.0;
+	constexpr double kFinishGraceS = 15.0;   // the other pilot's time to finish once one has resolved every gate
+	constexpr double kRoundMaxS = 150.0;     // no race runs longer than two and a half minutes (Jake: races feel way too long)
 }
 
 bool UGTArcadeVersusSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -95,17 +100,22 @@ void UGTArcadeVersusSubsystem::Tick(float DeltaTime)
 		{
 			bMatchLive = false;
 			bTracking = false;
-			if (P) { P->SetArcadePlayer(-1); }   // back to either side for every other mode
+			if (P) { P->SetArcadePlayer(-1); P->SetVersusGateLimit(0); }   // back to either side and the whole course for every other mode
+			bPreRolled = false;
 		}
 		UpdateRivalVisual(P, false);
 		FillStatus(false);
 		return;
 	}
 	P->SetArcadePlayer(0);   // pilot 1 steers with the left side only; the right side is pilot 2's
+	if (D->GetSnapshot().State == EGTFlowState::Launch) { TickPreRoll(*P, DeltaTime, D->GetSnapshot().Launch.Phase, D->GetSnapshot().Launch.Count); return; }
+	bLaunchPoseOn = false;
+	V::StatusRef().LaunchWho = -1;
 	const FGTFlightRun& Run = P->GetRun();
 	const bool bFlyState = D->GetSnapshot().State == EGTFlowState::Fly;
 	const bool bFlying = bFlyState && Run.IsRunning() && P->IsFlightActive();
 	const uint64 TickIndex = Run.GetTickIndex();
+	if (!bFlyState) { bPreRolled = false; }
 
 	if (bFlying && (!bTracking || TickIndex < LastTickIndex)) { BeginRound(*P); }
 	if (!bTracking) { UpdateRivalVisual(P, false); FillStatus(bFlyState); return; }
@@ -137,13 +147,23 @@ void UGTArcadeVersusSubsystem::Tick(float DeltaTime)
 		if (!Run.IsRunning()) { V::MarkDone(Match.Round, 0); GraceSeconds += DeltaTime; }
 		if (bRivalStarted && !Rival.IsRunning()) { V::MarkDone(Match.Round, 1); }
 		if (GraceSeconds > kGraceSeconds) { V::MarkDone(Match.Round, 1); }
+		{
+			const bool bA = Match.Round.P[0].bFinished, bB = Match.Round.P[1].bFinished;
+			OtherWaitS = (bA != bB) ? OtherWaitS + DeltaTime : 0.0;
+			if (OtherWaitS > kFinishGraceS || Match.Round.ElapsedS > kRoundMaxS) { V::MarkDone(Match.Round, 0); V::MarkDone(Match.Round, 1); }
+		}
 		V::Tick(Match.Round, DeltaTime);
 		if (V::BothFinished(Match.Round) || Match.Round.bOver) { EndRound(); }
 	}
 	// Two views while the round is flown; one (the results screen, the win camera) once it is closed.
 	const bool bWantSplit = bFlyState && !bRoundClosed && bRivalStarted;
 	if (bWantSplit != bSplitOn) { SetSplit(bWantSplit); }
-	if (bSplitOn) { UpdateRivalCamera(FMath::Clamp(DeltaTime, 0.0f, 0.1f), *P); LogFrameTime(RealDt); }
+	if (bSplitOn)
+	{
+		UpdateRivalCamera(FMath::Clamp(DeltaTime, 0.0f, 0.1f), *P);
+		if (RivalRings) { RivalRings->ApplyStates(Rival.GetGateTracker().GetStates()); }   // pilot 2's own gates: a gate pilot 1 flew through stays open for pilot 2
+		LogFrameTime(RealDt);
+	}
 	UpdateRivalVisual(P, bFlyState || (Rival.IsRunning() && !bRoundClosed) || (bRoundClosed && WinWho == 1));
 	FillStatus(true);
 }
@@ -174,6 +194,10 @@ void UGTArcadeVersusSubsystem::BeginRound(AGTGreyboxPawn& P)
 	}
 	DemoStage = 0;
 	DemoRealS = 0.0;
+	OtherWaitS = 0.0;
+	bBoostLogged = false;
+	DemoBoostFrom = -1.0;
+	{ double B = 0.0; if (FParse::Value(FCommandLine::Get(), TEXT("GTVersusP2Boost="), B)) { DemoBoostFrom = B; } }
 	Pickups = V::Layout(Run.GetGates());
 	PickupTracker.Reset(Pickups.size());
 	bHavePrev = false;
@@ -192,15 +216,15 @@ void UGTArcadeVersusSubsystem::BeginRound(AGTGreyboxPawn& P)
 	GTArcade::InvertPitchSession(1) = false;
 	Pause = V::FPause();
 	bEndedByRules = false;
-	Rival.SetCorridor(M && M->bHasCorridor ? &M->Corridor : nullptr);
-	Rival.Start(Run.GetMission(), P.GetGroundQuery(), GTRadarRules() ? P.GetFloorQuery() : nullptr, 7u, false, M ? M->GetSpecOverride() : nullptr);
-	bRivalStarted = true;
+	if (!bPreRolled) { StartRival(P); }   // normally pilot 2 was placed beside pilot 1 during the countdown
+	bPreRolled = false;
 	bTracking = true;
 	RouteCache.clear();
 	for (const FGTGate& G : Run.GetGates()) { RouteCache.push_back(static_cast<float>(G.CentreM.X)); RouteCache.push_back(static_cast<float>(G.CentreM.Y)); }
 	ResetRivalCamera(P);
 	LastTickIndex = Run.GetTickIndex();
 	EnsureRivalActor(P);
+	EnsureRivalRings(P);
 	UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS round %d on %s: %d gates, %d sabotage pickups; wins %d-%d."), Match.RoundNumber(), UTF8_TO_TCHAR(MissionId.c_str()), Gates, static_cast<int32>(Pickups.size()), Match.Wins[0], Match.Wins[1]);
 }
 
@@ -214,7 +238,8 @@ void UGTArcadeVersusSubsystem::AdvanceRival(float Dt)
 	{
 		FGTRawInput Raw;
 		GTFillRawInput(Controller, Raw);
-		RivalMapper.bArcadeTuning = true;
+		if (DemoBoostFrom >= 0.0 && Rival.GetElapsedSeconds() >= DemoBoostFrom && Rival.GetElapsedSeconds() < DemoBoostFrom + 4.0) { Raw.Set(EGTControl::ArcP2B1, true); }   // development: pilot 2 holds the boost button
+			RivalMapper.bArcadeTuning = true;
 		RivalMapper.bInvertKeyPitch = GTArcade::InvertPitchSession(1);
 		Held = RivalMapper.Update(Raw, Rival.GetSpec().IsFixedWing(), Dt);
 	}
@@ -246,7 +271,7 @@ void UGTArcadeVersusSubsystem::EndRound()
 	bRoundClosed = true;
 	Match.EndRound();
 	if (AGTGreyboxPawn* WP = Pawn.Get()) { MarkWinner(*WP); }
-	if (Match.LastRound.bElimination)
+	if (true)   // elimination, both finished the (shortened) course, or the clock ran out: pilot 1's run ends here either way
 	{
 		// A pilot lost the last life: the screen goes to the results at once. Pilot 1's run ends as a crash (the results screen: A = rematch, a tap of B = exit).
 		if (AGTGreyboxPawn* P = Pawn.Get()) { P->VersusEnd(EGTRunOutcome::Crashed); }
@@ -285,12 +310,12 @@ void UGTArcadeVersusSubsystem::EnsureRivalActor(AGTGreyboxPawn& P)
 	}
 }
 
-void UGTArcadeVersusSubsystem::UpdateRivalVisual(AGTGreyboxPawn* P, bool bWanted)
+void UGTArcadeVersusSubsystem::UpdateRivalVisual(AGTGreyboxPawn* P, bool bWanted, bool bPre)
 {
 	if (!RivalActor || !P) { bRivalDrawn = false; return; }
 	// Cloak on pilot 1's effects: pilot 1 cannot see pilot 2 (the screen follows pilot 1).
 	const bool bWinShow = bRoundClosed && WinWho == 1;   // the results camera is on pilot 2
-	const bool bShow = bWinShow || (bWanted && bRivalStarted && bTracking && P->HasMission() && V::GhostVisibleTo(Match.Round, 0) && !Rival.IsDowned() && V::BlinkVisible(Match.Round.P[1]));
+	const bool bShow = bWinShow || (bWanted && bRivalStarted && (bTracking || bPre) && P->HasMission() && (bPre || V::GhostVisibleTo(Match.Round, 0)) && !Rival.IsDowned() && (bPre || V::BlinkVisible(Match.Round.P[1])));
 	if (bShow)
 	{
 		const FGTVec3 Pos = Rival.GetRenderPosition();
@@ -305,8 +330,32 @@ void UGTArcadeVersusSubsystem::UpdateRivalVisual(AGTGreyboxPawn* P, bool bWanted
 			RivalVisual->SetSpeedFraction(Max > 0.0 ? static_cast<float>(FMath::Clamp(Rival.GetSpeedMps() / Max, 0.0, 1.0)) : 0.0f);
 		}
 	}
+	// The afterburner: the same flame the pilot's own aircraft shows (the visual smooths it).
+	if (RivalBoost > 0.5f && !bBoostLogged) { bBoostLogged = true; UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS pilot 2 afterburner: look %.2f, engine thrust %.2f, boost %.2f (audio voice reads the same)."), RivalBoost, Rival.GetThrustFraction(), Rival.GetBoost().Intensity); }
+	RivalBoost = FMath::FInterpTo(RivalBoost, bShow ? static_cast<float>(Rival.GetBoost().Intensity) : 0.0f, FMath::Min(FApp::GetDeltaTime(), 0.1f), 10.0f);
+	if (RivalVisual) { RivalVisual->SetBoostAmount(RivalBoost); }
 	if (RivalActor->IsHidden() == bShow) { RivalActor->SetActorHiddenInGame(!bShow); }
 	bRivalDrawn = bShow;
+}
+
+// The tag over the other pilot (and the edge arrow), also during the countdown, when no match is live yet and the run is not flying.
+void UGTArcadeVersusSubsystem::FillTags(const V::FRound& R)
+{
+	V::FStatus& S = V::StatusRef();
+	S.bTag[0] = S.bTag[1] = false;
+	if (bSplitOn && Pawn.IsValid() && bRivalStarted)
+	{
+		const double A = SplitAspect > 0.1 ? SplitAspect : 0.889;
+		const FGTChaseCameraPose& C0 = Pawn->GetLastCameraPose();
+		const FGTChaseCameraPose& C1 = RivalPose;
+		const V::FTagPoint T0 = V::ProjectTag(C0.PositionM, C0.ForwardDir, C0.UpDir, V::SplitHorizontalFov(C0.FovDegrees, A), A, Rival.GetRenderPosition());
+		const V::FTagPoint T1 = V::ProjectTag(C1.PositionM, C1.ForwardDir, C1.UpDir, V::SplitHorizontalFov(C1.FovDegrees, A), A, Pawn->GetRun().GetRenderPosition());
+		S.bTag[0] = bRivalDrawn;
+		S.TagX[0] = T0.X; S.TagY[0] = T0.Y; S.TagDistM[0] = T0.DistM;
+		S.bTag[1] = !Pawn->GetRun().IsDowned() && V::BlinkVisible(R.P[0]) && !Pawn->IsVersusWinner();
+		S.TagX[1] = T1.X; S.TagY[1] = T1.Y; S.TagDistM[1] = T1.DistM;
+		if (S.bTag[1] && !Pawn->GetRun().IsRunning() && !bPreRolled) { S.bTag[1] = false; }
+	}
 }
 
 void UGTArcadeVersusSubsystem::FillStatus(bool bActive)
@@ -314,7 +363,7 @@ void UGTArcadeVersusSubsystem::FillStatus(bool bActive)
 	V::FStatus& S = V::StatusRef();
 	S.bActive = bActive && bMatchLive && bTracking;
 	S.bMatchLive = bMatchLive;
-	if (!bMatchLive) { return; }
+	if (!bMatchLive) { S.bSplit = bSplitOn; S.SplitViewAspect = bSplitOn ? SplitAspect : 0.0; FillTags(Match.Round); return; }   // the countdown of the first round: the split is already up, no match yet
 	const V::FRound& R = bRoundClosed ? Match.LastRound : Match.Round;
 	S.RoundNumber = bRoundClosed ? Match.RoundsPlayed : Match.RoundNumber();
 	for (int I = 0; I < 2; ++I)
@@ -353,6 +402,12 @@ void UGTArcadeVersusSubsystem::FillStatus(bool bActive)
 	S.bPaused = Pause.bPaused;
 	S.PausedBy = Pause.PausedBy;
 	S.GateTotal = R.GateCount;
+	S.CourseGates = Match.GateCount;
+	S.bRivalEngine = bRivalStarted && bTracking && !bRoundClosed && Rival.IsRunning() && !Rival.IsDowned();
+	S.RivalThrust = S.bRivalEngine ? static_cast<float>(Rival.GetThrustFraction()) : 0.0f;
+	S.RivalSpeed = S.bRivalEngine ? static_cast<float>(Rival.GetSpeedFraction()) : 0.0f;
+	S.RivalBoost = S.bRivalEngine ? RivalBoost : 0.0f;
+	FillTags(R);
 	S.ElapsedS = R.ElapsedS;
 	S.bRivalVisible = bRivalDrawn;
 	S.bRoundOver = bRoundClosed;
@@ -379,7 +434,7 @@ void UGTArcadeVersusSubsystem::DoRespawn(AGTGreyboxPawn& P, int Who)
 	const bool bGround = P.GetGroundQuery() && P.GetGroundQuery()->GetGroundHeightM(Probe.X, Probe.Y, GroundM);
 	const V::FRespawnPoint Pt = V::RespawnPoint(Gates, PL.LastGatePassed, StartPos, StartFwd, bGround ? GroundM : Probe.Z - 100.0);
 	const double Speed = Run.GetSpec().CruiseSpeedMps;
-	if (Who == 0) { P.VersusRespawn(Pt.PosM, Pt.Forward, Speed); } else { Rival.Respawn(Pt.PosM, Pt.Forward, Speed); ResetRivalCamera(P); }
+	if (Who == 0) { P.VersusRespawn(Pt.PosM, Pt.Forward, Speed); } else { Rival.Respawn(Pt.PosM + PreRight * PreSpacing, Pt.Forward, Speed); ResetRivalCamera(P); }   // pilot 2 comes back beside pilot 1, not on top of them
 	bHavePrev = false;   // no pickup or gate sweep across the jump
 	UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS pilot %d back at %s (%.0f, %.0f, %.0f), %d lives left."), Who + 1, Pt.bAtStart ? TEXT("the start") : TEXT("the last gate"), Pt.PosM.X, Pt.PosM.Y, Pt.PosM.Z, PL.Lives);
 }
@@ -509,6 +564,11 @@ void UGTArcadeVersusSubsystem::SetSplit(bool bOn)
 			if (PC2->MyHUD) { PC2->MyHUD->bShowHUD = false; }
 		}
 		bSplitOn = true;
+		WipeS = 0.0;
+		{ double D = 0.5; FParse::Value(FCommandLine::Get(), TEXT("GTVersusWipeS="), D); WipeDur = FMath::Max(0.05, D); }
+		ApplySplitLayout(WipeFraction());
+		ApplyTileBudget(true);
+		if (Pawn.IsValid()) { EnsureRivalRings(*Pawn); }
 		ApplySplitVisibility(true);
 		FrameAccumS = 0.0; FrameWorstS = 0.0; FrameCount = 0;
 		UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS split screen on: two views."));
@@ -517,6 +577,8 @@ void UGTArcadeVersusSubsystem::SetSplit(bool bOn)
 	{
 		if (SecondPlayer.IsValid()) { GI->RemoveLocalPlayer(SecondPlayer.Get()); }
 		ApplySplitVisibility(false);
+		ApplyTileBudget(false);
+		V::StatusRef().WipeT = 1.0;
 		SecondPlayer.Reset();
 		if (AGTGreyboxPawn* SplitPawn = Pawn.Get()) { SplitPawn->SetSplitAspect(0.0); }
 		SplitAspect = 0.0;
@@ -527,21 +589,40 @@ void UGTArcadeVersusSubsystem::SetSplit(bool bOn)
 
 void UGTArcadeVersusSubsystem::ApplySplitVisibility(bool bOn)
 {
+	// Both aircraft are drawn in both views now (each pilot sees the other, tagged); only the GATE RINGS are per view: pilot 1's rings show pilot 1's gates, pilot 2's rings show pilot 2's.
+	if (AGTGreyboxPawn* Owner1 = Pawn.Get())
+	{
+		if (AGTGateRingsActor* Rings1 = Owner1->GetGateRings())
+		{
+			Rings1->SetOwner(bOn ? static_cast<AActor*>(Owner1) : nullptr);
+			TInlineComponentArray<UPrimitiveComponent*> RPrims;
+			Rings1->GetComponents(RPrims);
+			for (UPrimitiveComponent* C : RPrims) { if (C) { C->SetOnlyOwnerSee(bOn); } }
+		}
+	}
+	if (RivalRings)
+	{
+		RivalRings->SetActorHiddenInGame(!bOn);
+		RivalRings->SetOwner(bOn ? static_cast<AActor*>(RivalCamActor.Get()) : nullptr);
+		TInlineComponentArray<UPrimitiveComponent*> RPrims2;
+		RivalRings->GetComponents(RPrims2);
+		for (UPrimitiveComponent* C : RPrims2) { if (C) { C->SetOnlyOwnerSee(bOn); } }
+	}
 	AGTGreyboxPawn* P = Pawn.Get();
 	if (P)
 	{
 		// Pilot 1's aircraft is seen only through views whose view target owns it (view 1: the pawn itself), so not in pilot 2's view.
 		TInlineComponentArray<UPrimitiveComponent*> Prims;
 		P->GetComponents(Prims);
-		for (UPrimitiveComponent* C : Prims) { if (C) { C->SetOnlyOwnerSee(bOn); } }
+		for (UPrimitiveComponent* C : Prims) { if (C) { C->SetOnlyOwnerSee(false); } }
 	}
 	if (RivalActor)
 	{
 		// Pilot 2's aircraft is owned by pilot 1's pawn and hidden from the owner's view, so only pilot 2's view draws it.
-		RivalActor->SetOwner(bOn ? static_cast<AActor*>(P) : nullptr);
+		RivalActor->SetOwner(nullptr);
 		TInlineComponentArray<UPrimitiveComponent*> Prims;
 		RivalActor->GetComponents(Prims);
-		for (UPrimitiveComponent* C : Prims) { if (C) { C->SetOwnerNoSee(bOn); } }
+		for (UPrimitiveComponent* C : Prims) { if (C) { C->SetOwnerNoSee(false); } }
 	}
 }
 
@@ -551,9 +632,8 @@ void UGTArcadeVersusSubsystem::ResetRivalCamera(AGTGreyboxPawn& P)
 	RivalCam.Reset(GTChaseCameraSettingsFor(P.GetRun().GetMission().Aircraft), Rival.GetPositionM(), Fwd);
 }
 
-void UGTArcadeVersusSubsystem::UpdateRivalCamera(float Dt, AGTGreyboxPawn& P)
+void UGTArcadeVersusSubsystem::ComputeRivalPose(float Dt, AGTGreyboxPawn& P)
 {
-	if (!RivalCamActor) { return; }
 	const FGTChaseCameraSettings& CS = RivalCam.Settings;
 	const FGTVec3 Pos = Rival.GetRenderPosition();
 	const FGTQuat Att = GTVisualAttitude(Rival.GetRenderAttitude(), CS);
@@ -564,6 +644,14 @@ void UGTArcadeVersusSubsystem::UpdateRivalCamera(float Dt, AGTGreyboxPawn& P)
 	double GroundM = 0.0;
 	const bool bGround = P.GetGroundQuery() && P.GetGroundQuery()->GetGroundHeightM(Pos.X, Pos.Y, GroundM);
 	RivalPose = RivalCam.Update(Dt, Pos, Rival.GetVelocityMps(), CamForward, Up, bGround, GroundM, 0.0, 0.0, Rival.GetLoadFactor());
+}
+
+void UGTArcadeVersusSubsystem::UpdateRivalCamera(float Dt, AGTGreyboxPawn& P)
+{
+	if (!RivalCamActor) { return; }
+	ComputeRivalPose(Dt, P);
+	if (WipeS < WipeDur + 0.1) { WipeS += FApp::GetDeltaTime(); ApplySplitLayout(WipeFraction()); }
+	V::StatusRef().WipeT = FMath::Clamp(WipeS / WipeDur, 0.0, 1.0);
 	FVector Location;
 	FQuat Rotation;
 	P.GetMapper().CoreFrameToWorld(RivalPose.PositionM, RivalPose.ForwardDir, RivalPose.UpDir, Location, Rotation);
@@ -571,9 +659,11 @@ void UGTArcadeVersusSubsystem::UpdateRivalCamera(float Dt, AGTGreyboxPawn& P)
 	FVector2D ViewSize(1920.0, 1080.0);
 	if (UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr) { Viewport->GetViewportSize(ViewSize); }
 	SplitAspect = ViewSize.Y > 1.0 ? 0.5 * ViewSize.X / ViewSize.Y : 0.889;
-	P.SetSplitAspect(SplitAspect);   // pilot 1's camera takes the same view shape
+	const double Full = ViewSize.Y > 1.0 ? ViewSize.X / ViewSize.Y : 1.778;
+	const double Share1 = WipeFraction();   // pilot 1's share of the width: all of it at GO, half once the divider has slid in
+	P.SetSplitAspect(Share1 * Full);   // pilot 1's camera takes its view's shape
 	if ((++VisTick % 30) == 1) { ApplySplitVisibility(true); }   // the aircraft's parts are made after the mission loads, so re-apply now and then
-	if (UCameraComponent* Cam = RivalCamActor->GetCameraComponent()) { Cam->SetFieldOfView(static_cast<float>(V::SplitHorizontalFov(RivalPose.FovDegrees, SplitAspect))); }
+	if (UCameraComponent* Cam = RivalCamActor->GetCameraComponent()) { Cam->SetFieldOfView(static_cast<float>(V::SplitHorizontalFov(RivalPose.FovDegrees, FMath::Max(0.1, (1.0 - Share1) * Full)))); }
 }
 
 void UGTArcadeVersusSubsystem::MarkWinner(AGTGreyboxPawn& P)
@@ -604,6 +694,132 @@ void UGTArcadeVersusSubsystem::LogFrameTime(float RealDt)
 	if (FrameAccumS >= 5.0 && FrameCount > 0)
 	{
 		UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS frame time, two views: %.1f ms average (%.0f fps), %.1f ms worst, %d frames."), 1000.0 * FrameAccumS / FrameCount, FrameCount / FrameAccumS, 1000.0 * FrameWorstS, FrameCount);
+		FString Tiles;
+		if (UWorld* W = GetWorld()) { for (TActorIterator<ACesium3DTileset> It(W); It; ++It) { if (!It->IsHidden()) { Tiles += FString::Printf(TEXT(" %s %.0f%% (sse %.1f, cache %lld MB)"), *It->GetActorNameOrLabel(), 100.0f * It->GetLoadProgress() / 100.0f, It->GetMaximumScreenSpaceError(), It->MaximumCachedBytes / (1024 * 1024)); } } }
+		UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS tiles:%s"), *Tiles);
 		FrameAccumS = 0.0; FrameWorstS = 0.0; FrameCount = 0;
 	}
+}
+
+double UGTArcadeVersusSubsystem::WipeFraction() const
+{
+	const double T = FMath::Clamp(WipeS / WipeDur, 0.0, 1.0);
+	return FMath::Min(0.98, 1.0 - 0.5 * T * T * (3.0 - 2.0 * T));
+}
+
+void UGTArcadeVersusSubsystem::ApplySplitLayout(double Share1)
+{
+	UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (!Viewport) { return; }
+	const float F = static_cast<float>(Share1);
+	for (const int32 Type : { static_cast<int32>(ESplitScreenType::TwoPlayer_Horizontal), static_cast<int32>(ESplitScreenType::TwoPlayer_Vertical) })
+	{
+		if (!Viewport->SplitscreenInfo.IsValidIndex(Type)) { continue; }
+		TArray<FPerPlayerSplitscreenData>& Data = Viewport->SplitscreenInfo[Type].PlayerData;
+		Data.Reset();
+		Data.Add(FPerPlayerSplitscreenData(F, 1.0f, 0.0f, 0.0f));
+		Data.Add(FPerPlayerSplitscreenData(1.0f - F, 1.0f, F, 0.0f));
+	}
+	Viewport->LayoutPlayers();
+}
+
+// Two views stream twice the tiles: the second view's tile selection keeps the first view's tiles from being evicted from a cache sized for one view, so tiles blinked out across the terrain
+// (Jake, Switzerland, 2026-12-15). While two views are on screen: a bigger cache (x2, at most 2 GB) and a coarser screen-space error budget (x1.5: each view is half the width). Restored after.
+void UGTArcadeVersusSubsystem::ApplyTileBudget(bool bOn)
+{
+	UWorld* World = GetWorld();
+	if (!World) { return; }
+	if (bOn)
+	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("GTVersusNoTileBudget"))) { return; }   // A/B: the old behaviour
+		double SseScale = 1.5, CacheScale = 2.0;
+		FParse::Value(FCommandLine::Get(), TEXT("GTVersusTileSseScale="), SseScale);
+		FParse::Value(FCommandLine::Get(), TEXT("GTVersusTileCacheScale="), CacheScale);
+		int32 Count = 0;
+		for (TActorIterator<ACesium3DTileset> It(World); It; ++It)
+		{
+			ACesium3DTileset* T = *It;
+			if (!T || T->IsHidden() || TileSaved.Contains(T)) { continue; }
+			FTileSave Save;
+			Save.Sse = T->GetMaximumScreenSpaceError();
+			Save.Cache = T->MaximumCachedBytes;
+			TileSaved.Add(T, Save);
+			T->SetMaximumScreenSpaceError(Save.Sse * SseScale);
+			T->MaximumCachedBytes = FMath::Min<int64>(static_cast<int64>(static_cast<double>(Save.Cache) * CacheScale), 2048ll * 1024 * 1024);
+			++Count;
+		}
+		UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS tile budget for two views: %d tileset(s), screen-space error x%.2f, cache x%.2f."), Count, SseScale, CacheScale);
+	}
+	else
+	{
+		for (const TPair<TWeakObjectPtr<ACesium3DTileset>, FTileSave>& KV : TileSaved)
+		{
+			if (ACesium3DTileset* T = KV.Key.Get()) { T->SetMaximumScreenSpaceError(KV.Value.Sse); T->MaximumCachedBytes = KV.Value.Cache; }
+		}
+		TileSaved.Reset();
+	}
+}
+
+void UGTArcadeVersusSubsystem::EnsureRivalRings(AGTGreyboxPawn& P)
+{
+	UWorld* World = GetWorld();
+	if (!World || RivalRings || !P.GetGateRings() || P.GetRun().GetGates().empty()) { return; }
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Params.ObjectFlags |= RF_Transient;
+	RivalRings = World->SpawnActor<AGTGateRingsActor>(AGTGateRingsActor::StaticClass(), FTransform::Identity, Params);
+	if (!RivalRings) { return; }
+	RivalRings->Build(P.GetRun().GetGates(), P.GetMapper());
+	RivalRings->SetGatesDrawn(true);
+}
+
+void UGTArcadeVersusSubsystem::StartRival(AGTGreyboxPawn& P)
+{
+	const FGTFlightRun& Run = P.GetRun();
+	const FGTGreyboxMission* M = P.GetMission();
+	FGTMissionSpec Spec = Run.GetMission();
+	// Side by side: pilot 2 starts to the right of pilot 1 on the same heading, about two wingspans apart (never overlapping at the spawn).
+	const double Head = Spec.StartHeadingRadians;
+	PreRight = FGTVec3(std::cos(Head), -std::sin(Head), 0.0);
+	PreSpacing = FMath::Clamp(4.0 * Run.GetSpec().GetHullRadiusM(), 8.0, 20.0);
+	Spec.StartEastM += PreRight.X * PreSpacing;
+	Spec.StartNorthM += PreRight.Y * PreSpacing;
+	Rival.SetCorridor(M && M->bHasCorridor ? &M->Corridor : nullptr);
+	Rival.Start(Spec, P.GetGroundQuery(), GTRadarRules() ? P.GetFloorQuery() : nullptr, 7u, false, M ? M->GetSpecOverride() : nullptr);
+	bRivalStarted = true;
+	EnsureRivalActor(P);
+	ResetRivalCamera(P);
+}
+
+// The countdown (Launch): pilot 2 is placed beside pilot 1, the race is cut to about two minutes, the split view slides in first (SetSplit) and the 3-2-1 runs over both views.
+void UGTArcadeVersusSubsystem::TickPreRoll(AGTGreyboxPawn& P, float Dt, int Phase, int Count)
+{
+	const FGTFlightRun& Run = P.GetRun();
+	const FGTGreyboxMission* M = P.GetMission();
+	if (!M || Run.GetMission().MissionId != M->Spec.MissionId) { UpdateRivalVisual(&P, false); FillStatus(false); return; }   // the run of this mission is not ready yet
+	if (!bPreRolled)
+	{
+		bTracking = false;
+		bRoundClosed = false;
+		WinWho = -1;
+		P.SetVersusWinner(false);
+		V::StatusRef().bWinCam = false;
+		if (bSplitOn) { SetSplit(false); }
+		if (!FParse::Param(FCommandLine::Get(), TEXT("GTVersusFullCourse")))
+		{
+			const int Full = static_cast<int>(Run.GetGates().size());
+			const double CourseSpeed = Run.GetSpec().CruiseSpeedMps > 0.1 ? Run.GetSpec().CruiseSpeedMps : Run.GetSpec().MaxSpeedMps;   // a multirotor (LANTERN) has no cruise speed: its top speed is the pace
+			const int Cap = V::CourseGateCap(Run.GetGates(), Run.GetPositionM(), CourseSpeed);
+			UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS course: %d of %d gates, about %.0f s at cruise %.0f m/s (the full course is %.0f s)."), Cap, Full, V::CourseSeconds(Run.GetGates(), Cap, Run.GetPositionM(), CourseSpeed), CourseSpeed, V::CourseSeconds(Run.GetGates(), Full, Run.GetPositionM(), CourseSpeed));
+			if (Cap < Full) { P.SetVersusGateLimit(Cap); }
+		}
+		StartRival(P);
+		SetSplit(true);   // the split view is up first; the 3-2-1 runs over it
+		bPreRolled = true;
+	}
+	if (bSplitOn) { UpdateRivalCamera(FMath::Clamp(Dt, 0.0f, 0.1f), P); } else { ComputeRivalPose(Dt, P); }
+	V::StatusRef().LaunchWho = -1;   // no cinematic: both views are on screen from the start of Launch
+	bLaunchPoseOn = false;
+	UpdateRivalVisual(&P, true, true);
+	FillStatus(false);
 }

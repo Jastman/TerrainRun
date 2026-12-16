@@ -120,6 +120,9 @@ public:
 	/** A scripted pilot (the autopilot) flies the run instead of the player; null returns to the player. Must outlive its use. */
 	void SetInputSource(IGTInputSource* Source) { ScriptedInput = Source; }
 	const FGTGeoMapper& GetMapper() const { return Mapper; }
+	AGTGateRingsActor* GetGateRings() const { return GateRings; }
+	/** ARCADE Versus: the race is cut to its first Max gates (0 = the whole course); rings, run and every later run of this mission follow. */
+	void SetVersusGateLimit(int32 Max);
 	const IGTGroundQuery* GetGroundQuery() const { return GroundQuery.Get(); }
 	/** ARCADE Free Fly: the aircraft cannot pass through the real terrain (Cesium World Terrain) or the buildings (OSM Buildings): a swept check each frame ends the run in a CRASH
 	 *  (Arcade/GTArcadeFreeFlyCollision.h, Greybox/GTFreeFlyObstacles.h). Off outside a free flight. */
@@ -190,6 +193,7 @@ private:
 	TObjectPtr<AGTGateRingsActor> GateRings;
 	void RebuildGateRings();
 	bool bFinaleSuppressed = false;
+	int32 VersusGateLimit = 0;
 	/** Hides the map's baked greybox marker actors in game (route dots, start sphere, ...) unless gt.Flight.Markers is 1. */
 	void HideBakedMarkers();
 

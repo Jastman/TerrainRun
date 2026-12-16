@@ -648,11 +648,17 @@ ARCADE_CLOCK = {"factor": 1.5, "grace_s": 20.0, "leg_s": 65.0, "last_checkpoint_
 # who averages two thirds of cruise still makes every checkpoint. The HUD does not show the clock yet: keep it generous until it does.
 # checkpoint_radius_m: plan-view radius of a checkpoint, wide enough for the valley or street it stands in.
 ARCADE_MISSIONS = [
-    {"mission_id": "real_lantern_manhattan", "pace_mps": 10.0, "checkpoint_radius_m": 60.0},
-    {"mission_id": "real_lantern_zion", "pace_mps": 10.0, "checkpoint_radius_m": 90.0},
-    {"mission_id": "vr_petrel_kauai_waimea", "pace_mps": 28.0, "checkpoint_radius_m": 220.0},
-    {"mission_id": "real_halcyon_lauterbrunnen", "pace_mps": 165.0, "checkpoint_radius_m": 900.0},
+    {"mission_id": "real_lantern_manhattan", "pace_mps": 10.0, "checkpoint_radius_m": 60.0, "target_s": 105.0},
+    {"mission_id": "real_lantern_zion", "pace_mps": 10.0, "checkpoint_radius_m": 90.0, "target_s": 105.0},
+    {"mission_id": "vr_petrel_kauai_waimea", "pace_mps": 28.0, "checkpoint_radius_m": 220.0, "target_s": 110.0},
+    {"mission_id": "real_halcyon_lauterbrunnen", "pace_mps": 165.0, "checkpoint_radius_m": 900.0, "target_s": 90.0},
 ]
+# target_s (2026-12-15, Jake: single-player missions feel too long, the average should be about 2 minutes): the mission is flown from a START CLOSER TO THE FINALE. The bake's route
+# stays whole (the floor, the meshes and the corridor are untouched); the overlay drops the first part of it, so the route is the LAST target_s x par speed metres (the par speed is
+# the booth mission's: route / par). The new start is half a gate spacing (at least 5 s at pace, at most 80% of the gap) before the first gate that stays; the gates before it are dropped. The finale, the goal and the
+# scan are exactly the booth's. The bake's full gate list is kept beside the trimmed one as <mission_id>_gates_full.json (the generator reads it and writes the trimmed <mission_id>_gates.json).
+# A mission without target_s is not trimmed.
+ARCADE_GATE_FILES = {}   # path -> text, filled by build_arcade_mission, written by --write and compared by --check
 
 
 def _arcade_arcs(route):
@@ -749,20 +755,44 @@ def build_arcade_mission(spec, booth):
         raise SystemExit("%s: the arcade route ends %.1f m from the booth goal (the finale must not move)" % (mission_id, miss))
     route[-1] = list(goal)
     length = geo.route_length_m(route)
+    par_speed = booth["route_length_m"] / booth["par_seconds"]
+    cut = 0.0
+    gates_path = os.path.join(folder, mission_id + "_gates.json")
+    gates_full_path = os.path.join(folder, mission_id + "_gates_full.json")
+    gates_doc = None
+    if os.path.isfile(gates_full_path) or os.path.isfile(gates_path):
+        with open(gates_full_path if os.path.isfile(gates_full_path) else gates_path, "r") as handle:
+            gates_doc = json.load(handle)
+    if spec.get("target_s") and gates_doc and length > spec["target_s"] * par_speed + 1.0:
+        s_first = sorted(float(g.get("s_m", 0.0)) for g in gates_doc["gates"])
+        want = length - spec["target_s"] * par_speed
+        k = next((i for i, s in enumerate(s_first) if s >= want), len(s_first) - 1)
+        spacing = s_first[k] - (s_first[k - 1] if k > 0 else 0.0)
+        lead = min(max(0.5 * spacing, 60.0, 5.0 * spec["pace_mps"]), max(0.8 * spacing, 60.0))   # at least 5 s at pace before the first ring, never past 80% of the gap
+        cut = max(0.0, s_first[k] - lead)
+        arcs0 = _arcade_arcs(route)
+        route = [_arcade_point_at(route, arcs0, cut)] + [list(p) for p, a in zip(route, arcs0) if a > cut + 1.0]
+        length = geo.route_length_m(route)
+        kept = []
+        for g in sorted(gates_doc["gates"], key=lambda g: float(g.get("s_m", 0.0))):
+            if float(g.get("s_m", 0.0)) >= cut:
+                kept.append(dict(g, s_m=_round(float(g["s_m"]) - cut, 1), id=len(kept) + 1))
+        trimmed = dict(gates_doc, gates=kept, count=len(kept))
+        ARCADE_GATE_FILES[gates_path] = render(trimmed)
     heading = geo.heading_deg_from_vector(route[1][0] - route[0][0], route[1][1] - route[0][1])
     lod0, lod1 = header["meshes"]["lod0"], header["meshes"]["lod1"]
     cell = header["grid"]["requested_cell_m"]
     stats = header["stats"]
     source = header["terrain_source"]
-    par_speed = booth["route_length_m"] / booth["par_seconds"]
     notes = config.get("arcade") or {}
 
     gates_name = mission_id + "_gates.json"
     gate_arcs = []
-    if os.path.isfile(os.path.join(folder, gates_name)):
-        with open(os.path.join(folder, gates_name), "r") as handle:
-            gate_arcs = sorted(float(g.get("s_m", 0.0)) for g in json.load(handle)["gates"])
-    checkpoints, clock = _arcade_checkpoints(spec, route, gate_arcs, notes.get("legs"))
+    if gates_doc:
+        src = json.loads(ARCADE_GATE_FILES[gates_path]) if gates_path in ARCADE_GATE_FILES else gates_doc
+        gate_arcs = sorted(float(g.get("s_m", 0.0)) for g in src["gates"])
+    legs_named = [dict(l, from_s_m=l["from_s_m"] - cut) for l in (notes.get("legs") or []) if l.get("from_s_m") is not None and l["from_s_m"] - cut >= -1.0 and l.get("name") != "booth route"] if cut > 0.0 else notes.get("legs")
+    checkpoints, clock = _arcade_checkpoints(spec, route, gate_arcs, legs_named)
 
     doc = copy.deepcopy(booth)
     doc["revision_note"] = "TERRAIN RUN ARCADE long mission (Scripts/world_gen_missions.py --arcade): " + notes.get("note", "") + " Booth entry: " + booth.get("revision_note", "")
@@ -805,7 +835,7 @@ def build_arcade_mission(spec, booth):
     doc["arcade"] = {"long_mission": True, "clock_s": clock, "checkpoints": checkpoints, "pace_mps": spec["pace_mps"],
                      "clock_rule": "start clock = %.1f x the first leg at pace + %.0f s; each checkpoint adds %.1f x the next leg at pace; run_limit_s is their sum" % (
                          ARCADE_CLOCK["factor"], ARCADE_CLOCK["grace_s"], ARCADE_CLOCK["factor"]),
-                     "seconds_at_pace": _round(length / spec["pace_mps"], 1), "gates": len(gate_arcs), "legs": notes.get("legs"),
+                     "seconds_at_pace": _round(length / spec["pace_mps"], 1), "gates": len(gate_arcs), "legs": notes.get("legs"), "trim_start_m": _round(cut, 1),
                      "booth": {"route_length_m": booth["route_length_m"], "par_seconds": booth["par_seconds"], "run_limit_s": booth.get("run_limit_s")},
                      "bake_config": "Tools/radar_floor/missions_arcade/%s.json" % mission_id}
     return doc
@@ -882,6 +912,10 @@ def main(argv=None):
         with open(path, "w") as handle:
             handle.write(text)
         print("wrote %s (%d bytes)" % (path, len(text)))
+        for gate_path, gate_text in ARCADE_GATE_FILES.items():
+            with open(gate_path, "w") as handle:
+                handle.write(gate_text)
+            print("wrote %s (%d bytes)" % (gate_path, len(gate_text)))
         return 0
     try:
         with open(path, "r") as handle:
@@ -892,6 +926,15 @@ def main(argv=None):
     if current != text:
         print("DRIFT: %s differs from the generator output; run %s--write" % (path, "--arcade " if args.arcade else ""))
         return 1
+    for gate_path, gate_text in ARCADE_GATE_FILES.items():
+        try:
+            with open(gate_path, "r") as handle:
+                same = handle.read() == gate_text
+        except OSError:
+            same = False
+        if not same:
+            print("DRIFT: %s differs from the generator output; run --arcade --write" % gate_path)
+            return 1
     print("OK: %s matches the generator" % path)
     return 0
 

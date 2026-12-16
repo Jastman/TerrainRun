@@ -19,6 +19,8 @@
 
 class AActor;
 class AGTFlowDirector;
+class AGTGateRingsActor;
+class ACesium3DTileset;
 class AGTGreyboxPawn;
 class UGTAircraftVisualComponent;
 class ACameraActor;
@@ -38,6 +40,8 @@ public:
 	/** The second view's run and camera pose while two views are on screen (null otherwise): the director fills pilot 2's HUD numbers from them. */
 	const FGTFlightRun* GetSplitRival() const { return bSplitOn ? &Rival : nullptr; }
 	const FGTChaseCameraPose& GetRivalCameraPose() const { return RivalPose; }
+	/** The countdown cinematic: a camera on pilot 2, or on both (the 3-2-1 cuts pilot 1, pilot 2, both); false = the ordinary flight view (pilot 1). */
+	bool GetLaunchPose(FGTChaseCameraPose& Out) const { if (!bLaunchPoseOn) { return false; } Out = LaunchPose; return true; }
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -48,9 +52,17 @@ private:
 	void AdvanceRival(float Dt);
 	void ReadGates(int Who, const FGTFlightRun& Run);
 	void EndRound();
-	void UpdateRivalVisual(AGTGreyboxPawn* P, bool bWanted);
+	void UpdateRivalVisual(AGTGreyboxPawn* P, bool bWanted, bool bPre = false);
+	void StartRival(AGTGreyboxPawn& P);
+	void TickPreRoll(AGTGreyboxPawn& P, float Dt, int Phase, int Count);
+	void ComputeRivalPose(float Dt, AGTGreyboxPawn& P);
+	void ApplyTileBudget(bool bOn);
+	void EnsureRivalRings(AGTGreyboxPawn& P);
+	void ApplySplitLayout(double Pilot1Share);
+	double WipeFraction() const;
 	void EnsureRivalActor(AGTGreyboxPawn& P);
 	void FillStatus(bool bActive);
+	void FillTags(const GTArcade::Versus::FRound& R);
 	void DoRespawn(AGTGreyboxPawn& P, int Who);
 	void TickLives(AGTGreyboxPawn& P, float RealDt);
 	void TickPause(AGTGreyboxPawn& P, float RealDt);
@@ -116,4 +128,19 @@ private:
 	int VisTick = 0;
 	double SplitAspect = 0.0;     // width over height of one view
 	double DemoRealS = 0.0;
+	bool bPreRolled = false;      // pilot 2 is already placed beside pilot 1 (the countdown)
+	bool bLaunchPoseOn = false;
+	FGTChaseCameraPose LaunchPose;
+	FGTVec3 PreRight = FGTVec3(1.0, 0.0, 0.0);
+	double PreSpacing = 10.0;
+	float RivalBoost = 0.0f;
+	double WipeS = 9.0;           // seconds since the split began (the divider slides in over kWipeS)
+	double WipeDur = 0.5;         // the divider's slide (seconds; -GTVersusWipeS= slows it for stills)
+	double OtherWaitS = 0.0;      // how long one pilot has been finished while the other still flies
+	double DemoBoostFrom = -1.0;  // -GTVersusP2Boost=<seconds>: pilot 2 holds boost for 4 s from then (a scripted cabinet press does not reach pilot 2's raw input)
+	bool bBoostLogged = false;
+	UPROPERTY(Transient)
+	TObjectPtr<AGTGateRingsActor> RivalRings;
+	struct FTileSave { double Sse = 0.0; int64 Cache = 0; };
+	TMap<TWeakObjectPtr<ACesium3DTileset>, FTileSave> TileSaved;
 };

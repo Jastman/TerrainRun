@@ -75,4 +75,5 @@ private:
 	float SinceLog = 0.0f;
 	double SeaM = 0.0;       // ellipsoidal height of the sea at the current place (metres, includes the cover bias)
 	bool bWanted = false;
+	double SeaFarKm = 50.0;   // the plane's reach at the current place (the actor's XY scale is SeaFarKm / 50)
 };

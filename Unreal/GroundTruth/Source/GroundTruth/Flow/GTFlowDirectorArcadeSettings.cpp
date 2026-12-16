@@ -7,6 +7,7 @@
 
 #include "Arcade/GTArcadeSettings.h"
 #include "Arcade/GTArcadeStatus.h"
+#include "UI/GTUILogic.h"
 #include "GameFramework/PlayerController.h"
 #include "Greybox/GTRawInputUnreal.h"
 #include "GroundTruth.h"
@@ -34,6 +35,13 @@ bool AGTFlowDirector::ArcadeSettingsAllowed() const
 	}
 }
 
+bool AGTFlowDirector::ArcadePublicSettingsAllowed() const
+{
+	if (!ArcadeSettingsAllowed()) { return false; }
+	const EGTFlowState State = Flow.GetState();
+	return State == EGTFlowState::Wall || State == EGTFlowState::Choose || State == EGTFlowState::Debrief || State == EGTFlowState::Recap;   // not the Brief, not a flight
+}
+
 void AGTFlowDirector::TickArcadeSettings(const APlayerController* Controller, float RealDt)
 {
 	if (!GTArcadeCabinetProfileOn())
@@ -50,6 +58,20 @@ void AGTFlowDirector::TickArcadeSettings(const APlayerController* Controller, fl
 		if (ArcadeSettingsAllowed()) { OpenArcadeSettings(); }
 		else { UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW arcade settings combo held in state %s: not allowed here, ignored"), UTF8_TO_TCHAR(GTFlowStateName(Flow.GetState()))); }
 	}
+	// The players' shortcut: one side's START and COIN together (Arcade/GTArcadeSettings.h FStartCoinCombo). Opens Settings with player access, or closes it again. Never in a flight, a Brief or the Versus screens.
+	bool bPairFired = false;
+	for (int Side = 0; Side < 2; ++Side)
+	{
+		const bool bStart = Raw.bArcadeProfile && Raw.IsDown(Side == 0 ? C::ArcP1Start : C::ArcP2Start);
+		const bool bCoin = Raw.bArcadeProfile && Raw.IsDown(Side == 0 ? C::ArcP1Coin : C::ArcP2Coin);
+		if (ArcStartCoin[Side].Update(RealDt, bStart, bCoin)) { bPairFired = true; }
+	}
+	if (bPairFired)
+	{
+		if (ArcSettings.bOpen) { CloseSettings(); return; }
+		if (ArcadePublicSettingsAllowed()) { OpenArcadeSettings(false); }
+		else { UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW START+COIN in state %s: Settings not offered here, ignored"), UTF8_TO_TCHAR(GTFlowStateName(Flow.GetState()))); }
+	}
 	if (!ArcSettings.bOpen) { return; }
 	if (!ArcadeSettingsAllowed()) { UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW arcade settings closed: this screen does not allow it")); CloseSettings(); return; }
 	if (ArcSettings.Tick(RealDt)) { UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW arcade settings closed after %d s without a touch"), static_cast<int32>(GTArcade::kSettingsIdleCloseSeconds)); CloseSettings(); return; }
@@ -60,12 +82,13 @@ void AGTFlowDirector::TickArcadeSettings(const APlayerController* Controller, fl
 	}
 }
 
-void AGTFlowDirector::OpenArcadeSettings()
+void AGTFlowDirector::OpenArcadeSettings(bool bStaff)
 {
 	bSettingsOpen = true;
 	bSettingsDirty = false;
 	SettingsCursor = 0;
-	ArcSettings.Open();
+	ArcSettings.Open(bStaff);
+	bArcChipFocus = false;
 	ArcSettings.LocalTag.clear();
 	ArcSettings.LocalUpdatedUtc.clear();
 	ArcNotesKey.Empty();
@@ -77,7 +100,7 @@ void AGTFlowDirector::OpenArcadeSettings()
 		const FDateTime Stamp = IFileManager::Get().GetTimeStamp(*VersionFile);
 		ArcSettings.LocalUpdatedUtc = GTArcade::FormatUtcIso8601(Stamp.ToUnixTimestamp());
 	}
-	UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW arcade settings opened (state %s, version %s)"), UTF8_TO_TCHAR(GTFlowStateName(Flow.GetState())), UTF8_TO_TCHAR(GTArcade::VersionLabel(ArcSettings.LocalTag).c_str()));
+	UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW arcade settings opened (%s access, state %s, version %s)"), bStaff ? TEXT("staff") : TEXT("player"), UTF8_TO_TCHAR(GTFlowStateName(Flow.GetState())), UTF8_TO_TCHAR(GTArcade::VersionLabel(ArcSettings.LocalTag).c_str()));
 	ArcSettingsPollAt = RealSeconds + GTArcade::kSettingsPollSeconds;
 	PollArcadeUpdateState();
 }
@@ -139,4 +162,32 @@ void AGTFlowDirector::HandleArcadeSettingsResult(GTArcade::FSettingsController::
 void AGTFlowDirector::RunArcadeSettingsInput(const FGTFlowInput& In)
 {
 	HandleArcadeSettingsResult(ArcSettings.Input(In.MoveX, In.MoveY, In.bConfirm, In.bBack));
+}
+
+bool AGTFlowDirector::ArcadeChipFocusable() const
+{
+	if (!ArcadePublicSettingsAllowed()) { return false; }
+	const EGTFlowState State = Flow.GetState();
+	return State == EGTFlowState::Wall || (State == EGTFlowState::Choose && Flow.IsModeStage());   // the screens where the stick has nothing to do downwards
+}
+
+void AGTFlowDirector::FillArcadeSettingsChip(FGTUIExtras& Extras) const
+{
+	const bool bOn = GTArcadeCabinetProfileOn() && !Settings.bFlowAutopilot;
+	Extras.bCabinetSettingsChip = bOn;
+	Extras.bSettingsChipFocusable = bOn && ArcadeChipFocusable();
+	Extras.bSettingsChipFocus = bOn && bArcChipFocus && Extras.bSettingsChipFocusable;
+}
+
+void AGTFlowDirector::RunArcadeSettingsChip(FGTFlowInput& In)
+{
+	if (!GTArcadeCabinetProfileOn() || bSettingsOpen || bQuitConfirmOpen) { bArcChipFocus = false; return; }
+	if (!ArcadeChipFocusable()) { bArcChipFocus = false; return; }
+	if (bArcChipFocus)
+	{
+		if (In.bConfirm) { OpenArcadeSettings(false); In = FGTFlowInput(); }                       // A: open (the stick's push of this frame is dropped with it)
+		else if (In.MoveY > 0 || In.bBack) { bArcChipFocus = false; In = FGTFlowInput(); }          // stick up or B: give the focus back, nothing else happens
+		else { In.MoveX = 0; In.MoveY = 0; }                                                          // the stick belongs to the item while it is focused
+	}
+	else if (In.MoveY < 0) { bArcChipFocus = true; In = FGTFlowInput(); }                            // stick down: the item takes the focus (MoveY +1 is up)
 }

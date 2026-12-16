@@ -13,6 +13,11 @@
 #   - Self-update, in an installed release only: arcade_updater_win.ps1 beside this script does the work and keeps the rules (overnight, never while somebody plays; see its
 #     header). This launcher starts the game with -GTArcadeStatus and runs it through the updater's loop; a restart for an update is not a crash. -NoUpdate turns it off
 #     (-UpdateTickSeconds <s>: how often the updater gets a turn while the game runs, 2 by default: it also answers the game's Settings screen, check now and install now).
+#   - Freeze watchdog (with the updater, i.e. in an installed release): the game's status beacon is its heartbeat (every 10 s from the game thread). Every -WatchdogSeconds (15) the
+#     launcher looks; a heartbeat stale for -FrozenSeconds (90; 240 while loading; 30 s when the log ends in a fatal error), confirmed twice, or an exit that never finishes, kills THAT install's game processes and the normal
+#     restart runs (at most 3 kills an hour, then it leaves the game alone and writes GroundTruth\Saved\watchdog_stopped.txt). Tokens\hang_dump.txt asks for a minidump first.
+#     -NightlyRestart HH:mm (05:30; "off" turns it off): one planned orderly restart a night, and one after 4 h of uptime or when the game says restart-needed, only while the cabinet is idle on the Wall. -NoWatchdog turns the whole thing off.
+#     Every decision is in <install>\Updates\updater.log (lines starting "watchdog:").
 #   - Full screen at the cabinet resolution: the primary monitor's current mode, read from Windows in real pixels. -Res WxH (or ARCADE_RES) overrides it; -Windowed gives a
 #     window for a desk (1440x810 unless -Res says otherwise). With a Windows display scale above 100 % the game, which is not DPI aware, renders at the scaled size
 #     (1600x1000 on a 3200x2000 panel at 200 %) and Windows stretches it; the launcher says so. Set the cabinet monitor's scale to 100 % for its own pixels.
@@ -59,6 +64,10 @@ param(
   [int]$BackoffMaxSeconds = 300,
   [int]$HealthySeconds = 600,
   [double]$UpdateTickSeconds = 2,
+  [double]$WatchdogSeconds = 15,
+  [int]$FrozenSeconds = 90,
+  [string]$NightlyRestart = "05:30",
+  [switch]$NoWatchdog,
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$ExtraArgs = @()
 )
 
@@ -475,6 +484,11 @@ function Start-GameWatched {
 # ----------------------------------------------------------------------------------------------------------------------
 Write-Launch "Game switches: $ArgLine"
 Write-Launch "Watchdog: $Policy."
+$Watchdog = $null
+if ($Updater -and -not $NoWatchdog -and (Get-Command Invoke-ArcadeWatchdogTick -ErrorAction SilentlyContinue)) {
+  try { $Watchdog = New-ArcadeWatchdog -InstallRoot $InstallRoot -FrozenSeconds $FrozenSeconds -NightlyAt $NightlyRestart } catch { $Watchdog = $null }
+}
+Write-Launch ("Freeze watchdog: {0}." -f $(if ($Watchdog) { "on (looks every $WatchdogSeconds s, frozen after $FrozenSeconds s of no heartbeat, nightly restart " + $(if ($NightlyRestart -and $NightlyRestart -ine "off") { "at $NightlyRestart" } else { "off" }) + ")" } else { "off (no updater, or -NoWatchdog)" }))
 $Delay = [Math]::Max(1, $BackoffSeconds)
 $Restarts = 0
 $QuickUpdateRestarts = 0
@@ -487,13 +501,29 @@ try {
     $After = $null
     $Proc = Start-GameWatched
     if ($Proc) {
-      if ($Updater) { while (-not $Proc.WaitForExit([int]([Math]::Max(0.1, $UpdateTickSeconds) * 1000))) { try { [void](Invoke-ArcadeUpdateTick $Updater -GameProcess $Proc) } catch { } } }
+      if ($Updater) {
+        $WdNext = (Get-Date).AddSeconds([Math]::Max(5, $WatchdogSeconds))
+        while (-not $Proc.WaitForExit([int]([Math]::Max(0.1, $UpdateTickSeconds) * 1000))) {
+          try { [void](Invoke-ArcadeUpdateTick $Updater -GameProcess $Proc) } catch { }
+          if ($Watchdog -and (Get-Date) -ge $WdNext) {
+            $WdNext = (Get-Date).AddSeconds([Math]::Max(5, $WatchdogSeconds))
+            $WdWord = "error"; try { $WdWord = Invoke-ArcadeWatchdogTick $Watchdog $Proc } catch { }
+            if ($WdWord -like "killed-*" -or $WdWord -eq "kill-limit" -or $WdWord -like "nightly-*") { Write-Launch ("Watchdog: {0}." -f $WdWord) "WARN" }
+          }
+        }
+      }
       $Proc.WaitForExit()
       $Code = $Proc.ExitCode
       $Proc.Dispose()
+      if ($Updater -and (Get-Command Write-ArcadeCrashNote -ErrorAction SilentlyContinue)) { try { Write-ArcadeCrashNote $InstallRoot $Code } catch { } }   # "game crashed: <the fatal line>" in Updates\updater.log
       # The package's small starter exe waits for the real game and hands its exit code on. Should it ever return first, give the game itself a moment to go.
       if (-not $AllowMultiple) { for ($I = 0; $I -lt 15 -and (Get-GameProcess).Count -gt 0; $I++) { Start-Sleep -Seconds 2 } }
       if ($Updater) { try { $After = Invoke-ArcadeUpdateAfterExit $Updater } catch { $After = $null } }
+      if ($Updater -and -not ($After -and $After.Relaunch) -and (Get-Command Test-ArcadeRestartNeededExit -ErrorAction SilentlyContinue) -and (Test-ArcadeRestartNeededExit $InstallRoot)) {
+        $After = @{ Relaunch = $true; Applied = $false; RolledBack = $false; Tag = "" }
+        Write-Launch "The game asked for a restart (restart_needed in its last status): starting it again."
+        try { Write-ArcadeUpdateLog $InstallRoot "the game left on its own with restart_needed (engine name table large): starting it again" } catch { }
+      }
     } else {
       $Code = -1
     }

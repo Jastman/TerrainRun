@@ -291,6 +291,7 @@ void AGTFlowDirector::BeginPlay()
 			Extras.bShowQuitHint = !Settings.bKiosk;
 			Extras.bShowSettingsHint = !Settings.bKiosk && !Settings.bFlowAutopilot && !GTArcadeCabinetProfileOn();   // ARCADE: no SETTINGS chip on the cabinet
 			Extras.bHideSecondaryHints = Settings.bKiosk;
+			FillArcadeSettingsChip(Extras);
 			FillBoardExtras(Extras);
 			Ui->ShowFlow(this, Extras, this);
 			UE_LOG(LogGroundTruth, Log, TEXT("Flow: the real UI is attached (UGTUISubsystem::ShowFlow); the developer overlay is hidden unless gt.Flow.OverlayDebug is 1."));
@@ -472,6 +473,7 @@ void AGTFlowDirector::HandleUiTarget(const FGTUITarget& Target, bool bClick)
 	// Settings menu targets: handled here, never by the loop.
 	if (Target.Kind == EGTUITargetKind::OpenSettings) { if (bClick && SettingsMenuAllowed() && !GTArcadeCabinetProfileOn()) { OpenSettings(); } return; }
 	if (Target.Kind == EGTUITargetKind::SettingsClose) { if (bClick) { CloseSettings(); } return; }
+	if (Target.Kind == EGTUITargetKind::SettingsQuit && ArcSettings.bOpen && !ArcSettings.bStaff) { return; }   // ARCADE: a player's Settings has no quit
 	if (Target.Kind == EGTUITargetKind::SettingsQuit) { if (bClick && bSettingsOpen) { AskToQuitFromSettings(); } return; }
 	if (Target.Kind == EGTUITargetKind::SettingsRow && ArcSettings.bOpen && !ArcSettings.bMore)
 	{
@@ -551,6 +553,7 @@ void AGTFlowDirector::CloseSettings()
 
 void AGTFlowDirector::AskToQuitFromSettings()
 {
+	if (ArcSettings.bOpen && !ArcSettings.bStaff) { return; }   // ARCADE: only the staff (hidden combo) can leave the game from Settings
 	// The settings menu's "QUIT [ESC]" button, or Esc inside the menu: save and close the menu, then ask the same "are you sure" question.
 	QuitGuard.bKiosk = Settings.bKiosk;
 	if (!QuitGuard.AllowsUiQuit()) { return; }
@@ -656,6 +659,7 @@ void AGTFlowDirector::PushUiExtras(bool bKeyboardActive)
 			Extras.bShowQuitHint = !Settings.bKiosk;
 			Extras.bShowSettingsHint = !Settings.bKiosk && !Settings.bFlowAutopilot && !GTArcadeCabinetProfileOn();   // ARCADE: no SETTINGS chip on the cabinet
 			Extras.bHideSecondaryHints = Settings.bKiosk;
+			FillArcadeSettingsChip(Extras);
 			FillBoardExtras(Extras);
 			Ui->UpdateExtras(Extras);
 		}
@@ -825,10 +829,12 @@ void AGTFlowDirector::UpdateQuit(const APlayerController* Controller, float Real
 	bool bKeyboardNow = bKeyboardActiveLast;
 	if (bPad) { bKeyboardNow = false; }
 	else if (bKey) { bKeyboardNow = true; }
-	if (bKeyboardNow != bKeyboardActiveLast || !bExtrasPushed || BoardToday() != BoardDayPushed)
+	const int32 ChipKey = (bArcChipFocus ? 1 : 0) | (ArcadeChipFocusable() ? 2 : 0);   // ARCADE: the SETTINGS item's look
+	if (bKeyboardNow != bKeyboardActiveLast || !bExtrasPushed || BoardToday() != BoardDayPushed || ChipKey != ArcChipPushedKey)
 	{
 		bKeyboardActiveLast = bKeyboardNow;
 		bExtrasPushed = true;
+		ArcChipPushedKey = ChipKey;
 		PushUiExtras(bKeyboardActiveLast);
 	}
 	if (Reason == EGTQuitReason::StaffChord)
@@ -1400,6 +1406,11 @@ bool AGTFlowDirector::ComputeStatePose(FGTChaseCameraPose& OutPose) const
 		// The takeoff beat: the camera eases from the Brief view to the active flight view (chase or 1st-person; the pawn keeps both warm), then holds there for the
 		// countdown, so the hand-over to Fly is the same picture. The aircraft stays on its rails until the countdown ends.
 		OutPose = Pawn->GetActiveFlightPose();
+		if (UGTArcadeVersusSubsystem* VersusCine = GetWorld() ? GetWorld()->GetSubsystem<UGTArcadeVersusSubsystem>() : nullptr)   // ARCADE Versus: the 3-2-1 cuts between the two pilots
+		{
+			FGTChaseCameraPose Cine;
+			if (VersusCine->GetLaunchPose(Cine)) { OutPose = Cine; }
+		}
 		ApplyGhostIntroPose(OutPose);   // ARCADE: while the ghost intro runs the camera is on the ghost aircraft (Flow/GTFlowDirectorArcadeCamera.cpp)
 		return true;
 	case EGTFlowState::Acquire:
@@ -2479,6 +2490,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	{
 		FrameInput.bBack = false;
 	}
+	RunArcadeSettingsChip(FrameInput);   // ARCADE: the SETTINGS item's stick focus, A to open (Flow/GTFlowDirectorArcadeSettings.cpp)
 	// Settings menu: Tab or Start opens it on the menu screens (development builds); while open it takes every input and the loop sees none.
 	// B, Esc (UpdateQuit ignores Esc while it is open), Tab or Start close it.
 	if (bSettingsOpen)

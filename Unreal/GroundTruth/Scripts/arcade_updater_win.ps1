@@ -182,7 +182,7 @@ function Get-ArcadeGameProcesses {
   $found = @()
   foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
     $path = $null
-    try { $path = $p.Path } catch { }
+    try { $path = $p.Path; if ($path -and $path.IndexOf("~") -ge 0) { $path = Get-ArcadeLongPath $path } } catch { }
     if ($path -and $path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $found += $p }
   }
   return , $found
@@ -355,8 +355,14 @@ function Get-LatestRelease {
       if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "no latest.json in the feed folder $Feed" }
       $list = @((ConvertFrom-Json ([IO.File]::ReadAllText($path))) | ForEach-Object { $_ })   # 5.1 hands a top-level array over as one object: unroll it
     } else {
-      $old = ""; if ($st -and $st.latest_source -eq $sourceId -and $st.etag) { $old = [string]$st.etag }
-      $r = Invoke-ArcadeHttpJson ("{0}/repos/{1}/releases?per_page=30" -f $ApiBase.TrimEnd("/"), $Repo) $old
+      $old = ""; if ($st -and -not $Force -and $st.latest_source -eq $sourceId -and $st.etag) { $old = [string]$st.etag }
+      $url = "{0}/repos/{1}/releases?per_page=30" -f $ApiBase.TrimEnd("/"), $Repo
+      $r = Invoke-ArcadeHttpJson $url $old
+      if ($r.Status -eq 304 -and ($null -eq $cached -or @($cached.Assets).Count -eq 0)) {
+        # "unchanged" is useless without an answer to be unchanged from (the ETag outlived its release): ask again without it.
+        Write-ArcadeUpdateLog $InstallRoot "release list unchanged (304) but no cached release: refetching without the ETag"
+        $r = Invoke-ArcadeHttpJson $url ""
+      }
       $etag = $r.ETag
       if ($r.Status -ne 304) { $list = @($r.Json | ForEach-Object { $_ }) }
     }
@@ -381,7 +387,7 @@ function Get-LatestRelease {
     $st.last_check_unix = $now
     $st.last_check_error = $failed   # "" after a good check; the Settings screen shows a problem from it
     if ($failed) { Write-ArcadeUpdateLog $InstallRoot ("release check failed (will ask again in $MinMinutes min): " + $failed) }
-    elseif ($null -ne $list) { $st.latest = $best; $st.latest_source = $sourceId; $st.etag = $etag }
+    elseif ($null -ne $list) { $st.latest = $best; $st.latest_source = $sourceId; $st.etag = $(if ($best) { $etag } else { "" }) }   # an ETag only goes with an answer
     Set-ArcadeUpdateState $InstallRoot $st
   }
   if ($failed -or $null -eq $list) { return $cached }
@@ -454,6 +460,15 @@ function Get-ArcadeWantedParts {
   return , $want
 }
 
+function Get-ArcadeSkippedPartMessage {
+  # A default optional part with no asset: for "tokens" that is a deliberate hold-back, so only a cabinet with no Cesium token installed gets a warning.
+  param([string]$InstallRoot, [string]$PartName, [string]$Where)
+  if ($PartName -eq "tokens" -and ((Test-Path -LiteralPath (Join-Path $InstallRoot "Tokens\cesium_ion_token") -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $InstallRoot "GroundTruth\Config\Private\cesium_ion_token.txt") -PathType Leaf))) {
+    return ("{0}: no tokens zip in this release; the Cesium token already installed stays (info)" -f $Where)
+  }
+  return ("WARNING {0}: the default part '{1}' is not in the release and nothing was skipped in its place{2}" -f $Where, $PartName, $(if ($PartName -eq "tokens") { ": this cabinet has NO Cesium ion token, terrain will not stream" } else { "" }))
+}
+
 function Download-ReleaseParts {
   <# Fetches a release into <install>\Updates\<tag>\ (version.json, then the parts in dl\). Resumes what is half there, checks every file's size and
      SHA-256 against version.json, and returns @{ Complete; Tag; Dir; Version; BytesTotal; BytesDone }. With -SliceSeconds it stops after about that
@@ -484,7 +499,7 @@ function Download-ReleaseParts {
     $joined = (Test-Path -LiteralPath $whole -PathType Leaf) -and ((Get-Item -LiteralPath $whole).Length -eq [long]$p.size)
     $missing = @($files | Where-Object { -not $assets.ContainsKey([string]$_.file) })
     if ($missing.Count -gt 0 -and -not $joined) {
-      if ($p.optional) { if ($p.default) { Write-ArcadeUpdateLog $InstallRoot ("release {0}: the default part '{1}' is listed in version.json but its asset is not in the release; skipped" -f $Release.Tag, $p.name) }; continue }
+      if ($p.optional) { if ($p.default) { Write-ArcadeUpdateLog $InstallRoot (Get-ArcadeSkippedPartMessage -InstallRoot $InstallRoot -PartName ([string]$p.name) -Where ("release " + $Release.Tag)) }; continue }
       throw "release $($Release.Tag): the asset $($missing[0].file) of the required part '$($p.name)' is not in the release"
     }
     foreach ($f in $files) {
@@ -550,7 +565,7 @@ function Expand-ArcadeStage {
     $whole = Join-Path $dl ([string]$p.file)
     $chunks = @($p.chunks | Where-Object { $null -ne $_ })
     $have = (Test-Path -LiteralPath $whole -PathType Leaf) -or ($chunks.Count -gt 0 -and (Test-Path -LiteralPath (Join-Path $dl ([string]$chunks[0].file)) -PathType Leaf))
-    if (-not $have) { if ($p.optional) { if ($p.default) { Write-ArcadeUpdateLog $InstallRoot ("stage {0}: the default part '{1}' was not downloaded; skipped" -f $Tag, $p.name) }; continue }; throw "stage ${Tag}: the part '$($p.name)' was not downloaded" }
+    if (-not $have) { if ($p.optional) { if ($p.default) { Write-ArcadeUpdateLog $InstallRoot (Get-ArcadeSkippedPartMessage -InstallRoot $InstallRoot -PartName ([string]$p.name) -Where ("stage " + $Tag)) }; continue }; throw "stage ${Tag}: the part '$($p.name)' was not downloaded" }
     $parts += , $p
     $mark = Join-Path $dir ("x." + $p.name)
     if (Test-Path -LiteralPath $mark) { continue }
@@ -1124,6 +1139,257 @@ function Invoke-ArcadeUpdateAfterExit {
     try { $st = Get-ArcadeUpdateState $root; if ($st.phase -eq "quit-requested") { $st.phase = "staged"; Set-ArcadeUpdateState $root $st } } catch { }
   }
   return $out
+}
+
+# ---------------------------------------------------------------- the freeze watchdog (2026-12-15)
+# The game's status beacon (GTArcadeStatusSubsystem) is written from the game thread's core ticker every 10 s, so its age IS a heartbeat: a game thread that stops, for any
+# reason (a hung decoder or driver, a deadlock, a shutdown that never finishes), stops it. The launcher looks every WatchdogSeconds; a heartbeat that stays stale for
+# FrozenSeconds (twice in a row) while the process exists, or an "Exiting" status that is followed by no exit for ExitHangSeconds, gets THAT install's processes killed and the
+# launcher's normal restart path runs (a hung exit after a quit request is still "honoured", so the update that was waiting is applied). At most MaxKills per KillWindowMinutes,
+# then it leaves the game alone and says so. Optional: Tokens\hang_dump.txt asks for a minidump before the kill; a nightly planned restart on the quiet Wall.
+# Every decision goes to Updates\updater.log.
+
+function Get-ArcadeGameProcessList {
+  # Get-ArcadeGameProcesses returns its array wrapped (a leading comma): this flattens it to a plain array of Process objects.
+  param([string]$InstallRoot)
+  $list = @()
+  foreach ($i in @(Get-ArcadeGameProcesses $InstallRoot)) { foreach ($p in @($i)) { if ($p -is [Diagnostics.Process]) { $list += $p } } }
+  return , $list
+}
+
+function Get-ArcadeFreezeVerdict {
+  <# Pure. $Status is Read-ArcadeStatus output (or $null); $GamePids the pids of the install's processes; $Responding $false when a window of the game is "not responding".
+     Returns: "ok", "crashed-hung" (stale heartbeat AND the log ends in a fatal error), "starting" (no beacon from this run yet, inside the grace), "no-beacon" (none after the grace: never a reason to kill by itself), "frozen", "exit-hung",
+     "no-beacon-hung" (no beacon and the window not responding for long). #>
+  param($Status, [double]$ProcessAgeSeconds, [int[]]$GamePids = @(), $Responding = $null, [int]$FrozenSeconds = 90, [int]$LoadingFrozenSeconds = 240, [int]$ExitHangSeconds = 90, [int]$StartGraceSeconds = 240,
+        [string]$CrashLine = "", [int]$CrashSeconds = 30)
+  $mine = $false
+  if ($Status -and $Status.ContainsKey("pid") -and $Status.pid) { $mine = ($GamePids.Count -eq 0) -or ($GamePids -contains [int]$Status.pid) }
+  if ($mine -and $Status.ContainsKey("age_seconds")) {
+    $age = [double]$Status.age_seconds
+    if ([string]$Status.state -eq "Exiting") { if ($age -gt $ExitHangSeconds) { return "exit-hung" }; return "ok" }
+    # A fatal error whose handler never lets the process go (seen 2026-12-14: FName table overflow, the handler itself allocates names): the log ends in the assertion and the heartbeat stops.
+    if ($CrashLine -and $age -gt $CrashSeconds) { return "crashed-hung" }
+    $limit = if ($Status.loading) { $LoadingFrozenSeconds } else { $FrozenSeconds }
+    if ($age -gt $limit) { return "frozen" }
+    return "ok"
+  }
+  if ($ProcessAgeSeconds -lt $StartGraceSeconds) { return "starting" }
+  if ($Responding -eq $false -and $ProcessAgeSeconds -gt ($StartGraceSeconds + $FrozenSeconds)) { return "no-beacon-hung" }
+  return "no-beacon"
+}
+
+function Test-ArcadeKillAllowed {
+  <# Pure. $Kills = the UTC unix times of earlier kills. True while fewer than $Max of them lie within the last $WindowMinutes. #>
+  param([long[]]$Kills = @(), [long]$NowUnix, [int]$Max = 3, [int]$WindowMinutes = 60)
+  $recent = @($Kills | Where-Object { $NowUnix - $_ -lt 60 * $WindowMinutes })
+  return ($recent.Count -lt $Max)
+}
+
+function Test-ArcadeNightlyRestartDue {
+  <# Pure. The planned restart: local time inside [At, At + WindowMinutes), not yet done on this local date, and the cabinet quiet right now (a fresh status of a live process:
+     on the Wall or in the attract flight, no visitor session, not loading, untouched for MinIdleSeconds). $At "off" or "" turns it off. #>
+  param($Status, [DateTime]$LocalNow, [string]$At = "05:30", [string]$LastDate = "", [int]$MinIdleSeconds = 600, [int]$WindowMinutes = 60)
+  if (-not $At -or $At -ieq "off") { return $false }
+  $t = [TimeSpan]::Zero
+  if (-not [TimeSpan]::TryParse($At, [ref]$t)) { return $false }
+  if ($LastDate -eq $LocalNow.ToString("yyyy-MM-dd")) { return $false }
+  $since = $LocalNow.TimeOfDay - $t
+  if ($since -lt [TimeSpan]::Zero -or $since.TotalMinutes -ge $WindowMinutes) { return $false }
+  if (-not $Status -or -not $Status.ContainsKey("age_seconds") -or [double]$Status.age_seconds -gt 45 -or -not $Status.pid_alive) { return $false }
+  if ($Status.session -or $Status.loading -or -not ($Status.on_wall -or $Status.attract)) { return $false }
+  if ([double]$Status.idle_seconds -lt $MinIdleSeconds) { return $false }
+  return $true
+}
+
+function Get-ArcadeCrashLine {
+  <# The fatal-error line a game log ends in ("appError called: Assertion failed: ..." / "Fatal error: ..."), or "". Only when the log has not been written for IdleSeconds (a game still
+     logging has not crashed), so a normal "Assertion failed" ensure in a running game is never taken for one. Token-shaped values removed. #>
+  param([string]$InstallRoot, [int]$IdleSeconds = 20)
+  $log = Join-Path $InstallRoot "GroundTruth\Saved\Logs\GroundTruth.log"
+  try {
+    if (-not (Test-Path -LiteralPath $log -PathType Leaf)) { return "" }
+    if (((Get-Date) - (Get-Item -LiteralPath $log).LastWriteTime).TotalSeconds -lt $IdleSeconds) { return "" }
+    $hit = @(Get-ArcadeLogTail $InstallRoot 60 | Where-Object { $_ -match 'appError called|Fatal error|Assertion failed|Unhandled Exception|FName overflow' }) | Select-Object -First 1
+    if ($hit) { return ([string]$hit).Trim() }
+  } catch { }
+  return ""
+}
+
+function Get-ArcadeStatusFlag {
+  # True when the status carries the named flag under either spelling (restart-needed / restart_needed) or as its state. The game side writes it when the engine's name table is filling up.
+  param($Status, [string]$Name = "restart-needed")
+  if (-not $Status) { return $false }
+  foreach ($k in @($Name, $Name.Replace("-", "_"))) { if ($Status.ContainsKey($k) -and $Status[$k]) { return $true } }
+  return ([string]$Status.state -ieq $Name)
+}
+
+function Test-ArcadeRestartNeededExit {
+  # The game left by itself after writing a final status "Exiting" with restart_needed true (its engine name table was filling up): it is owed a restart, this is neither a crash nor
+  # the staff quitting. Only a status from the last 3 minutes counts, so an old file never restarts a game somebody closed.
+  param([string]$InstallRoot)
+  try {
+    $s = Read-ArcadeStatus $InstallRoot
+    if (-not $s) { return $false }
+    return ([string]$s.state -ieq "Exiting") -and ([double]$s.age_seconds -le 180) -and (Get-ArcadeStatusFlag $s "restart-needed")
+  } catch { return $false }
+}
+
+function Get-ArcadePlannedRestartReason {
+  <# Pure. "" or why a planned (orderly, only-while-idle) restart is due now: "restart-needed" (the game asks), "nightly 05:30", or "uptime 4.3 h" (a slow leak must never reach a crash).
+     All need a fresh status of a live process, no visitor session, not loading, and the cabinet on the Wall or in the attract flight untouched for MinIdleSeconds. #>
+  param($Status, [DateTime]$LocalNow, [double]$UptimeSeconds = 0, [string]$At = "05:30", [string]$LastDate = "", [int]$MinIdleSeconds = 600, [double]$MaxUptimeHours = 4)
+  if (-not $Status -or -not $Status.ContainsKey("age_seconds") -or [double]$Status.age_seconds -gt 45 -or -not $Status.pid_alive) { return "" }
+  if ($Status.session -or $Status.loading -or -not ($Status.on_wall -or $Status.attract)) { return "" }
+  if ([double]$Status.idle_seconds -lt $MinIdleSeconds) { return "" }
+  if (Get-ArcadeStatusFlag $Status "restart-needed") { return "restart-needed" }
+  if (Test-ArcadeNightlyRestartDue -Status $Status -LocalNow $LocalNow -At $At -LastDate $LastDate -MinIdleSeconds $MinIdleSeconds) { return ("nightly " + $At) }
+  if ($MaxUptimeHours -gt 0 -and $UptimeSeconds -gt 3600 * $MaxUptimeHours) { return ("uptime {0:N1} h" -f ($UptimeSeconds / 3600)) }
+  return ""
+}
+
+function Write-ArcadeCrashNote {
+  # After the game process has gone: if its log ends in a fatal error, say so in updater.log ("game crashed: <the line>"). Never throws.
+  param([string]$InstallRoot, $ExitCode = $null)
+  try {
+    $line = Get-ArcadeCrashLine $InstallRoot 0
+    if ($line) { Write-ArcadeUpdateLog $InstallRoot ("game crashed (exit code {0}): {1}" -f $ExitCode, $line) }
+    elseif ($null -ne $ExitCode -and [int]$ExitCode -ne 0) { Write-ArcadeUpdateLog $InstallRoot ("game ended with exit code {0}; its log shows no fatal error" -f $ExitCode) }
+  } catch { }
+}
+
+function Get-ArcadeLogTail {
+  # The last lines of the game log with anything token-shaped removed (the game does not log its tokens; this is belt and braces for URLs).
+  param([string]$InstallRoot, [int]$Lines = 12)
+  $log = Join-Path $InstallRoot "GroundTruth\Saved\Logs\GroundTruth.log"
+  if (-not (Test-Path -LiteralPath $log -PathType Leaf)) { return @("(no game log)") }
+  try {
+    $fs = [IO.File]::Open($log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+      $n = [Math]::Min($fs.Length, 24576); [void]$fs.Seek(-$n, [IO.SeekOrigin]::End)
+      $buf = New-Object byte[] $n; [void]$fs.Read($buf, 0, $n)
+    } finally { $fs.Dispose() }
+    $text = [Text.Encoding]::UTF8.GetString($buf)
+    $all = @($text -split "`r?`n" | Where-Object { $_ })
+    $tail = @($all | Select-Object -Last $Lines)
+    return @($tail | ForEach-Object { ($_ -replace '(?i)(access_token|token|authorization|bearer)([=:\s]+)[^&\s"]+', '$1$2REDACTED') })
+  } catch { return @("(game log not readable: " + $_.Exception.Message + ")") }
+}
+
+function Save-ArcadeHangDump {
+  <# Optional (Tokens\hang_dump.txt exists): a full minidump of the frozen game through comsvcs.dll (no extra tool). Skipped under MinFreeGB free on the drive; only the newest $Keep
+     dumps stay (GroundTruth\Saved\Hangs\, which no update touches). Never throws; returns the file name or "". #>
+  param([string]$InstallRoot, [int]$ProcessId, [int]$Keep = 2, [double]$MinFreeGB = 15, [int]$TimeoutSeconds = 90)
+  try {
+    $dir = Join-Path $InstallRoot "GroundTruth\Saved\Hangs"
+    [void][IO.Directory]::CreateDirectory($dir)
+    $free = ([IO.DriveInfo]([IO.Path]::GetPathRoot((Get-ArcadeLongPath $InstallRoot)))).AvailableFreeSpace / 1GB
+    if ($free -lt $MinFreeGB) { Write-ArcadeUpdateLog $InstallRoot ("watchdog: no dump, only {0:N1} GiB free" -f $free); return "" }
+    $old = @(Get-ChildItem -LiteralPath $dir -Filter "hang-*.dmp" -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+    if ($old.Count -ge $Keep) { $old | Select-Object -Skip ($Keep - 1) | Remove-Item -Force -ErrorAction SilentlyContinue }
+    $file = Join-Path $dir ("hang-{0}-{1}.dmp" -f (Get-Date -Format "yyyyMMdd-HHmmss"), $ProcessId)
+    $p = Start-Process -FilePath (Join-Path $env:SystemRoot "System32\rundll32.exe") -ArgumentList ("{0}, MiniDump {1} `"{2}`" full" -f (Join-Path $env:SystemRoot "System32\comsvcs.dll"), $ProcessId, $file) -PassThru -WindowStyle Hidden
+    if (-not $p.WaitForExit($TimeoutSeconds * 1000)) { try { $p.Kill() } catch { } }
+    if (Test-Path -LiteralPath $file -PathType Leaf) { return (Split-Path -Leaf $file) }
+  } catch { Write-ArcadeUpdateLog $InstallRoot ("watchdog: the dump failed: " + $_.Exception.Message) }
+  return ""
+}
+
+function Stop-ArcadeFrozenGame {
+  <# Records what is known (status, window state, last log lines, a dump if asked), then kills ONLY the processes whose exe lives in this install. Returns the pids killed. #>
+  param([string]$InstallRoot, [string]$Verdict, $Status = $null, $Responding = $null)
+  $procs = Get-ArcadeGameProcessList $InstallRoot
+  $sum = if ($Status) { "state {0}, heartbeat {1:N0} s old, session {2}, loading {3}, idle {4:N0} s, status pid {5}" -f $Status.state, $Status.age_seconds, [bool]$Status.session, [bool]$Status.loading, [double]$Status.idle_seconds, $Status.pid } else { "no status file" }
+  Write-ArcadeUpdateLog $InstallRoot ("watchdog: game frozen ({0}): {1}; window responding: {2}; processes: {3}" -f $Verdict, $sum, $(if ($null -eq $Responding) { "?" } else { $Responding }), (($procs | ForEach-Object { "{0} ({1})" -f $_.Id, $_.ProcessName }) -join ", "))
+  $crash = Get-ArcadeCrashLine $InstallRoot 0
+  if ($crash) { Write-ArcadeUpdateLog $InstallRoot ("watchdog: game crashed: " + $crash) }
+  foreach ($l in @(Get-ArcadeLogTail $InstallRoot)) { Write-ArcadeUpdateLog $InstallRoot ("watchdog: log| " + $l) }
+  if ((Test-Path -LiteralPath (Join-Path $InstallRoot "Tokens\hang_dump.txt") -PathType Leaf) -and $procs.Count -gt 0) {
+    $gamePid = if ($Status -and $Status.pid) { [int]$Status.pid } else { $procs[0].Id }
+    $d = Save-ArcadeHangDump -InstallRoot $InstallRoot -ProcessId $gamePid
+    if ($d) { Write-ArcadeUpdateLog $InstallRoot ("watchdog: dump saved as GroundTruth\Saved\Hangs\" + $d) }
+  }
+  $killed = @()
+  foreach ($p in $procs) { try { $p.Kill(); $killed += $p.Id } catch { } }
+  Write-ArcadeUpdateLog $InstallRoot ("watchdog: killed pid(s) " + ($killed -join ", ") + "; the launcher starts the game again")
+  return , $killed
+}
+
+function New-ArcadeWatchdog {
+  param([Parameter(Mandatory = $true)][string]$InstallRoot, [int]$FrozenSeconds = 90, [int]$LoadingFrozenSeconds = 240, [int]$ExitHangSeconds = 90, [int]$StartGraceSeconds = 240,
+        [int]$Confirmations = 2, [int]$MaxKills = 3, [int]$KillWindowMinutes = 60, [string]$NightlyAt = "05:30", [int]$NightlyMinIdleSeconds = 600, [int]$NightlyGiveUpSeconds = 900, [double]$MaxUptimeHours = 4, [int]$PlannedRetrySeconds = 1800)
+  return @{ InstallRoot = (Get-ArcadeLongPath $InstallRoot); FrozenSeconds = $FrozenSeconds; LoadingFrozenSeconds = $LoadingFrozenSeconds; ExitHangSeconds = $ExitHangSeconds; StartGraceSeconds = $StartGraceSeconds
+            Confirmations = $Confirmations; MaxKills = $MaxKills; KillWindowMinutes = $KillWindowMinutes; NightlyAt = $NightlyAt; NightlyMinIdleSeconds = $NightlyMinIdleSeconds; NightlyGiveUpSeconds = $NightlyGiveUpSeconds
+            MaxUptimeHours = $MaxUptimeHours; PlannedRetrySeconds = $PlannedRetrySeconds; NextPlannedUnix = 0L
+            Kills = @(); StaleCount = 0; LastVerdict = ""; NightlyDate = ""; NightlyRequestedUnix = 0L; LimitLogged = $false; NowLocal = $null; KillAction = $null }
+}
+
+function Invoke-ArcadeWatchdogTick {
+  <# One look (the launcher calls it every ~15 s while the game runs). Returns a short word: ok, starting, no-beacon, stale-1.., killed-frozen, killed-exit-hung, kill-limit,
+     nightly-requested, nightly-given-up. Never throws, never touches a process other than the install's. #>
+  param([Parameter(Mandatory = $true)]$Wd, $GameProcess = $null)
+  $root = $Wd.InstallRoot
+  try {
+    $now = Get-ArcadeRealUnix
+    $s = Read-ArcadeStatus $root
+    $procs = Get-ArcadeGameProcessList $root
+    $age = 99999.0
+    if ($GameProcess) { try { $age = ((Get-Date) - $GameProcess.StartTime).TotalSeconds } catch { } }
+    $resp = $null
+    foreach ($p in $procs) { try { if ($p.MainWindowHandle -ne 0) { $resp = [bool]$p.Responding; break } } catch { } }
+    $crashLine = ""
+    if (-not $s -or [double]$s.age_seconds -gt 30) { $crashLine = Get-ArcadeCrashLine $root }   # the log is only looked at when the heartbeat is already late
+    $v = Get-ArcadeFreezeVerdict -Status $s -CrashLine $crashLine -ProcessAgeSeconds $age -GamePids @($procs | ForEach-Object { $_.Id }) -Responding $resp -FrozenSeconds $Wd.FrozenSeconds -LoadingFrozenSeconds $Wd.LoadingFrozenSeconds -ExitHangSeconds $Wd.ExitHangSeconds -StartGraceSeconds $Wd.StartGraceSeconds
+    if ($v -ne $Wd.LastVerdict) {
+      if ($v -ne "ok" -and $v -ne "starting") { Write-ArcadeUpdateLog $root ("watchdog: heartbeat verdict {0}" -f $v) }
+      elseif ($Wd.LastVerdict -and $Wd.LastVerdict -ne "starting") { Write-ArcadeUpdateLog $root "watchdog: heartbeat is back (ok)" }
+      $Wd.LastVerdict = $v
+    }
+    if ($v -eq "frozen" -or $v -eq "exit-hung" -or $v -eq "no-beacon-hung" -or $v -eq "crashed-hung") {
+      $Wd.StaleCount++
+      if ($Wd.StaleCount -lt $Wd.Confirmations) { return ("stale-" + $Wd.StaleCount) }
+      if (-not (Test-ArcadeKillAllowed -Kills @($Wd.Kills) -NowUnix $now -Max $Wd.MaxKills -WindowMinutes $Wd.KillWindowMinutes)) {
+        if (-not $Wd.LimitLogged) {
+          $Wd.LimitLogged = $true
+          Write-ArcadeUpdateLog $root ("watchdog: the game is frozen ({0}) but {1} kills in the last {2} min is the limit: leaving it alone. Staff: restart it by hand." -f $v, $Wd.MaxKills, $Wd.KillWindowMinutes)
+          try { [IO.File]::WriteAllText((Join-Path $root "GroundTruth\Saved\watchdog_stopped.txt"), ("The watchdog stopped restarting a frozen game after {0} kills in {1} min (see Updates\updater.log). Restart the cabinet by hand.`r`n" -f $Wd.MaxKills, $Wd.KillWindowMinutes)) } catch { }
+        }
+        return "kill-limit"
+      }
+      $Wd.Kills = @(@($Wd.Kills) + $now); $Wd.StaleCount = 0; $Wd.LimitLogged = $false
+      Remove-Item -LiteralPath (Join-Path $root "GroundTruth\Saved\watchdog_stopped.txt") -Force -ErrorAction SilentlyContinue
+      if ($Wd.KillAction) { [void](& $Wd.KillAction $root $v $s $resp) } else { [void](Stop-ArcadeFrozenGame -InstallRoot $root -Verdict $v -Status $s -Responding $resp) }
+      return ("killed-" + $v)
+    }
+    $Wd.StaleCount = 0
+    if ($v -ne "ok") { return $v }
+
+    # The planned restart: through the same orderly quit request the update uses (the GAME decides; a touch cancels it). Not while an update is in flight.
+    $st = Get-ArcadeUpdateState $root
+    $busy = (@("quit-requested", "applied") -contains [string]$st.phase)
+    $local = if ($Wd.NowLocal) { [DateTime](& $Wd.NowLocal) } else { Get-Date }
+    if ($Wd.NightlyRequestedUnix -gt 0) {
+      if ($now - $Wd.NightlyRequestedUnix -gt $Wd.NightlyGiveUpSeconds) {
+        Remove-ArcadeQuitFlag $root; $Wd.NightlyRequestedUnix = 0; $Wd.NextPlannedUnix = $now + $Wd.PlannedRetrySeconds
+        Write-ArcadeUpdateLog $root ("watchdog: the planned restart was not taken (somebody is about): request withdrawn, the next try is in {0} min (a nightly one not before tomorrow)" -f [int]($Wd.PlannedRetrySeconds / 60))
+        return "nightly-given-up"
+      }
+      return "ok"
+    }
+    $up = 0.0
+    if ($GameProcess) { try { $up = ((Get-Date) - $GameProcess.StartTime).TotalSeconds } catch { } }
+    if ($Wd.UptimeOverrideSeconds) { $up = [double]$Wd.UptimeOverrideSeconds }
+    $why = ""
+    if (-not $busy -and $now -ge $Wd.NextPlannedUnix) { $why = Get-ArcadePlannedRestartReason -Status $s -LocalNow $local -UptimeSeconds $up -At $Wd.NightlyAt -LastDate $Wd.NightlyDate -MinIdleSeconds $Wd.NightlyMinIdleSeconds -MaxUptimeHours $Wd.MaxUptimeHours }
+    if ($why) {
+      Write-ArcadeQuitFlag $root $Wd.NightlyMinIdleSeconds
+      if ($why -like "nightly*") { $Wd.NightlyDate = $local.ToString("yyyy-MM-dd") }
+      $Wd.NightlyRequestedUnix = $now
+      Write-ArcadeUpdateLog $root ("watchdog: planned restart requested ({0}) at {1}: state {2}, attract {3}, untouched for {4:N0} s, uptime {5:N1} h" -f $why, $local.ToString("HH:mm"), $s.state, [bool]$s.attract, [double]$s.idle_seconds, ($up / 3600))
+      return "nightly-requested"
+    }
+    return "ok"
+  } catch { try { Write-ArcadeUpdateLog $root ("watchdog: " + $_.Exception.Message) } catch { }; return "error" }
 }
 
 function Invoke-ArcadeGameWithUpdates {

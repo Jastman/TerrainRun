@@ -90,6 +90,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> MixComponent;
 	UPROPERTY(Transient) TObjectPtr<UGTFlightSynthWave> SynthWave;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> SynthComponent;
+	/** ARCADE Versus: pilot 2's engine (and afterburner) on its own synth voice, a little quieter than pilot 1's. */
+	UPROPERTY(Transient) TObjectPtr<UGTFlightSynthWave> RivalSynthWave;
+	UPROPERTY(Transient) TObjectPtr<UAudioComponent> RivalSynthComponent;
+	float RivalLevel = 0.f;
 
 	TWeakObjectPtr<AGTFlowDirector> Director;
 	GTAudio::FCueTracker Cues;
@@ -143,4 +147,5 @@ private:
 	std::string CachedMissionIdUtf8;
 	FString CachedMissionIdUpper;
 	int32 DebriefTickStep = 0;
+	bool bUnlockCueSeen = false;   // the NEW AIRCRAFT UNLOCKED banner's cue has played for this result
 };

@@ -35,10 +35,16 @@ public:
 	void FreeFlyHud();
 	void Drop();
 	void Brief();
+	// ARCADE: the CLASSIFIED treatment of the locked ANTIPODE (Arcade/GTArcadeUnlocks.h): picture, text panel and the bars that stand for words.
+	void ClassifiedImage(FVector2f Pos, FVector2f Size, const std::string& AircraftName);
+	void ClassifiedPanel(FVector2f Pos, float Width, const FGTAircraftChoice& Card, const std::string& MissionLabel);
+	void RedactBars(FVector2f Pos, const FString& Text, EGTUIFont Font, float Px, float Tracking, bool bBold, float BarHeight);
 	/** World loading overlay (GTUIScreensLoading.cpp): drawn over any state while the snapshot's Loading is active, then fades out. */
 	void Loading();
 	/** Pre-flight beat and the 3-2-1 between the Brief and the flight (GTUIScreensLoading.cpp). */
 	void Launch();
+	/** ARCADE Versus: whose view the countdown cinematic is showing (PLAYER 1, PLAYER 2, both). */
+	void DrawVersusLaunchCaption();
 	/** MISSION START, over the first moments of Fly (GTUIScreensLoading.cpp). */
 	void MissionStartBanner();
 	void Fly();
@@ -49,6 +55,8 @@ public:
 	/** Debrief and Recap only: in the last 30 s before the booth returns to the Wall by itself, a small centred "Returning to start in N s" line and a draining bar
 	 *  in the free band under the content. Nothing is drawn before that (snapshot PostMissionReturnSecondsRemaining < 0). */
 	void PostMissionCountdown();
+	/** ARCADE: the small version label in the very bottom right corner of the Wall and the boot screen (UI/GTUIScreensLoading.cpp). */
+	void VersionTag();
 
 private:
 	static FString U(const std::string& Utf8) { return FString(UTF8_TO_TCHAR(Utf8.c_str())); }
@@ -63,7 +71,7 @@ private:
 
 	// Pieces.
 	float DrawLogoPair(FVector2f Pos, float CesiumHeight, float BentleyHeight, EGTUIAlign Align);
-	void DrawSilhouette(EGTAircraftId Aircraft, FVector2f Pos, FVector2f Size, const GTUI::FRgba& Color);
+	void DrawSilhouette(EGTAircraftId Aircraft, FVector2f Pos, FVector2f Size, const GTUI::FRgba& Color, float RotateDeg = 0.0f);   // RotateDeg turns the line art clockwise about its centre (the nose points up at 0)
 	void DrawTerrainThumb(const std::string& TerrainText, FVector2f Pos, FVector2f Size);
 	void DrawBar(FVector2f Pos, float Fraction, const GTUI::FRgba& On, const GTUI::FRgba& Off);
 	void DrawStatBlock(FVector2f Pos, const FString& LabelText, const FString& Value, const GTUI::FRgba& ValueColor, float ValuePx);
@@ -105,6 +113,7 @@ private:
 	void DrawVersusMiniMap();
 	/** One split view's own HUD on a 960 x 1080 canvas (lives, gates, speed, boost, the next-gate marker, warnings and gate points). */
 	void DrawSplitView(int32 Who, const FGTLiveFlight& L);
+	void DrawSplitTag(int32 Who);
 	void DrawVersusSplitBar();
 	/** ARCADE Versus: the full-screen win screen (over the orbit camera). Debrief() hands over to it once the round is closed. */
 	void DrawVersusWinScreen();

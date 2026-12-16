@@ -611,6 +611,7 @@ struct FGTUnlockState
 	bool bUnlocked = false;        // this session has earned the locked aircraft
 	bool bJustUnlocked = false;    // the result on screen is the run that earned it
 	std::string AircraftName;      // "ANTIPODE"; empty when the build offers no locked aircraft
+	int CardIndex = -1;            // the locked aircraft's card in FGTFlowSnapshot::Aircraft (its stats stay readable while it is classified); -1 = none
 };
 
 /** ARCADE usage statistics (Arcade/GTArcadeStats.h): the FUN FACTS card the Wall shows now (fixed layout: Big over Label). */
