@@ -11,6 +11,7 @@
 #include "Arcade/GTArcadeMissions.h"
 #include "Arcade/GTArcadeNightjar.h"
 #include "Arcade/GTArcadeVersus.h"
+#include "Arcade/GTArcadePowerUps.h"
 #include "Flight/GTFlightRun.h"
 #include "Flight/GTRoutePilot.h"
 #include "Flow/GTDebriefBuilder.h"
@@ -306,6 +307,35 @@ GT_TEST(arcade_missions_neutral_launch_has_clearance_for_both_pilots)
 	{
 		const auto& Guest = GTArcade::GuestFlight(I);
 		Check(GTAircraftName(Guest.Aircraft), Guest.HostMissionId);
+	}
+}
+
+GT_TEST(arcade_powerups_clear_the_baked_surfaces_on_arcade_routes)
+{
+	namespace PU = GTArcade::PowerUps;
+	const std::string BoothText = GTAMText("Config/missions.json");
+	const FGTAMOverlay Overlay;
+	GT_CHECK_MSG(Overlay.bOk, "%s", Overlay.Error.c_str());
+	for (const FGTAMLong& Entry : GTAMMissions)
+	{
+		FGTGreyboxMission Mission;
+		std::string Error;
+		GT_CHECK_MSG(GTLoadGreyboxMission(BoothText, GTAMReader(), Entry.Aircraft, Entry.Id, Mission, Error), "%s: %s", Entry.Id, Error.c_str());
+		const auto Pickups = PU::Layout(Mission.Spec.Gates, Mission.Ground);
+		GT_CHECK_MSG(!Pickups.empty(), "%s", Entry.Id);
+		for (const PU::FPickup& Pickup : Pickups)
+		{
+			const FGTVec3& Centre = Pickup.CentreM;
+			for (double E = -PU::kPickupRadiusM; E <= PU::kPickupRadiusM; E += 1.0)
+			{
+				for (double N = -PU::kPickupRadiusM; N <= PU::kPickupRadiusM; N += 1.0)
+				{
+					double SurfaceM;
+					GT_CHECK_MSG(Mission.Ground.Sample(Centre.X + E, Centre.Y + N, SurfaceM)
+						&& SurfaceM <= Centre.Z - PU::kPickupRadiusM - PU::kSurfaceMarginM + 1e-9, "%s", Entry.Id);
+				}
+			}
+		}
 	}
 }
 

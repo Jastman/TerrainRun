@@ -185,11 +185,10 @@ void AGTGateRingsActor::AppendPickups(TArray<FGTCueVertex>& Vertices, TArray<uin
 			continue;
 		}
 		const float A = bOverview ? 0.4f : 1.0f;
-		const double Bob = 50.0 * FMath::Sin(Now * 2.0 + I);
-		const FVector C = PickupLocal[I] + FVector(0.0, 0.0, Bob);
+		const FVector& C = PickupLocal[I];
 		const double Spin = Now * 1.6 + I;
 		const FVector Dir(FMath::Cos(Spin), FMath::Sin(Spin), 0.0), Side(-FMath::Sin(Spin), FMath::Cos(Spin), 0.0), Up(0.0, 0.0, 1.0);
-		const double S = 260.0;   // base size, cm (a 2.6 m icon, the pickup itself still counts within 16 m)
+		const double S = 260.0;   // icon scale, cm
 		const double Dist = FVector::Dist(C, CameraLocalCm);
 		const double LineW = FMath::Clamp(Dist * 0.0016, 9.0, 55.0);   // edge half-width in cm: thin, grows slowly with distance so it never vanishes
 		const FColor Face = ToColour(Base.R * 0.55f, Base.G * 0.55f, Base.B * 0.55f, A * 0.42f);
@@ -267,21 +266,12 @@ void AGTGateRingsActor::AppendPickups(TArray<FGTCueVertex>& Vertices, TArray<uin
 			break;
 		}
 		}
-		// A halo ring round every kind (thin, 96 segments) and a faint beam so one can be found from far away.
-		Flat.Frame = FQuat::FindBetweenNormals(FVector::XAxisVector, FVector::ZAxisVector);
-		AppendFlatRing(Vertices, Indices, Flat, 3.6 * S / 100.0, RingW, ToColour(Base.R, Base.G, Base.B, A * 0.8f), 96);
-		const FColor BeamTop(Edge.R, Edge.G, Edge.B, 0);
-		const FColor BeamBase(Edge.R, Edge.G, Edge.B, static_cast<uint8>(Edge.A * 0.22f));
-		for (int32 K = 0; K < 2; ++K)
+		// Great circles show the fixed collection boundary; only the icon inside spins.
+		const FColor Shell = ToColour(Base.R, Base.G, Base.B, A * 0.8f);
+		for (const FVector& Normal : {FVector::XAxisVector, FVector::YAxisVector, FVector::ZAxisVector})
 		{
-			const FVector Across = (K == 0 ? FVector::XAxisVector : FVector::YAxisVector) * 35.0;
-			const uint32 First = static_cast<uint32>(Vertices.Num());
-			FGTCueVertex V;
-			V.Position = FVector3f(C - Across); V.Color = BeamBase; Vertices.Add(V);
-			V.Position = FVector3f(C + Across); V.Color = BeamBase; Vertices.Add(V);
-			V.Position = FVector3f(C - Across + FVector(0, 0, 6000.0)); V.Color = BeamTop; Vertices.Add(V);
-			V.Position = FVector3f(C + Across + FVector(0, 0, 6000.0)); V.Color = BeamTop; Vertices.Add(V);
-			Indices.Append({First, First + 1, First + 2, First + 2, First + 1, First + 3});
+			Flat.Frame = FQuat::FindBetweenNormals(FVector::XAxisVector, Normal);
+			AppendFlatRing(Vertices, Indices, Flat, GTArcade::PowerUps::kPickupRadiusM, RingW, Shell, 48);
 		}
 	}
 }

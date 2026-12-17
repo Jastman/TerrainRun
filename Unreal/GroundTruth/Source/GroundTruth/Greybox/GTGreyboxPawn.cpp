@@ -20,6 +20,7 @@
 #include "Greybox/GTRawInputUnreal.h"
 
 #include "Camera/CameraComponent.h"
+#include "Cesium3DTileset.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -38,28 +39,47 @@
 
 namespace
 {
-	/** ARCADE power-ups: the mission's pickups. -GTPowerUpDemo (a test aid for stills) replaces them with one of each kind in a straight line ahead of the start, 35 m apart, so a short scripted flight collects all four. */
-	std::vector<GTArcade::PowerUps::FPickup> GTPickupsFor(const FGTMissionSpec& Spec, const IGTGroundQuery* Ground)
+	// Picture-only photogrammetry can disagree with the bake. Never query its geometry or place pickups in it.
+	bool GTPickupSurfaceCovered(UWorld* World, const std::string& MissionId)
 	{
-		std::vector<GTArcade::PowerUps::FPickup> List = GTArcade::PowerUps::Layout(Spec.Gates);
+		if (!World) { return false; }
+		const bool bBakedBuildings = MissionId == "real_lantern_manhattan";
+		FString Override;
+		if (FParse::Value(FCommandLine::Get(), TEXT("GTBuildings="), Override)
+			&& (Override.Equals(TEXT("google"), ESearchCase::IgnoreCase)
+				|| (!bBakedBuildings && Override.Equals(TEXT("osm"), ESearchCase::IgnoreCase)))) { return false; }
+		for (TActorIterator<ACesium3DTileset> It(World); It; ++It)
+		{
+			if (It->IsHidden() || It->ActorHasTag(TEXT("gt:brief-holo"))) { continue; }
+			const int64 Asset = It->GetIonAssetID();
+			if (Asset == 2275207 || It->ActorHasTag(TEXT("gt:tileset:google-picture-only"))) { return false; }
+			if (!bBakedBuildings && (Asset == 96188 || It->ActorHasTag(TEXT("gt:tileset:osm-buildings-picture-only")))) { return false; }
+		}
+		return true;
+	}
+
+	/** -GTPowerUpDemo tries one of each kind 35 m apart ahead of the start, with the same clearance as normal placements. */
+	std::vector<GTArcade::PowerUps::FPickup> GTPickupsFor(const FGTMissionSpec& Spec, const FGTHeightGrid& Surface)
+	{
+		using namespace GTArcade::PowerUps;
 		if (FParse::Param(FCommandLine::Get(), TEXT("GTPowerUpDemo")))
 		{
-			double GroundM = 0.0;
-			if (Ground) { Ground->GetGroundHeightM(Spec.StartEastM, Spec.StartNorthM, GroundM); }
+			double GroundM;
+			if (!Surface.Sample(Spec.StartEastM, Spec.StartNorthM, GroundM) || !GT::IsFinite(GroundM)) { return {}; }
 			const double Z = GroundM + (Spec.StartAglM > 0.0 ? Spec.StartAglM : 9.0);
-			List.clear();
-			const GTArcade::PowerUps::EKind Kinds[4] = { GTArcade::PowerUps::EKind::Boost, GTArcade::PowerUps::EKind::Double, GTArcade::PowerUps::EKind::Cash, GTArcade::PowerUps::EKind::Wide };
+			std::vector<FPickup> List;
 			for (int32 K = 0; K < 4; ++K)
 			{
-				GTArcade::PowerUps::FPickup P;
-				P.Kind = Kinds[K];
+				FPickup P;
+				P.Kind = KindFor(K);
 				const double D = 35.0 * (K + 1);
-				const double Side = (K % 2 == 0 ? 11.0 : -11.0);   // beside the line so the icons are not behind the HUD strip
-				P.CentreM = FGTVec3(Spec.StartEastM + std::sin(Spec.StartHeadingRadians) * D + std::cos(Spec.StartHeadingRadians) * Side, Spec.StartNorthM + std::cos(Spec.StartHeadingRadians) * D - std::sin(Spec.StartHeadingRadians) * Side, Z - 3.0);
-				List.push_back(P);
+				const double Side = (K % 2 == 0 ? 5.0 : -5.0);
+				P.CentreM = FGTVec3(Spec.StartEastM + std::sin(Spec.StartHeadingRadians) * D + std::cos(Spec.StartHeadingRadians) * Side, Spec.StartNorthM + std::cos(Spec.StartHeadingRadians) * D - std::sin(Spec.StartHeadingRadians) * Side, Z);
+				if (TryPlace(P.CentreM, Surface)) { List.push_back(P); }
 			}
+			return List;
 		}
-		return List;
+		return Layout(Spec.Gates, Surface);
 	}
 
 	// First-person multirotor props (2026-11-30, BuildFpvProps / UpdateFpvProps): where the inner prop tips land, as fractions of the half-frame.
@@ -368,7 +388,13 @@ void AGTGreyboxPawn::PrepareRun()
 	Spec.bLightPullUp = Settings.bPullUp;
 	Spec.bSkim = GTArcadeCabinetProfileOn() && !Spec.bFreeFly;   // ARCADE terrain skim (Arcade/GTArcadeSkim.h): never in Free Fly, never in the booth
 	Spec.BoostSecondsOverride = Settings.BoostSeconds;
-	Spec.PowerUps = (GTArcadeCabinetProfileOn() && !Spec.bFreeFly && Settings.bGates) ? GTPickupsFor(Spec, GroundQuery.Get()) : std::vector<GTArcade::PowerUps::FPickup>();   // ARCADE power-ups (Arcade/GTArcadePowerUps.h)
+	// Baked ground is the gameplay surface, including OSM rooftops in Manhattan. The radar floor is not geometry.
+	Spec.PowerUps.clear();
+	if (GTArcadeCabinetProfileOn() && !Spec.bFreeFly && Settings.bGates && Settings.bGateRings
+		&& GTPickupSurfaceCovered(GetWorld(), Mission->MissionId))
+	{
+		Spec.PowerUps = GTPickupsFor(Spec, Mission->Ground);
+	}
 	Spec.BoostRefillSecondsOverride = Settings.BoostRefillSeconds;
 	if (!Settings.bGates) { Spec.Gates.clear(); }
 	if (Settings.bStartHidden && Settings.bRadarRules && GroundQuery.IsValid() && FloorQuery.IsValid())
@@ -393,7 +419,11 @@ void AGTGreyboxPawn::PrepareRun()
 		UTF8_TO_TCHAR(GTAssistModeName(Run.GetAssistMode())), Settings.bCrash ? TEXT("on") : TEXT("off"), Run.GetSpec().GetHullRadiusM(), static_cast<int32>(Spec.Gates.size()), Run.GetSpec().CruiseSpeedMps);
 	bCrashFxSpawned = false;
 	ApplyAircraftVisibility();
-	if (GateRings) { GateRings->SetGatesDrawn(!Spec.Gates.empty()); }   // the finale dome stays
+	if (GateRings)
+	{
+		GateRings->SetGatesDrawn(Settings.bGateRings && !Spec.Gates.empty());   // the finale dome stays
+		GateRings->BuildPickups(Run.GetPickups(), Mapper);
+	}
 	const double Heading = Spec.StartHeadingRadians;
 	ChaseCamera.Reset(GTChaseCameraSettingsFor(Spec.Aircraft), Run.GetPositionM(), FGTVec3(std::sin(Heading), std::cos(Heading), 0.0));
 	FpvPose = ChaseCamera.UpdateFirstPerson(0.0, Run.GetPositionM(), FGTVec3(), FGTVec3(std::sin(Heading), std::cos(Heading), 0.0), FGTVec3::Up(), Heading, Run.GetSpec().IsFixedWing(), false, 0.0, 0.0, 0.0);
@@ -592,7 +622,7 @@ void AGTGreyboxPawn::RebuildGateRings()
 {
 	if (GateRings) { GateRings->Destroy(); GateRings = nullptr; }
 	if (!Mission.IsValid() || !Settings.bGateRings || !GetWorld()) { return; }
-	const bool bDrawGates = Settings.bGates && !Mission->Spec.Gates.empty();
+	const bool bDrawGates = !Run.GetGates().empty();
 	const bool bDrawFinale = Mission->Spec.GoalRadiusM > 1.0 && GroundQuery.IsValid();   // the goal circle ends the run, then the target scan starts
 	if (!bDrawGates && !bDrawFinale) { return; }
 	FActorSpawnParameters Params;
@@ -603,10 +633,8 @@ void AGTGreyboxPawn::RebuildGateRings()
 	GateRings->SetChevronTrail(GTArcade::kModeSelect && GTArcade::IsEasyAircraft(Mission->Spec.Aircraft) && !FParse::Param(FCommandLine::Get(), TEXT("GTNoChevrons")));   // ARCADE, EASY missions only
 	if (bDrawGates)
 	{
-		std::vector<FGTGate> RingGates = Mission->Spec.Gates;
-		if (VersusGateLimit > 0 && RingGates.size() > static_cast<size_t>(VersusGateLimit)) { RingGates.resize(static_cast<size_t>(VersusGateLimit)); }
-		GateRings->Build(RingGates, Mapper);
-		if (GTArcadeCabinetProfileOn() && !Mission->Spec.bFreeFly) { GateRings->BuildPickups(GTPickupsFor(Mission->Spec, GroundQuery.Get()), Mapper); }   // ARCADE power-ups
+		GateRings->Build(Run.GetGates(), Mapper);
+		GateRings->BuildPickups(Run.GetPickups(), Mapper);
 	}
 	if (bDrawFinale)
 	{
@@ -641,7 +669,7 @@ void AGTGreyboxPawn::SetVersusGateLimit(int32 Max)
 {
 	if (VersusGateLimit == Max) { return; }
 	VersusGateLimit = Max;
-	if (Max > 0 && !bFlightActive && Run.GetGates().size() > static_cast<size_t>(Max)) { Run.LimitGates(static_cast<size_t>(Max)); }
+	if (Mission.IsValid() && !bFlightActive) { PrepareRun(); }
 	if (Mission.IsValid()) { RebuildGateRings(); }
 }
 

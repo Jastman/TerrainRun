@@ -8,14 +8,14 @@
 //   WIDE    gates count kWideScale times wider for kWideSeconds (the pass test and the precision use the wider radius; the rings are not redrawn).
 //
 // API (for later pickups, e.g. the Versus sabotage ones). Everything is plain C++ here; the engine side only reads it.
-//   Data:   FPickup {Kind, CentreM} lives in FGTMissionSpec::PowerUps (empty = off). Layout(Gates) builds the arcade's default list; a mode may build its own list.
+//   Data:   FPickup {Kind, CentreM} lives in FGTMissionSpec::PowerUps (empty = off). Layout(Gates, Surface) builds the arcade's cleared pickup list.
 //   Run:    FGTFlightRun owns one FTracker (GetPowerUps(), GetPickups()). Each fixed tick it calls Tracker.Tick(Pickups, From, To, Dt, Time), applies the PENDING effects the tracker
 //           leaves (TakeBoostRefill(), TakeCashPoints()) and reads the timed ones (Multiplier() into FGTGateTracker::BonusMultiplier, WideScale() into RadiusScale).
 //   HUD:    FGTFlowSnapshot::PowerUpDoubleSeconds / PowerUpWideSeconds / PowerUpToastKind (GetLastEvent, kToastSeconds); the chip is in UI/GTUIScreensFlight.cpp.
 //   World:  AGTGateRingsActor::BuildPickups / ApplyPickups draws each unpicked pickup (colour by kind in AppendPickups).
 //   To add a kind: (1) EKind + Name() + KindFor, (2) a case in FTracker::Tick (set a timer or a Pending field), (3) the effect where the run reads the tracker, (4) its colour in
 //   AppendPickups, (5) a test. A SABOTAGE pickup would add a Pending field the run applies to the OTHER player's run (the tracker already says who took what via GetLastEvent).
-// They sit along the line: one in every second gap between gates, a little off the line (a small detour, never a requirement), at the line's height there.
+// They sit along the line: one in every second gap between gates where the baked surface leaves room for the whole sphere.
 // A pickup is collected by flying within kPickupRadiusM of it (segment test, so a fast aircraft cannot skip one); each counts once. They never touch the flight model, the radar, crashes or
 // the ground: only the boost bar and the score. Off outside an arcade mission and in Free Fly (the mission carries an empty list there).
 
@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "Flight/GTMath.h"
+#include "Flight/GTQueries.h"
 #include "Scoring/GTGates.h"
 
 namespace GTArcade
@@ -32,7 +33,9 @@ namespace GTArcade
 	{
 		enum class EKind : int { Boost = 0, Double = 1, Cash = 2, Wide = 3 };
 
-		inline constexpr double kPickupRadiusM = 16.0;
+		inline constexpr double kPickupRadiusM = 9.0;
+		inline constexpr double kSurfaceMarginM = 6.0;
+		inline constexpr double kMaxLiftM = 25.0;
 		inline constexpr double kDoubleSeconds = 12.0;
 		inline constexpr int kCashPoints = 300;
 		inline constexpr double kWideSeconds = 10.0;
@@ -65,6 +68,30 @@ namespace GTArcade
 			FGTVec3 CentreM;
 		};
 
+		inline bool TryPlace(FGTVec3& Centre, const FGTHeightGrid& Surface)
+		{
+			if (!Surface.IsValid() || !GT::IsFinite(Surface.CellSizeM) || !GT::IsFinite(Centre.Z)) { return false; }
+			const double U = (Centre.X - Surface.OriginEastM) / Surface.CellSizeM;
+			const double V = (Centre.Y - Surface.OriginNorthM) / Surface.CellSizeM;
+			const double R = kPickupRadiusM / Surface.CellSizeM;
+			if (!(U - R >= 0.0 && V - R >= 0.0 && U + R <= Surface.Columns - 1 && V + R <= Surface.Rows - 1)) { return false; }
+
+			// Bilinear cells cannot exceed their highest corner. Bound the whole footprint, not just the centre or a few probes.
+			double SafeZ = Centre.Z;
+			for (int Row = static_cast<int>(std::floor(V - R)); Row <= static_cast<int>(std::ceil(V + R)); ++Row)
+			{
+				for (int Col = static_cast<int>(std::floor(U - R)); Col <= static_cast<int>(std::ceil(U + R)); ++Col)
+				{
+					const double H = Surface.At(Col, Row);
+					if (!GT::IsFinite(H)) { return false; }
+					SafeZ = std::max(SafeZ, H + kPickupRadiusM + kSurfaceMarginM);
+				}
+			}
+			if (SafeZ - Centre.Z > kMaxLiftM) { return false; }
+			Centre.Z = SafeZ;
+			return true;
+		}
+
 		/** Kind of the n-th pickup of a mission: Boost, Double, Cash, Wide, Double, Boost, Wide, Cash, repeating. */
 		inline EKind KindFor(int N)
 		{
@@ -73,7 +100,7 @@ namespace GTArcade
 		}
 
 		/** One pickup in every second gap of the gates (gaps 1-2, 3-4 ... so the first gap is clear), offset sideways, alternating. Fewer than three gates: none. */
-		inline std::vector<FPickup> Layout(const std::vector<FGTGate>& Gates)
+		inline std::vector<FPickup> Layout(const std::vector<FGTGate>& Gates, const FGTHeightGrid& Surface)
 		{
 			std::vector<FPickup> Out;
 			int N = 0;
@@ -86,8 +113,14 @@ namespace GTArcade
 				const double Side = (N % 2 == 0) ? 1.0 : -1.0;
 				FPickup P;
 				P.Kind = KindFor(N);
-				P.CentreM = (A + B) * 0.5 + Right * (Side * kOffsetM);
-				Out.push_back(P);
+				const FGTVec3 Midpoint = (A + B) * 0.5;
+				P.CentreM = Midpoint + Right * (Side * kOffsetM);
+				if (TryPlace(P.CentreM, Surface)) { Out.push_back(P); }
+				else
+				{
+					P.CentreM = Midpoint;
+					if (TryPlace(P.CentreM, Surface)) { Out.push_back(P); }
+				}
 				++N;
 			}
 			return Out;
