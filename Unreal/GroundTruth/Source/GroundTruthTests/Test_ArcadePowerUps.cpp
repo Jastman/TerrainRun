@@ -1,6 +1,7 @@
 // TERRAIN RUN ARCADE (Jake, 2026-12-07): power-ups. Layout, collection, the three effects, and the run integration. Engine-free.
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,17 @@
 namespace
 {
 	namespace PU = GTArcade::PowerUps;
+
+	FGTHeightGrid PickupSurface()
+	{
+		FGTHeightGrid Surface;
+		Surface.OriginEastM = -100.0;
+		Surface.CellSizeM = 5.0;
+		Surface.Columns = 41;
+		Surface.Rows = 501;
+		Surface.Heights.resize(static_cast<size_t>(Surface.Columns * Surface.Rows), 0.0f);
+		return Surface;
+	}
 
 	std::vector<FGTGate> PUGates(int Count)
 	{
@@ -31,17 +43,62 @@ namespace
 
 GT_TEST(arcade_powerups_layout_puts_one_in_every_second_gap_off_the_line)
 {
-	GT_CHECK(PU::Layout(PUGates(0)).empty());
-	GT_CHECK(PU::Layout(PUGates(2)).empty());
-	const std::vector<PU::FPickup> L = PU::Layout(PUGates(8));
+	const FGTHeightGrid Surface = PickupSurface();
+	GT_CHECK(PU::Layout(PUGates(0), Surface).empty());
+	GT_CHECK(PU::Layout(PUGates(2), Surface).empty());
+	const std::vector<PU::FPickup> L = PU::Layout(PUGates(8), Surface);
 	GT_CHECK(L.size() == 3);                                              // gaps 1-2, 3-4, 5-6
 	GT_CHECK_NEAR(L[0].CentreM.Y, 750.0, 1e-9);                           // midway between gates 1 and 2 (y 600 and 900)
 	GT_CHECK_NEAR(std::fabs(L[0].CentreM.X), PU::kOffsetM, 1e-9);         // beside the line, not on it
 	GT_CHECK(L[0].CentreM.X * L[1].CentreM.X < 0.0);                      // alternating sides
 	GT_CHECK(L[0].Kind == PU::EKind::Boost && L[1].Kind == PU::EKind::Double && L[2].Kind == PU::EKind::Cash);
 	GT_CHECK_NEAR(L[0].CentreM.Z, 100.0, 1e-9);
-	const std::vector<PU::FPickup> Again = PU::Layout(PUGates(8));
+	const std::vector<PU::FPickup> Again = PU::Layout(PUGates(8), Surface);
 	GT_CHECK(Again.size() == L.size() && Again[1].CentreM.X == L[1].CentreM.X);   // deterministic
+}
+
+GT_TEST(arcade_powerups_collection_uses_the_sphere_in_all_three_dimensions)
+{
+	const std::vector<PU::FPickup> P{PUAt(PU::EKind::Cash, 500.0)};
+	PU::FTracker T;
+	T.Reset(P);
+	const double R = PU::kPickupRadiusM;
+	T.Tick(P, FGTVec3(0, 400, 100 + R + 0.01), FGTVec3(0, 600, 100 + R + 0.01), 0.01, 1.0);
+	T.Tick(P, FGTVec3(0, 400, 100 - R - 0.01), FGTVec3(0, 600, 100 - R - 0.01), 0.01, 2.0);
+	T.Tick(P, FGTVec3(0.8 * R, 400, 100 + 0.8 * R), FGTVec3(0.8 * R, 600, 100 + 0.8 * R), 0.01, 3.0);
+	GT_CHECK(T.Collected == 0);
+	T.Tick(P, FGTVec3(0, 400, 100 + R), FGTVec3(0, 600, 100 + R), 0.01, 4.0);
+	GT_CHECK(T.Collected == 1);
+}
+
+GT_TEST(arcade_powerups_clear_the_whole_footprint_and_reject_unknown_surface)
+{
+	FGTHeightGrid Surface = PickupSurface();
+	FGTVec3 Centre(0, 750, 100);
+	const size_t Roof = 151 * static_cast<size_t>(Surface.Columns) + 21;   // (5,755), not at the centre or on an axis
+	Surface.Heights[Roof] = 100.0f;
+	GT_CHECK(PU::TryPlace(Centre, Surface));
+	GT_CHECK_NEAR(Centre.Z - PU::kPickupRadiusM, 100.0 + PU::kSurfaceMarginM, 1e-9);
+
+	FGTVec3 OffRaster(-95, 750, 100);
+	GT_CHECK(!PU::TryPlace(OffRaster, Surface));
+	Surface.Heights[Roof] = std::numeric_limits<float>::quiet_NaN();
+	GT_CHECK(!PU::TryPlace(Centre, Surface));
+}
+
+GT_TEST(arcade_powerups_try_the_route_before_dropping_an_unreachable_pickup)
+{
+	FGTHeightGrid Surface = PickupSurface();
+	const auto Gates = PUGates(5);
+	const size_t Row = 150 * static_cast<size_t>(Surface.Columns);
+	Surface.Heights[Row + 24] = 180.0f;   // tall building at the preferred spot
+	const auto Shifted = PU::Layout(Gates, Surface);
+	GT_CHECK(Shifted.size() == 2);
+	GT_CHECK_NEAR(Shifted[0].CentreM.X, 0.0, 1e-9);
+	GT_CHECK_NEAR(Shifted[0].CentreM.Z, 100.0, 1e-9);
+	Surface.Heights[Row + 20] = 180.0f;   // the route midpoint is blocked too
+	const auto Dropped = PU::Layout(Gates, Surface);
+	GT_CHECK(Dropped.size() == 1 && Dropped[0].Kind == PU::EKind::Double);
 }
 
 GT_TEST(arcade_powerups_a_pickup_counts_once_and_a_fast_segment_cannot_skip_it)

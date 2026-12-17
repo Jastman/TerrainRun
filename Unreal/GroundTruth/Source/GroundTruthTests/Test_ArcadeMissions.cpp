@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Arcade/GTArcadeMissions.h"
+#include "Arcade/GTArcadePowerUps.h"
 #include "Flight/GTFlightRun.h"
 #include "Flight/GTRoutePilot.h"
 #include "GTTestHarness.h"
@@ -19,7 +20,7 @@ namespace
 	std::string GTAMRoot()
 	{
 		std::string Here = __FILE__;
-		const size_t Slash = Here.find_last_of('/');
+		const size_t Slash = Here.find_last_of("/\\");
 		return (Slash == std::string::npos ? std::string(".") : Here.substr(0, Slash)) + "/../..";
 	}
 
@@ -217,6 +218,35 @@ GT_TEST(arcade_missions_overlay_replaces_the_booth_entries_in_place_and_only_tho
 	GT_CHECK_MSG(GTLoadGreyboxMission(BoothText, GTAMReader(), "PETREL", "vr_petrel_kauai_waimea", M, Error), "%s", Error.c_str());
 	GT_CHECK(GTAMRouteLength(M.Spec.Route) < 1500.0);
 	GT_CHECK(M.Spec.Checkpoints.empty() && M.Spec.ClockSeconds == 0.0);
+}
+
+GT_TEST(arcade_powerups_clear_the_baked_surfaces_on_arcade_routes)
+{
+	namespace PU = GTArcade::PowerUps;
+	const std::string BoothText = GTAMText("Config/missions.json");
+	const FGTAMOverlay Overlay;
+	GT_CHECK_MSG(Overlay.bOk, "%s", Overlay.Error.c_str());
+	for (const FGTAMLong& Entry : GTAMMissions)
+	{
+		FGTGreyboxMission Mission;
+		std::string Error;
+		GT_CHECK_MSG(GTLoadGreyboxMission(BoothText, GTAMReader(), Entry.Aircraft, Entry.Id, Mission, Error), "%s: %s", Entry.Id, Error.c_str());
+		const auto Pickups = PU::Layout(Mission.Spec.Gates, Mission.Ground);
+		GT_CHECK_MSG(!Pickups.empty(), "%s", Entry.Id);
+		for (const PU::FPickup& Pickup : Pickups)
+		{
+			const FGTVec3& Centre = Pickup.CentreM;
+			for (double E = -PU::kPickupRadiusM; E <= PU::kPickupRadiusM; E += 1.0)
+			{
+				for (double N = -PU::kPickupRadiusM; N <= PU::kPickupRadiusM; N += 1.0)
+				{
+					double SurfaceM;
+					GT_CHECK_MSG(Mission.Ground.Sample(Centre.X + E, Centre.Y + N, SurfaceM)
+						&& SurfaceM <= Centre.Z - PU::kPickupRadiusM - PU::kSurfaceMarginM + 1e-9, "%s", Entry.Id);
+				}
+			}
+		}
+	}
 }
 
 GT_TEST(arcade_missions_each_long_mission_loads_with_gates_checkpoints_and_a_clock)

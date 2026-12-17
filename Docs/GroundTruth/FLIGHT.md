@@ -176,6 +176,12 @@ Cruise went from 25 to 28 m/s; nothing else changed (bank limit 0.85 rad = 48.7 
 - Rings: one ring of 20 basic-shape cubes per gate, at the gate radius, upright across its forward direction, with no collision and no shadow. The next open gate is bright amber, later open gates dim amber, passed gates cyan, and missed gates are hidden. They are lit by the scene, not emissive. Toggles: `gt.Flight.Gates 0` / `-GTNoGates` (no gates at all), `gt.Flight.GateRings 0` / `-GTNoGateRings` (gates score, no rings).
 - The scripted route pilot (`GTRoutePilot`) can fly the gates (`bFlyGates`) and keep under the ceiling it reads from the floor (`Ceiling`, 6 m margin, 5 s look-ahead). With the ground guard or no assist it flies its height with the climb stick. The flow autopilot uses both.
 
+### Arcade power-ups
+
+Fly the aircraft centre through the coloured 9 m sphere. The flight run tests the full 3D segment each physics step against the same sphere the game draws, so a fast crossing counts but a pass above or below it does not.
+
+Placement clears the whole sphere over the mission's baked ground surface, including OSM rooftop heights in Glass Canyon. A pickup can move up by at most 25 m, then tries the gate-gap midpoint if its off-route spot does not fit. It is omitted if neither spot has clearance or the required surface data is missing. The synthetic radar floor is not geometry. Missions omit pickups with Google photogrammetry or unbaked OSM buildings because the bake cannot certify those surfaces. Google tiles remain picture-only. Free Fly has no power-ups.
+
 ### Score lines (`Scoring/GTScoring.*`, `Scoring/GTCloseHidden.h`)
 `GTScoreRun` now pays, in debrief order:
 1. **Completion** 10000.

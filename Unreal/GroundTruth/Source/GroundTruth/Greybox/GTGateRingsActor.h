@@ -59,7 +59,7 @@ public:
 	void SetGatesDrawn(bool bDrawn) { bGatesDrawn = bDrawn; }
 	/** ARCADE, EASY missions only (Arcade/GTArcadeCamera.h ChevronTrail): a faint holographic chevron stream from the active gate to the next one, so the player can pre-align the bank. Picture only. */
 	void SetChevronTrail(bool bOn) { bChevronTrail = bOn; }
-	/** ARCADE power-ups (Arcade/GTArcadePowerUps.h): holographic pickups along the line (a spinning octahedron, two rings and a thin beam in the kind's colour). Call after Build (it uses the same origin). */
+	/** ARCADE power-ups: a fixed spherical boundary around a spinning icon. Call after Build (it uses the same origin). */
 	void BuildPickups(const std::vector<GTArcade::PowerUps::FPickup>& Pickups, const FGTGeoMapper& Mapper);
 	/** Which pickups are taken (hidden), every frame like ApplyStates. */
 	void ApplyPickups(const GTArcade::PowerUps::FTracker& Tracker);
