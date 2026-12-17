@@ -7,6 +7,7 @@
 
 #include "Arcade/GTArcadeSettings.h"
 #include "Arcade/GTArcadeStatus.h"
+#include "Arcade/GTArcadeVersion.h"
 #include "UI/GTUILogic.h"
 #include "GameFramework/PlayerController.h"
 #include "Greybox/GTRawInputUnreal.h"
@@ -19,7 +20,7 @@
 namespace
 {
 	FString GTSavedFile(const char* Name) { return FPaths::Combine(FPaths::ProjectSavedDir(), UTF8_TO_TCHAR(Name)); }
-	/** The folder that holds version.json: the packaged game's project folder is <install>\GroundTruth, so the install is one up. In a development run there is none ("dev"). */
+	/** The packaged game's project folder is <install>\GroundTruth. */
 	FString GTInstallRoot() { return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT(".."))); }
 	std::string GTUtf8(const FString& S) { return std::string(TCHAR_TO_UTF8(*S)); }
 }
@@ -89,17 +90,10 @@ void AGTFlowDirector::OpenArcadeSettings(bool bStaff)
 	SettingsCursor = 0;
 	ArcSettings.Open(bStaff);
 	bArcChipFocus = false;
-	ArcSettings.LocalTag.clear();
-	ArcSettings.LocalUpdatedUtc.clear();
+	const auto& Build = GTArcade::InstalledBuild();
+	ArcSettings.LocalTag = Build.Tag;
+	ArcSettings.LocalUpdatedUtc = Build.BuiltUtc;
 	ArcNotesKey.Empty();
-	const FString VersionFile = FPaths::Combine(GTInstallRoot(), TEXT("version.json"));
-	FString Text;
-	if (FFileHelper::LoadFileToString(Text, *VersionFile))
-	{
-		ArcSettings.LocalTag = GTArcade::JsonTopString(GTUtf8(Text), "tag");
-		const FDateTime Stamp = IFileManager::Get().GetTimeStamp(*VersionFile);
-		ArcSettings.LocalUpdatedUtc = GTArcade::FormatUtcIso8601(Stamp.ToUnixTimestamp());
-	}
 	UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW arcade settings opened (%s access, state %s, version %s)"), bStaff ? TEXT("staff") : TEXT("player"), UTF8_TO_TCHAR(GTFlowStateName(Flow.GetState())), UTF8_TO_TCHAR(GTArcade::VersionLabel(ArcSettings.LocalTag).c_str()));
 	ArcSettingsPollAt = RealSeconds + GTArcade::kSettingsPollSeconds;
 	PollArcadeUpdateState();

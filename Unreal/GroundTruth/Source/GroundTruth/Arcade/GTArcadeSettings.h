@@ -260,8 +260,7 @@ namespace GTArcade
 	}
 
 	// ------------------------------------------------------------------------------------------------ what the screen shows
-	/** "dev" when the build has no version.json beside it. */
-	inline std::string VersionLabel(const std::string& Tag) { return Tag.empty() ? std::string("dev") : Tag; }
+	inline std::string VersionLabel(const std::string& Tag) { return Tag.empty() ? std::string("UNAVAILABLE") : Tag; }
 
 	/** "2026-12-08T03:15:02Z" -> "2026-12-08 03:15 UTC"; "" -> "NEVER"; anything else is shown as it is (cut to 24 characters). */
 	inline std::string FormatStamp(const std::string& Iso)
@@ -422,7 +421,7 @@ namespace GTArcade
 		FSettingsCombo Combo;
 		FUpdateState State;
 		std::string StatsLine = "STATS: UNKNOWN";   // from the Saved folder, arcade_stats_status.json, read while the screen is open
-		std::string LocalTag;        // the version.json beside the exe ("" = a development build)
+		std::string LocalTag;        // identity of the running package
 		std::string LocalUpdatedUtc; // fallback for LAST UPDATED when the updater has not written its state yet
 		std::vector<std::string> Notes;
 		long long PendingUnix = 0;   // the request the game wrote and the updater has not answered
@@ -484,9 +483,11 @@ namespace GTArcade
 			V.bActive = bOpen && !bMore;
 			V.bOpenAny = bOpen;
 			V.bStaff = bStaff;
-			V.Version = VersionLabel(State.bValid && !State.CurrentTag.empty() ? State.CurrentTag : LocalTag);
-			V.LastUpdated = FormatStamp(State.bValid && !State.LastUpdatedUtc.empty() ? State.LastUpdatedUtc : LocalUpdatedUtc);
-			V.LastChecked = State.bValid ? FormatStamp(State.LastCheckedUtc) : std::string("NEVER");
+			V.Version = VersionLabel(LocalTag.empty() && State.bValid ? State.CurrentTag : LocalTag);
+			const bool bMatchingUpdate = State.bValid && (LocalTag.empty() || State.CurrentTag == LocalTag) && !State.LastUpdatedUtc.empty();
+			const auto& Updated = bMatchingUpdate ? State.LastUpdatedUtc : LocalUpdatedUtc;
+			V.LastUpdated = Updated.empty() ? "UNAVAILABLE" : FormatStamp(Updated);
+			V.LastChecked = State.bValid && !State.LastCheckedUtc.empty() ? FormatStamp(State.LastCheckedUtc) : "NOT YET CHECKED";
 			V.Latest = State.bValid ? State.LatestTag : std::string();
 			V.Status = StatusLine(State, IsWaiting(), UpdaterSilent());
 			V.StatsLine = StatsLine;

@@ -119,7 +119,7 @@ is not tried again.
 
 The staff open Settings with a deliberate hold: **ADMIN A + P1 coin + P2 coin together for 3 s, ADMIN B not pressed** (Arcade/GTArcadeSettings.h; every player control is ignored while ADMIN A is held alone).
 It never collides with the staff exit (both admin buttons for 2 s). The old SETTINGS chip, Tab and the pad's Start open nothing while the cabinet profile is on. It opens only on a menu screen
-(never in a flight, loading or the attract demo) and closes with button 2 or after 60 s without a touch. The UPDATES section shows APP VERSION (the tag of `version.json`, or `dev`), LAST UPDATED, LAST CHECKED,
+(never in a flight, loading or the attract demo) and closes with button 2 or after 60 s without a touch. The UPDATES section shows APP VERSION (the running release's `version.json` tag, or the local `arcade-build.json` stamp), LAST UPDATED (matching install time or UTC build time), LAST CHECKED,
 CHECK FOR UPDATES, INSTALL UPDATE (only when a newer release is known) and the newest release notes (scroll with the stick, left and right). MORE SETTINGS is the booth's volume and control rows.
 
 The game never runs PowerShell. Two files in `GroundTruth\Saved`, answered by the launcher's updater within its tick (2 s):
