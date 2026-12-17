@@ -1,6 +1,6 @@
 # Wall loop: cinematic attract storyboard (v1.1, 2026-11-18)
 
-Status (2026-12-01, Windows PC): v1 BUILT on Jake's go ("find that plan and implement it"; "make sure all aircraft are included"), ahead of the rest of the section 5 gate. See section 8. Before: storyboard only.
+Current Arcade cut (2026-12-17): see section 8a for the five-aircraft loop. Sections 1-8 describe the original storyboard and v1 build.
 v1.1: beat 2 is now a code-rendered tactical display (section 3a); pipeline rules added (section 6a). Inspired by robovac-pov and awesome-fable-5.2/cat-garden (video rendered purely by code); we borrow the pipeline discipline, not their from-scratch path tracers.
 
 ## 1. Decisions (Jake, 2026-11-18)
@@ -82,6 +82,13 @@ Expected deliverables: `wall_loop.mp4` (60 s), a 15 s social cut and a trailer c
 - Cut (59 s): HALCYON globe-to-Alps cold open, Lauterbrunnen ops display, HALCYON x4, PETREL x3, LANTERN x4 (including the drop onto the East River), scans of the PETREL compound, One Manhattan Square and the HALCYON radar dish, fade to black for the loop. Also a 15 s social cut and a 66 s trailer cut (an ops beat before each aircraft).
 - Changes from the storyboard: order HALCYON, PETREL, LANTERN (the globe lands on the Alps, then the matching ops map); LANTERN is Glass Canyon (New York), not Zion; MOTH has no mission and is not in it; no SEEN beat (the autopilot stays hidden on all three; `-GTAutopilotSeen` would give one); no result card (the Wall's live leaderboard already shows it); no SFX (silent, `mus_menu` plays live).
 - Known: LANTERN is the river route that the Glass Canyon re-route replaces: re-capture and swap the `lantern_*` clips. The first second of each Fly and all of Launch are untextured (tiles still streaming), so they are not used. Some HALCYON frames have black shadow streaks; the cut avoids the worst. The raw v1 captures were deleted after the cut (2026-12-01); `edit/cache/` still rebuilds the v1 cuts, but new in/out points need a fresh capture (10 to 21 min per aircraft).
+
+### 8a. Arcade refresh (2026-12-17)
+
+- `Content/GroundTruthData/Movies/wall_loop.mp4`: 60 s, 1,800 frames, 2560x1440 at 30 fps, H.264 High, yuv420p, fast start, no audio. The Wall supplies `mus_menu`.
+- Gameplay and Hangar tiles come from the published Windows package `arcade-2026.12.15-1` (manifest `c9b8baa`, `dirty: true`), not a rebuild. The order is LANTERN in Manhattan, WREN in Zion, PETREL in Waimea, HALCYON in Lauterbrunnen and ANTIPODE at Jungfrau. Use `-ForceRes` with windowed capture and check the dimensions throughout each shot, not just the first frame.
+- The New York and Matterhorn flyovers come from `UI/Clips`. The HALCYON sequence at 0:31-0:40 uses the separate `halcyon_rollout_silent.mp4` master (see [Arcade cutscenes, section 10](ARCADE_CUTSCENES.md)), cutting from the crew, engine and runway to a real gate pass.
+- Only the recorded aircraft selector strip is composited over gameplay, between the tagline and PRESS START. Keep the logos, title, prompt, leaderboard, facts, credits and controls live. For review, use `-GTWallMovie=<file>` in the packaged game and watch through the sunset-to-globe loop and Start transition. The movie can start behind the initial loading screen, before the Wall input clock starts.
 
 ## 7. Open items for Jake (later)
 - Music license/credit for the final loop once `mus_menu` is generated.
