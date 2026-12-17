@@ -116,7 +116,7 @@ private:
 	int32 AutopilotAircraftIndex() const;
 	void CaptureResult(bool bAborted);
 	void UpdateCapabilities(float DeltaSeconds);
-	void UpdateCameras(float DeltaSeconds, bool bStateChanged);
+	void UpdateCameras(float DeltaSeconds, const FGTFlowEvents& Events);
 	/** The orbit and dive look (Look/GTGlobeScene.h): space, stars, fixed exposure and no fog by the camera's altitude; the map's own values below 30 km. -GTNoGlobe turns it off. */
 	void UpdateGlobeScene();
 	/** Choose globe: ease the view toward the selected pin, and project every pin into the snapshot (Look/GTGlobeMath.h). */

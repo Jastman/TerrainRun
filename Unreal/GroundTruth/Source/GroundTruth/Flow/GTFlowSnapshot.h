@@ -390,6 +390,7 @@ struct FGTGlobeState
 
 struct FGTDropState
 {
+	bool bCanSkip = false;
 	/** Camera altitude above the start point, metres. */
 	double AltitudeM = 0.0;
 	/** "Orbit", "Region" or "Arrival". */

@@ -4,6 +4,7 @@ Status: SOURCE DONE, plain-C++ tests 272/272. Smoothing pass (2026-11-18, Jake: 
 
 ## What it does
 - App start and every mission drop wait until the Cesium world is fully loaded before the picture is shown. A loading screen (the app's own look: night, amber, logo pair, drifting contour lines) covers the world meanwhile, then fades out over 1 s.
+- Arcade plays the full globe dive on the first player-viewed drop of each game launch. On later Single Player, Free Fly, and Versus Battle drops, Button 1 (A / Enter) skips the rest of the dive once the mission gate confirms streaming readiness and the loading cover is gone. It cannot skip streaming, a timeout/stall fallback, or the launch countdown.
 - After the Brief the loop goes Launch (new state, between Brief and Fly): a 2.2 s pre-flight / takeoff beat (camera eases from the Brief view to the chase camera behind the aircraft, four checks tick off), then a 3-2-1, then Fly starts with a MISSION START banner (first 1.8 s of Fly). The aircraft stays on the line until the countdown ends. Confirm is ignored in Launch.
 
 ## Where

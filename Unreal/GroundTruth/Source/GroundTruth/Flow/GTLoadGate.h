@@ -166,6 +166,7 @@ public:
 
 	bool IsActive() const { return bActive; }
 	bool IsReady() const { return bReady; }
+	bool IsStreamingComplete() const { return bReady && !bTimedOut && !bStalled; }
 	bool TimedOut() const { return bTimedOut; }
 	bool Stalled() const { return bStalled; }
 	double BestProgress() const { return Best; }

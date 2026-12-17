@@ -57,6 +57,7 @@ GT_TEST(loadgate_waits_while_tiles_are_incomplete_and_times_out_with_a_flag)
 	const double T = LGRun(G, 10.0, LGS(2, 80.0));
 	GT_CHECK(T >= 5.0 - 1.0e-9 && T < 5.0 + G.Config.FinishMinSeconds + G.Config.FinishExtraSeconds + 0.1);   // the cap, then the finishing sweep
 	GT_CHECK(G.IsReady() && G.TimedOut() && G.Progress() == 1.0);   // continues, but says it gave up
+	GT_CHECK(!G.IsStreamingComplete());
 }
 
 GT_TEST(loadgate_timeouts_are_per_reason_and_an_explicit_value_wins)
@@ -300,6 +301,10 @@ GT_TEST(loadgate_opens_at_the_soft_target_without_the_slow_tail)
 	G.Begin(EGTLoadReason::Mission);
 	const double T = LGRun(G, 10.0, LGS(1, 96.0));   // 2026-11-30: the soft target is 95 (was 85, tested at 93)
 	GT_CHECK(T > 0.0 && G.IsReady() && !G.TimedOut() && !G.Stalled());
+	G.End();
+	GT_CHECK(G.IsStreamingComplete());   // the dive skip can use this result after the loading cover is gone
+	G.Begin(EGTLoadReason::Mission);
+	GT_CHECK(!G.IsStreamingComplete());  // a new mission cannot reuse the previous gate's readiness
 }
 
 GT_TEST(loadgate_releases_when_progress_stops_rising_but_not_while_it_climbs)
@@ -309,6 +314,7 @@ GT_TEST(loadgate_releases_when_progress_stops_rising_but_not_while_it_climbs)
 	const double T = LGRun(Flat, 29.0, LGS(1, 40.0));
 	GT_CHECK(T > Flat.Config.StallStartSeconds && T < Flat.Config.StallStartSeconds + 2.0 * Flat.Config.StallWindowSeconds + 2.0);
 	GT_CHECK(Flat.IsReady() && Flat.Stalled() && !Flat.TimedOut());
+	GT_CHECK(!Flat.IsStreamingComplete());
 
 	FGTLoadGate Climb;   // 1 point per second keeps it going until the cap
 	Climb.Begin(EGTLoadReason::Mission);

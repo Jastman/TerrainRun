@@ -189,6 +189,58 @@ GT_TEST(arcade_modes_versus_battle_opens_its_path_with_two_players)
 	GT_CHECK(GTAMSnap(C).Mode.bAvailable[0] && GTAMSnap(C).Mode.bAvailable[1] && GTAMSnap(C).Mode.bAvailable[2]);
 }
 
+GT_TEST(arcade_globe_dive_skips_in_all_modes_only_after_a_full_view_and_streaming)
+{
+	for (int Mode = 0; Mode < GTArcade::kModeCount; ++Mode)
+	{
+		FGTFlowController C = GTAMMake(true);
+		auto EnterDrop = [&](int Index)
+		{
+			GTAMToCards(C);
+			FGTFlowInput Pick;
+			Pick.ModeSelect = Index;
+			GTAMTick(C, Pick);
+			GTAMTick(C, GTAMConfirm());
+			GT_CHECK(C.GetPlayMode() == GTArcade::ModeInfo(Index).Mode);
+			GTAMTick(C, FGTFlowInput(), 1.0);
+			GTAMTick(C, GTAMConfirm());  // mission -> Brief, or place -> aircraft select
+			GTAMTick(C, FGTFlowInput(), 1.0);
+			GT_CHECK(GTAMTick(C, GTAMConfirm()).bLoadMission && C.GetState() == EGTFlowState::Drop);
+		};
+
+		FGTFlowHostStatus Host;
+		Host.bMissionReady = true;
+		Host.bDropStreamingComplete = true;
+		EnterDrop(2);  // watch Free Fly's dive, then return to the Wall without resetting the running game
+		GT_CHECK(!C.CanSkipDrop(Host) && !C.Tick(0.1, GTAMConfirm(), Host).bStateChanged);
+		const FGTFlowEvents First = C.Tick(C.Config.DropSeconds, FGTFlowInput(), Host);
+		GT_CHECK(First.To == EGTFlowState::Launch && !First.bSkippedDrop);
+		GT_CHECK(C.Tick(C.Config.LaunchPreflightSeconds + C.Config.LaunchCountSeconds + 0.1, FGTFlowInput(), Host).bStartRun);
+		GT_CHECK(GTAMTick(C, GTAMBack()).bEndFreeFlight);
+		for (int Step = 0; Step < 3; ++Step)
+		{
+			GTAMTick(C, FGTFlowInput(), 0.5);
+			GTAMTick(C, GTAMBack());
+		}
+		GT_CHECK(C.GetState() == EGTFlowState::Wall);
+
+		EnterDrop(Mode);
+		Host.bDropStreamingComplete = false;
+		Host.bWorldReady = false;
+		GT_CHECK(!C.CanSkipDrop(Host) && !C.Tick(0.1, GTAMConfirm(), Host).bStateChanged && C.GetStateSeconds() == 0.0);
+		Host.bWorldReady = true;
+		GT_CHECK(!C.CanSkipDrop(Host) && !C.Tick(0.1, GTAMConfirm(), Host).bStateChanged);  // fallback release is not confirmed readiness
+		Host.bDropStreamingComplete = true;
+		FGTFlowInput Other;
+		Other.bAnyButton = true;
+		Other.bStartPress = true;
+		GT_CHECK(C.CanSkipDrop(Host) && !C.Tick(0.1, Other, Host).bStateChanged);
+		const FGTFlowEvents Skip = C.Tick(0.1, GTAMConfirm(), Host);
+		GT_CHECK(Skip.To == EGTFlowState::Launch && Skip.bSkippedDrop && !Skip.bStartRun);
+		GT_CHECK(!C.Tick(0.1, GTAMConfirm(), Host).bStateChanged);  // launch countdown is still required
+	}
+}
+
 GT_TEST(arcade_modes_confirm_needs_the_guard_so_the_wall_press_cannot_skip_the_cards)
 {
 	FGTFlowController C = GTAMMake(true);
