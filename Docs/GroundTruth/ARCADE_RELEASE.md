@@ -140,6 +140,10 @@ The game never runs PowerShell. Two files in `GroundTruth\Saved`, answered by th
   menu screen. The updater downloads and verifies in the background (`phase` = `downloading`); when staged it reports `ready` and the GAME leaves by itself (its Settings screen is open, so nobody is flying);
   `Invoke-ArcadeUpdateAfterExit` takes that exit as honoured, swaps the files in and starts the game again. A failure shows on the screen and the flag is dropped. When it applies a release the updater copies the notes to `<install>\release_notes.md`.
 
+### Posting real scores before opening
+
+On the cabinet, start a ranked mission, finish it, and enter your initials on the Debrief. Return to the Wall to save the run and see it on that mission's rotating leaderboard page. Repeat for each mission you want to populate. Empty columns invite players to **BE THE FIRST TO SET A RECORD**; there are no preloaded scores. The cabinet keeps its own scores in `GroundTruth\Saved\GroundTruth\Arcade\scores_arcade.tsv`, and updates leave that file in place.
+
 ## 4. The swap and the rollback
 
 The swap is a list of renames on one volume, written to `Updates\swap.journal.json` first: the installed entries go to `Previous\`, the staged ones come in.
