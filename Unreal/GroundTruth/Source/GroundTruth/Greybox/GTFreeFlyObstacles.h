@@ -21,6 +21,8 @@ public:
 	/** Restores World Terrain as it was and removes the buildings tileset. Logs the cost of the sweeps made. */
 	void Disable();
 	bool IsEnabled() const { return bEnabled; }
+	TOptional<float> CopterSpawnLoadProgress() const;
+	bool IsCopterSpawnClear(const FGTVec3& Start, double Heading, double HullRadiusM, double ProbeTopM) const;
 
 	virtual bool SegmentHit(const FGTVec3& A, const FGTVec3& B, double Radius, double& OutT, bool& bOutWall) const override;
 

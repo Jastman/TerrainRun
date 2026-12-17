@@ -84,6 +84,39 @@ void FGTFreeFlyObstacles::Disable()
 	Mapper = nullptr;
 }
 
+TOptional<float> FGTFreeFlyObstacles::CopterSpawnLoadProgress() const
+{
+	const ACesium3DTileset* T = Terrain.Get();
+	const ACesium3DTileset* B = Buildings.Get();
+	if (!T || !B || T->SuspendUpdate || B->SuspendUpdate) { return {}; }
+	return FMath::Min(T->GetLoadProgress(), B->GetLoadProgress());
+}
+
+bool FGTFreeFlyObstacles::IsCopterSpawnClear(const FGTVec3& Start, double Heading, double HullRadiusM, double ProbeTopM) const
+{
+	UWorld* World = WorldPtr.Get();
+	if (!World || !Mapper || !Mapper->HasGeoreference() || CopterSpawnLoadProgress().Get(-1.0f) < 100.0f) { return false; }
+	constexpr double MaxStreetClearanceM = 65.0;
+	if (ProbeTopM <= Start.Z) { return false; }
+	const ACesium3DTileset* T = Terrain.Get();
+	const ACesium3DTileset* B = Buildings.Get();
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(GTFreeFlyCopterSpawn), false, Ignore.Get());
+	const FCollisionObjectQueryParams Objects(FCollisionObjectQueryParams::AllObjects);
+	const FVector Above = Mapper->CoreToWorld(FGTVec3(Start.X, Start.Y, ProbeTopM));
+	const FVector Below = Mapper->CoreToWorld(Start - FGTVec3(0.0, 0.0, MaxStreetClearanceM));
+	TArray<FHitResult> Hits;
+	World->LineTraceMultiByObjectType(Hits, Above, Below, Objects, Params);
+	const FHitResult* Street = Hits.FindByPredicate([T](const FHitResult& H) { return H.GetActor() == T; });
+	const double ProbeHeightAboveStartM = ProbeTopM - Start.Z;
+	if (!Street || Street->Time * (ProbeHeightAboveStartM + MaxStreetClearanceM) - ProbeHeightAboveStartM < 15.0) { return false; }
+
+	// An empty corridor only counts if nearby buildings actually have collision meshes.
+	Hits.Reset();
+	World->SweepMultiByObjectType(Hits, Above, Below, FQuat::Identity, Objects, FCollisionShape::MakeSphere(15000.0f), Params);
+	if (!Hits.ContainsByPredicate([B](const FHitResult& H) { return H.GetActor() == B; })) { return false; }
+	return GTArcade::FFCollision::CopterCorridorClear(*this, Start, Heading, HullRadiusM, ProbeTopM);
+}
+
 bool FGTFreeFlyObstacles::SegmentHit(const FGTVec3& A, const FGTVec3& B, double Radius, double& OutT, bool& bOutWall) const
 {
 	UWorld* World = WorldPtr.Get();

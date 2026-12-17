@@ -35,6 +35,17 @@ namespace
 	}
 }
 
+GT_TEST(arcade_freefly_copter_spawn_rejects_a_roof_and_a_blocked_departure_but_accepts_the_street)
+{
+	const FFnHeights Heights(GTFFTowers);
+	const FHeightFieldObstacle World(&Heights);
+	const FGTVec3 Street(150.0, 0.0, 35.0);
+	GT_CHECK(CopterCorridorClear(World, Street, 0.0, 1.0, 300.0));
+	GT_CHECK(!CopterCorridorClear(World, Street, 1.57079632679, 1.0, 300.0));
+	GT_CHECK(!CopterCorridorClear(World, FGTVec3(115.0, 0.0, 35.0), 0.0, 1.0, 300.0));
+	GT_CHECK(!CopterCorridorClear(World, FGTVec3(115.0, 0.0, 203.0), 0.0, 1.0, 300.0));
+}
+
 GT_TEST(arcade_freefly_collision_a_jet_at_3_km_s_cannot_tunnel_through_a_thin_ridge)
 {
 	const FFnHeights Heights(GTFFRidge);

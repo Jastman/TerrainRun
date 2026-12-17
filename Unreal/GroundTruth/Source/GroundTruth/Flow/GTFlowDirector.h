@@ -361,6 +361,7 @@ private:
 	void FillFreeFlyHost(const APlayerController* Controller, FGTFlowHostStatus& Host) const;
 	/** The aircraft select was confirmed: builds the free flight's mission at the chosen place for the chosen aircraft and hands it to the pawn (in place of LoadMissionForSelection). */
 	void LoadFreeFlyMission();
+	void ResolveFreeFlyCopterStart();
 	/** After the flow ticked: a free flight ended, or the Free Fly session is over after one (the mission the pawn held before comes back). */
 	void UpdateFreeFly(const FGTFlowEvents& Events);
 	/** The globe's centre in a Free Fly session; false = not one (the mission list's rule applies). */
@@ -379,6 +380,7 @@ private:
 	/** The mission the pawn held before the first free flight replaced it: put back when the Free Fly session is over (the mode cards or the Wall), so every other mode starts as it always has. */
 	std::string FreeFlyRestoreAircraft, FreeFlyRestoreMissionId;
 	TWeakObjectPtr<class ACesium3DTileset> FreeFlyBuildings;
+	bool bFreeFlyCopterStartPending = false;
 	TArray<TWeakObjectPtr<class ACesium3DTileset>> FreeFlyHiddenTerrain;   // Cesium World Terrain, hidden while Google Photorealistic 3D Tiles show in a free flight
 	/** The trackball: counts gathered while it is not yet turning the globe (a resting ball on a shaking cabinet reports one now and then), and how long it has been still. */
 	double BallPendingX = 0.0, BallPendingY = 0.0, BallPendingSeconds = 0.0, BallStillSeconds = 1000.0;

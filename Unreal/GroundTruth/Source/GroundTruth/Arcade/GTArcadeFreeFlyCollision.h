@@ -44,6 +44,18 @@ namespace GTArcade
 			virtual bool SegmentHit(const FGTVec3& A, const FGTVec3& B, double Radius, double& OutT, bool& bOutWall) const = 0;
 		};
 
+		/** Sweep down from above the skyline: a horizontal sweep from inside a closed mesh could miss its roof. No launch grace or hull shrink here. */
+		inline bool CopterCorridorClear(const IObstacle& World, const FGTVec3& Start, double HeadingRadians, double HullRadiusM, double ProbeTopM)
+		{
+			if (ProbeTopM <= Start.Z) { return false; }
+			const FGTVec3 Above(Start.X, Start.Y, ProbeTopM);
+			const FGTVec3 Ahead = Start + 25.0 * FGTVec3(std::sin(HeadingRadians), std::cos(HeadingRadians), 0.0);
+			const double Radius = std::max(4.0, HullRadiusM);
+			double T = 0.0;
+			bool bWall = false;
+			return !World.SegmentHit(Above, Start, Radius, T, bWall) && !World.SegmentHit(Start, Ahead, Radius, T, bWall);
+		}
+
 		/** Obstacles from heights (terrain plus building tops, absolute metres, X east Y north Z up): marched along the segment in steps no longer than the sphere's radius (so a
 		 *  tower wider than the sphere cannot be skipped). The sphere touches when its centre is under the height plus Radius. */
 		class FHeightFieldObstacle final : public IObstacle
@@ -105,8 +117,7 @@ namespace GTArcade
 			return Out;
 		}
 
-		/** Where a restart puts the aircraft: the place's own safe start (the table's height over its ground, the jets above a city's skyline, the heading the place is known for, the slow-start
-		 *  override for a multirotor or a propeller wing), NEVER the crash position. Latitude, longitude and ellipsoidal height; the speed is the aircraft's own start speed (set by the mission). */
+		/** The nominal start from the place table, never the crash position. The runtime keeps the collision-checked start or its skyline fallback in the mission for retries. */
 		struct FRestart
 		{
 			double LatDeg = 0.0;

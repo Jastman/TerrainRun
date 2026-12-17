@@ -1539,6 +1539,13 @@ void AGTFlowDirector::BuildPreloadViews(TArray<FCesiumCamera>& Out, bool bRoute)
 	}
 	// The start, seen from behind the aircraft (the Launch view and the first seconds of flight).
 	AddPose(Pawn->GetChasePose());
+	if (M.Spec.bFreeFly && Flow.IsFreeFly() && !Pawn->GetRun().GetSpec().IsFixedWing()
+		&& Flow.GetFreeFly().Place().CopterStart.AglM > 0.0)
+	{
+		// Looking down from the open sky keeps terrain and building meshes at the probe site in view even if the street-level chase camera is occluded.
+		const FGTVec3 Start = Pawn->GetRun().GetPositionM();
+		AddPose(GTShots::LookAt(Start + FGTVec3(0.0, 0.0, 230.0), Start, 90.0, FGTVec3(0.0, 1.0, 0.0)));
+	}
 	// The Brief camera (2026-11-19): the hologram terrain copy is hidden through the Drop and the swap needs it loaded where the Brief looks, so the Brief pose is a
 	// preload view too (the same chase pose as ComputeStatePose, without the terrain lift: a small margin on the eye instead). Off by default since 2026-11-30 (gt.Flow.PreloadBriefView).
 	if (CVarGTPreloadBriefView.GetValueOnGameThread() != 0 && IsBriefHoloBuilt())
@@ -1620,7 +1627,18 @@ void AGTFlowDirector::UpdateLoadGate(float RealDt, const FGTFlowEvents& Events)
 		{
 			// The mission gate also waits for the mission and the Brief hologram (both are built synchronously at the load, so they are in once the load did not fail).
 			const bool bSupport = LoadGate.GetReason() == EGTLoadReason::Launch || bMissionLoadedForSession || bMissionLoadFailed;
-			const bool bGateReady = LoadGate.Tick(Step, FGTWorldPreload::Sample(World, bSupport));
+			FGTLoadSample Sample = FGTWorldPreload::Sample(World, bSupport);
+			if (LoadGate.GetReason() == EGTLoadReason::Mission && bFreeFlyCopterStartPending && Pawn.IsValid())
+			{
+				const TOptional<float> CollisionProgress = Pawn->FreeFlyCopterSpawnLoadProgress();
+				if (CollisionProgress.IsSet())
+				{
+					Sample.MinProgress = Sample.TilesetCount > 0 ? FMath::Min(Sample.MinProgress, static_cast<double>(CollisionProgress.GetValue())) : CollisionProgress.GetValue();
+					++Sample.TilesetCount;
+					Sample.bSupportReady &= CollisionProgress.GetValue() >= 100.0f;
+				}
+			}
+			const bool bGateReady = LoadGate.Tick(Step, Sample);
 			{
 				// GTLOADSTAT (2026-11-30): when the tiles crossed 50 / 85 / 95 %, to compare loads run to run without the 5 s GTLOADPROGRESS sampling.
 				static const double Milestones[] = { 50.0, 85.0, 95.0 };
@@ -1632,6 +1650,7 @@ void AGTFlowDirector::UpdateLoadGate(float RealDt, const FGTFlowEvents& Events)
 			}
 			if (bGateReady)
 			{
+				if (LoadGate.GetReason() == EGTLoadReason::Mission) { ResolveFreeFlyCopterStart(); }
 				LoadRevealSeconds = 0.0;
 				if (LoadGate.GetReason() == EGTLoadReason::Mission && Preload.HasViews())
 				{

@@ -14,6 +14,7 @@ HOW TO (delete nothing; this comment is dropped when the release is cut):
 - Missions are shorter (about two minutes start to finish). Old scores are not comparable with new ones.
 - ANTIPODE unlocks with the day's play and gets a short flourish when it does. Every aircraft now has a short story (bio) in the picker.
 - The Free Fly loading screen shows a FREE FLY label and the progress bar over the place's clip.
+- Copters start low among the buildings in six Free Fly cities, including Philadelphia and New York. If a street-level start can't be verified as clear, the copter starts above the skyline instead. Plane starts are unchanged.
 - The version number is shown on the boot screen and on the Wall.
 - New PETREL engine sound.
 - Staff: the updater no longer treats "not modified" (304) answers as an error. A watchdog restarts the game on its own if it stops responding or crashes. A guard fixes a rare crash on bad name data.
