@@ -2529,7 +2529,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 		UE_LOG(LogGroundTruth, Display, TEXT("GTFLOW camera view toggled: %s"), Pawn->IsFirstPerson() ? TEXT("1st person") : TEXT("3rd person"));
 	}
 	// ARCADE: on the Brief (the last screen before Launch) the cabinet's button 3 (the loop's X, unused there) flips INVERT PITCH for the session (Arcade/GTArcadeStickTuning.h).
-	if (GTArcadeCabinetProfileOn() && !bQuitConfirmOpen && Flow.GetState() == EGTFlowState::Brief && FrameInput.bCycleLens)
+	if (GTArcadeCabinetProfileOn() && !bQuitConfirmOpen && Flow.GetState() == EGTFlowState::Brief && FrameInput.bCycleLens && !GTUI::IsMultirotor(GTUI::ResolveAircraft(Snapshot)))
 	{
 		bool& bInvert = GTArcade::InvertPitchSession(0);
 		bInvert = !bInvert;

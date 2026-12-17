@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "Arcade/GTArcadeProfile.h"
 
 namespace GTArcade
 {
@@ -64,4 +65,7 @@ namespace GTArcade
 		return bInvert[Player == 1 ? 1 : 0];
 	}
 	inline void ResetSessionStickSettings() { InvertPitchSession(0) = false; InvertPitchSession(1) = false; }
+
+	/** Shared by the briefing and fixed-wing digital input. Either side in solo (-1) flies with P1's setting. */
+	inline bool PullBackClimbs(int Player) { return Profile().bYokePitch != InvertPitchSession(Player); }
 }

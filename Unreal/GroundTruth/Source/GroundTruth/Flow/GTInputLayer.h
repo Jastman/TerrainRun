@@ -308,7 +308,8 @@ public:
 			if (bSquareFlightStick) { SquareStick(LX, LY); }
 			KeyLookX = 0.0;
 			In.Right = Clamp(LX + KeyRight);
-			In.Climb = Clamp((bInvertPitch ? -LY : LY) + (bInvertKeyPitch ? -KeyClimb : KeyClimb));
+			const bool bBackClimbs = Device.bArcadeProfile ? GTArcade::PullBackClimbs(ArcadePlayer) : bInvertKeyPitch;
+			In.Climb = Clamp((bInvertPitch ? -LY : LY) + (bBackClimbs ? -KeyClimb : KeyClimb));
 			In.Yaw = Clamp(KeyYaw);
 			if (bTune) { In.Yaw = Clamp(KeyYaw + GTArcade::StickTuning::kYawPerRoll * In.Right); }   // coordinated yaw: the bank feeds the rudder (bounded by the aircraft's own rudder rate)
 			In.Forward = Clamp(RT - LT + KeyForward);

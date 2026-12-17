@@ -1396,11 +1396,11 @@ void FGTUIScreenKit::Brief()
 		BackPr.KeyHint = "Backspace or Esc";
 		const FVector2f BackSz = PromptPill(BackPr, TEXT("Back to missions"), FVector2f(LeftX + StartSz.X + 18.0f, PillY), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
 
-		if (GTUI::CabinetPrompts())
+		if (GTUI::CabinetPrompts() && !IsMultirotor(ResolveAircraft(S)))
 		{
-			// ARCADE: the cabinet's button 3 flips INVERT PITCH for this player's session (Arcade/GTArcadeStickTuning.h); fixed spot under the two main pills.
-			const bool bInvert = GTArcade::InvertPitchSession(0);
-			PromptPill(ActionPrompt("lens"), bInvert ? TEXT("INVERT PITCH: ON") : TEXT("INVERT PITCH: OFF"), FVector2f(LeftX, PillY + 84.0f), GTUIMakeTarget(EGTUITargetKind::PromptX), false, bInvert);
+			const TCHAR* Direction = GTArcade::PullBackClimbs(0) ? TEXT("PULL BACK (DOWN) TO CLIMB") : TEXT("PUSH FORWARD (UP) TO CLIMB");
+			const FVector2f PitchSz = PromptPill(ActionPrompt("lens"), TEXT("Flip pitch"), FVector2f(LeftX, PillY + 84.0f), GTUIMakeTarget(EGTUITargetKind::PromptX), false, false);
+			P.Label(Direction, FVector2f(LeftX + PitchSz.X + 18.0f, PillY + 106.0f), Amber);
 		}
 		if (M.AutoLaunchSecondsRemaining > 0.0)
 		{

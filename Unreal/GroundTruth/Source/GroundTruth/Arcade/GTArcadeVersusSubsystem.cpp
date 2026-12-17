@@ -215,6 +215,7 @@ void UGTArcadeVersusSubsystem::BeginRound(AGTGreyboxPawn& P)
 	StartFwd = FGTVec3(std::sin(Run.GetMission().StartHeadingRadians), std::cos(Run.GetMission().StartHeadingRadians), 0.0);
 	GTArcade::InvertPitchSession(1) = false;
 	Pause = V::FPause();
+	Pause.bInvertPitch[0] = GTArcade::InvertPitchSession(0);
 	bEndedByRules = false;
 	if (!bPreRolled) { StartRival(P); }   // normally pilot 2 was placed beside pilot 1 during the countdown
 	bPreRolled = false;
@@ -239,8 +240,7 @@ void UGTArcadeVersusSubsystem::AdvanceRival(float Dt)
 		FGTRawInput Raw;
 		GTFillRawInput(Controller, Raw);
 		if (DemoBoostFrom >= 0.0 && Rival.GetElapsedSeconds() >= DemoBoostFrom && Rival.GetElapsedSeconds() < DemoBoostFrom + 4.0) { Raw.Set(EGTControl::ArcP2B1, true); }   // development: pilot 2 holds the boost button
-			RivalMapper.bArcadeTuning = true;
-		RivalMapper.bInvertKeyPitch = GTArcade::InvertPitchSession(1);
+		RivalMapper.bArcadeTuning = true;
 		Held = RivalMapper.Update(Raw, Rival.GetSpec().IsFixedWing(), Dt);
 	}
 	Rival.Advance(Dt, Held);

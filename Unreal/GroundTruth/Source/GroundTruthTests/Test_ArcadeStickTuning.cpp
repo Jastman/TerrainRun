@@ -1,5 +1,5 @@
 // TERRAIN RUN ARCADE (Jake, 2026-12-08): the digital 8-way stick's feel: ease-in on pitch and roll, auto-level on neutral, roll feeding the rudder, and the session's INVERT PITCH flag.
-// All of it applies only with the cabinet input profile on (FGTRawInput::bArcadeProfile) AND the mapper's bArcadeTuning; the booth and every older test are unchanged.
+// Arcade pitch follows the cabinet profile; ease-in, auto-level and yaw additionally require bArcadeTuning.
 #include <cmath>
 
 #include "Arcade/GTArcadeStickTuning.h"
@@ -175,13 +175,13 @@ GT_TEST(arcade_stick_invert_pitch_is_per_player_for_the_session_and_resets)
 	GTArcade::InvertPitchSession(0) = true;
 	GT_CHECK(GTArcade::InvertPitchSession(0));
 	GT_CHECK(!GTArcade::InvertPitchSession(1));                                 // the other player is untouched
-	// What the pawn does with it: the key-path pitch inverts (yoke: back climbs; inverted, back dives).
 	FGTFlightInputMapper M = STTuned();
-	M.bInvertKeyPitch = GTArcade::InvertPitchSession(0);
 	GT_CHECK_NEAR(STFly(M, STCab({C::ArcP1Down}), true, 1.5).Climb, -1.0, 1e-9);
+	FGTFlightInputMapper Rival = STTuned();
+	Rival.ArcadePlayer = 1;
+	GT_CHECK_NEAR(STFly(Rival, STCab({C::ArcP2Down}), true, 1.5).Climb, 1.0, 1e-9);
 	GTArcade::ResetSessionStickSettings();                                      // back at the Wall
 	GT_CHECK(!GTArcade::InvertPitchSession(0));
 	FGTFlightInputMapper N = STTuned();
-	N.bInvertKeyPitch = GTArcade::InvertPitchSession(0);
 	GT_CHECK_NEAR(STFly(N, STCab({C::ArcP1Down}), true, 1.5).Climb, 1.0, 1e-9);
 }

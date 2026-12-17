@@ -169,20 +169,18 @@ namespace GTArcade
 			}
 			if (bFaster) { Scratch.Set(C::KeyShift, true); }   // fixed wing: faster (boost); multirotor: climb
 			if (bSlower) { Scratch.Set(C::KeyCtrl, true); }    // fixed wing: slower (brake); multirotor: descend
+			// Preserve physical direction until cabinet and keyboard inputs share the same pitch rule.
+			if (bUp) { Scratch.Set(C::KeyUp, true); }
+			if (bDown) { Scratch.Set(C::KeyDown, true); }
 			if (bFixedWing)
 			{
 				if (bLeft) { Scratch.Set(C::KeyLeft, true); }
 				if (bRight) { Scratch.Set(C::KeyRight, true); }
-				// Yoke: pulling the stick back (down) climbs. The mapper's key for "climb" is Up.
-				if (P.bYokePitch ? bDown : bUp) { Scratch.Set(C::KeyUp, true); }
-				if (P.bYokePitch ? bUp : bDown) { Scratch.Set(C::KeyDown, true); }
 				if (bRoleLeft) { Scratch.Set(C::PadLB, true); }    // the bounded, ramped rudder: never an instant yaw
 				if (bRoleRight) { Scratch.Set(C::PadRB, true); }
 			}
 			else
 			{
-				if (bUp) { Scratch.Set(C::KeyUp, true); }          // forward and back are never inverted
-				if (bDown) { Scratch.Set(C::KeyDown, true); }
 				const bool bTurnLeft = P.bMultirotorStickTurns ? bLeft : bRoleLeft, bTurnRight = P.bMultirotorStickTurns ? bRight : bRoleRight;
 				const bool bStrafeLeft = P.bMultirotorStickTurns ? bRoleLeft : bLeft, bStrafeRight = P.bMultirotorStickTurns ? bRoleRight : bRight;
 				if (bTurnLeft) { Scratch.Set(C::KeyQ, true); }
