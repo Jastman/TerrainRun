@@ -673,8 +673,8 @@ void FGTUIScreenKit::DrawNextGateReadout(const FString& Label, FVector2f Anchor,
 	const FVector2f Pad(15.0f, 8.0f);
 	const FVector2f Size = P.MeasureText(Label, EGTUIFont::Mono, Px, Tracking) + 2.0f * Pad;
 	// Centre below the brackets, or vertically centre alongside the arrow, without crossing the view edge.
-	const float X = Align == EGTUIAlign::Center ? Anchor.X - 0.5f * Size.X : (Align == EGTUIAlign::Right ? Anchor.X - Size.X : Anchor.X);
-	const FVector2f Pos(FMath::Clamp(X, Margin, FMath::Max(Margin, ViewWidth - Size.X - Margin)),
+	const float Left = Align == EGTUIAlign::Center ? Anchor.X - 0.5f * Size.X : (Align == EGTUIAlign::Right ? Anchor.X - Size.X : Anchor.X);
+	const FVector2f Pos(FMath::Clamp(Left, Margin, FMath::Max(Margin, ViewWidth - Size.X - Margin)),
 		Align == EGTUIAlign::Center ? Anchor.Y : Anchor.Y - 0.5f * Size.Y);
 	P.RoundRect(Pos, Size, 8.0f, WithAlpha(Night, 0.94f), WithAlpha(Amber, 0.5f), 1.5f);
 	P.Text(Label, EGTUIFont::Mono, Px, Pos + Pad, White, EGTUIAlign::Left, Tracking);
