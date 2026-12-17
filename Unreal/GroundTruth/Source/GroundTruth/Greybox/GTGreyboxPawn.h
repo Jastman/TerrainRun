@@ -128,6 +128,8 @@ public:
 	 *  (Arcade/GTArcadeFreeFlyCollision.h, Greybox/GTFreeFlyObstacles.h). Off outside a free flight. */
 	void SetFreeFlyCollision(bool bOn, bool bBuildings);
 	bool HasFreeFlyCollision() const { return FreeFlyObstacles.IsValid() && FreeFlyObstacles->IsEnabled(); }
+	TOptional<float> FreeFlyCopterSpawnLoadProgress() const;
+	bool ResolveFreeFlyCopterStart(double FallbackHeightM);
 	const IGTFloorQuery* GetFloorQuery() const { return FloorQuery.Get(); }
 	const FGTChaseCameraPose& GetLastCameraPose() const { return LastCameraPose; }
 	/** Where the stateful chase camera is now, whether or not a cinematic pose is being shown (the LAUNCH beat blends to it). */

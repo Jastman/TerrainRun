@@ -7,10 +7,9 @@
 // aircraft chosen on the aircraft select, and the pawn adopts it (AGTGreyboxPawn::LoadBuiltMission). From there on it is the normal path: Drop (the tiles load), Launch, Fly.
 //
 // WHAT A FREE FLIGHT IS TODAY, honestly:
-//   - No goal, no par, no clock, no gates, no radar (no radar floor, so the aircraft is never seen or locked), no crash: FGTMissionSpec::bFreeFly rides with the mission into the run.
-//   - THE GROUND IS A FLAT SAFETY FLOOR at the place's FloorM (the lowest ground or the water near the start). The aircraft bounces off it and never falls through the world, but
-//     it does NOT collide with the terrain on screen: a mountain between the floor and the aircraft is flown through. Real terrain from Cesium World Terrain (the height probe's
-//     SampleHeightMostDetailed on a streamed grid, or line traces on the tiles' physics meshes) is the Free Flight gameplay task. Google Photorealistic 3D Tiles must never feed it.
+//   - No goal, no par, no clock, no gates, no radar (no radar floor, so the aircraft is never seen or locked).
+//   - The flight core has a flat safety floor at the resolved place's FloorM. The runtime checks contact and downtown copter starts against streamed Cesium World Terrain and OSM
+//     Buildings collision meshes. Google Photorealistic 3D Tiles are visual only.
 //   - The frame is the tangent plane at the place with absolute ellipsoidal heights (FGTEnuFrame), so a level flight stays level over the curved Earth however far it goes.
 
 #include <cmath>
@@ -48,12 +47,12 @@ namespace GTArcade
 	inline void BuildFreeFlyMission(const FLocation& PlaceIn, EGTAircraftId Aircraft, FGTGreyboxMission& Out)
 	{
 		const FGTAircraftSpec& Plane = GTGetAircraftSpec(Aircraft);
-		const FLocation Place = PlaceFor(PlaceIn, StartClassOf(Plane.IsFixedWing(), Plane.CruiseSpeedMps));   // a slow aircraft starts at the place's land point where it has one
+		const FLocation Place = PlaceFor(PlaceIn, StartClassOf(Plane.IsFixedWing(), Plane.CruiseSpeedMps));
 		Out = FGTGreyboxMission();
 		Out.MissionId = FreeFlyMissionId(Place);
 		Out.Name = Place.Name;
 		Out.DisplayName = Place.Name;
-		Out.Label = "Free flight. Picture: Google Photorealistic 3D Tiles, terrain: Cesium World Terrain. No collision with the terrain yet: a flat safety floor.";
+		Out.Label = "Free flight. Picture: Google Photorealistic 3D Tiles. Collision: Cesium World Terrain and OSM Buildings where available.";
 		Out.LeaderboardId.clear();   // nothing is scored
 		Out.bSynthetic = false;
 		Out.TerrainText = "Free flight";

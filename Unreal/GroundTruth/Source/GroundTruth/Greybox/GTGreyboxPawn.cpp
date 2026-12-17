@@ -556,6 +556,23 @@ void AGTGreyboxPawn::SetFreeFlyCollision(bool bOn, bool bBuildings)
 	FreeFlyObstacles->Enable(GetWorld(), &Mapper, this, bBuildings);
 }
 
+TOptional<float> AGTGreyboxPawn::FreeFlyCopterSpawnLoadProgress() const
+{
+	return FreeFlyObstacles ? FreeFlyObstacles->CopterSpawnLoadProgress() : TOptional<float>();
+}
+
+bool AGTGreyboxPawn::ResolveFreeFlyCopterStart(double FallbackHeightM)
+{
+	check(Mission.IsValid() && Mission->Spec.bFreeFly && !Run.GetSpec().IsFixedWing());
+	if (FreeFlyObstacles && FreeFlyObstacles->IsCopterSpawnClear(Run.GetPositionM(), Mission->Spec.StartHeadingRadians, Run.GetSpec().GetHullRadiusM(), FallbackHeightM))
+	{
+		return true;
+	}
+	Mission->Spec.StartAglM = FallbackHeightM - Mission->WorldFrame.GetHeightM();
+	ResetRun();   // the fallback is also the start used by Restart
+	return false;
+}
+
 void AGTGreyboxPawn::CheckFreeFlyCollision(const FGTVec3& FrameStart)
 {
 	if (!FreeFlyObstacles.IsValid() || !FreeFlyObstacles->IsEnabled() || !Mission.IsValid() || !Mission->Spec.bFreeFly || !Run.IsRunning()) { return; }

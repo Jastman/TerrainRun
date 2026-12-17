@@ -165,6 +165,7 @@ void AGTFlowDirector::FillFreeFlyHost(const APlayerController* Controller, FGTFl
 
 void AGTFlowDirector::LoadFreeFlyMission()
 {
+	bFreeFlyCopterStartPending = false;
 	bMissionLoadFailed = false;
 	bMissionLoadedForSession = false;
 	if (!Pawn.IsValid()) { bMissionLoadFailed = true; Snapshot.ErrorText = "No aircraft pawn."; return; }
@@ -225,22 +226,40 @@ void AGTFlowDirector::LoadFreeFlyMission()
 	B.FrameLonDeg = Built->WorldFrame.GetLonDeg();
 	B.FrameHeightM = Built->WorldFrame.GetHeightM();
 	Snapshot.Mission = B;
-	MapCenter = FGTVec3(0.0, 0.0, Place.FloorM);
+	MapCenter = FGTVec3(0.0, 0.0, Built->WorldFrame.GetHeightM());
 	MapExtentM = 2.0 * GTArcade::kFreeFlyMapHalfExtentM;
 	RouteCenterAndExtent = MapCenter;
 	RouteExtentM = MapExtentM;
 
 	Log.SetMission(Built->MissionId, GTAircraftName(Id), false);
 	SetFreeFlyBuildings(true);   // Google Photorealistic 3D Tiles everywhere in Free Fly (picture only); the collision layers (World Terrain, OSM Buildings at a city) are loaded hidden
+	bFreeFlyCopterStartPending = Place.CopterStart.AglM > 0.0 && !GTGetAircraftSpec(Id).IsFixedWing();
+	if (bLoadGateDisabled) { ResolveFreeFlyCopterStart(); }
 	UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY flight loaded: %s with %s, start %.0f m (ellipsoid), flat safety floor %.0f m, heading %.0f, buildings %s. No goal, no clock, no score. Collision: Cesium World Terrain and OSM Buildings (hidden), swept per frame."),
-		UTF8_TO_TCHAR(Place.Name), UTF8_TO_TCHAR(GTAircraftName(Id)), Place.FloorM + Built->Spec.StartAglM, Place.FloorM, Place.HeadingDeg, TEXT("Google Photorealistic (picture only)"));
+		UTF8_TO_TCHAR(Place.Name), UTF8_TO_TCHAR(GTAircraftName(Id)), Pawn->GetRun().GetAltitudeM(), Built->WorldFrame.GetHeightM(), FMath::RadiansToDegrees(Built->Spec.StartHeadingRadians), TEXT("Google Photorealistic (picture only)"));
+}
+
+void AGTFlowDirector::ResolveFreeFlyCopterStart()
+{
+	if (!bFreeFlyCopterStartPending) { return; }
+	bFreeFlyCopterStartPending = false;
+	if (!Pawn.IsValid() || !Pawn->HasMission()) { return; }
+	const GTArcade::FLocation& Place = Flow.GetFreeFly().Place();
+	if (Pawn->ResolveFreeFlyCopterStart(GTArcade::CopterFallbackHeightM(Place)))
+	{
+		UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY copter start verified against terrain and buildings at %s."), UTF8_TO_TCHAR(Place.Id));
+	}
+	else
+	{
+		UE_LOG(LogGroundTruth, Warning, TEXT("GTFREEFLY copter start at %s blocked or missing collision data; starting above the skyline at %.0f m."), UTF8_TO_TCHAR(Place.Id), Pawn->GetRun().GetAltitudeM());
+	}
 }
 
 void AGTFlowDirector::UpdateFreeFly(const FGTFlowEvents& Events)
 {
 	if (Events.bFreeFlyRestart && Pawn.IsValid())
 	{
-		// RESTART after a crash: the place's safe start (the mission's own start: the table's height over the ground, the heading the place is known for), never the crash position.
+		// The mission retains the verified downtown start or its skyline fallback, never the crash position.
 		Pawn->ResetRun();
 		Pawn->LaunchRun();
 		UE_LOG(LogGroundTruth, Display, TEXT("GTFREEFLY restart after a crash: back at the place's safe start, %.1f s grace before collisions count."), GTArcade::FFCollision::kGraceSeconds);
@@ -256,6 +275,7 @@ void AGTFlowDirector::UpdateFreeFly(const FGTFlowEvents& Events)
 	if (FreeFlyBuildings.IsValid() && (!Flow.IsFreeFly() || Flow.GetState() == EGTFlowState::Wall)) { SetFreeFlyBuildings(false); }
 	if (GTFFIsFreeFlyMission(Pawn.Get()) && (!Flow.IsFreeFly() || (Events.bStateChanged && Events.To == EGTFlowState::Wall)))
 	{
+		bFreeFlyCopterStartPending = false;
 		// The Free Fly session is over after a flight (Back to the mode cards, or the Wall): the pawn takes the mission it held before again, so the mission list, the Wall and
 		// their preload, and the sun over the globe, are the same after Free Fly as before it.
 		SetFreeFlyBuildings(false);
@@ -395,7 +415,7 @@ bool AGTFlowDirector::UpdateFreeFlyPrestream(UWorld* World)
 		return true;
 	}
 	const GTArcade::FLocation& JetPlace = F.Place();
-	// A slow aircraft starts at the place's land point where it has one (GTArcade::PlaceFor), so the start area streams for both: the jets' point and the slow point.
+	// Stream each aircraft class's start area while the visitor picks an aircraft.
 	const GTArcade::FLocation SlowPlace = GTArcade::PlaceFor(JetPlace, GTArcade::EStartClass::Multirotor);
 	constexpr double EarthR = 6378137.0;
 	auto AlongOf = [&](const GTArcade::FLocation& Place, double AheadM, double BackM, double& OutLat, double& OutLon)
