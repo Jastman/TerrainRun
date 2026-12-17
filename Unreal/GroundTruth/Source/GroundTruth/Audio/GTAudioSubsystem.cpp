@@ -94,7 +94,6 @@ namespace
 		case GTAudio::CueCountGo:        return ECue::CountGo;
 		// [Gemini GEM-AUDIO] Synth fallbacks for the 16 newly wired SFX cues + GPWS terrain warning.
 		case GTAudio::CueBoost:          return ECue::Boost;
-		case GTAudio::CueSlow:           return ECue::MenuBack;
 		case GTAudio::CueTerrainWarn:    return ECue::TimeWarn;
 		case GTAudio::CueUiMove:         return ECue::MenuMove;
 		case GTAudio::CueUiConfirm:      return ECue::MenuSelect;
@@ -352,7 +351,6 @@ void UGTAudioSubsystem::LoadConfig()
 			{TEXT("count_go"), GTAudio::CueCountGo},
 			// [Gemini GEM-AUDIO] 16 newly copied mastered ElevenLabs SFX WAVs + optional terrain_warn override.
 			{TEXT("boost"), GTAudio::CueBoost},
-			{TEXT("slow"), GTAudio::CueSlow},
 			{TEXT("terrain_warn"), GTAudio::CueTerrainWarn},
 			{TEXT("ui_move"), GTAudio::CueUiMove},
 			{TEXT("ui_confirm"), GTAudio::CueUiConfirm},
@@ -505,18 +503,16 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 	}
 	const FGTFlowSnapshot& S = Director->GetSnapshot();
 
-	// [Gemini GEM-AUDIO] Sample pawn up front so boost/airbrake edges feed FCueTracker alongside snapshot state.
+	// Sample the pawn for the boost edge and continuous flight audio.
 	const AGTGreyboxPawn* Pawn = nullptr;
 	if (const APlayerController* PC = World->GetFirstPlayerController()) { Pawn = Cast<AGTGreyboxPawn>(PC->GetPawn()); }
 	const float BoostAmount = Pawn ? FMath::Clamp(Pawn->GetBoostLookAmount(), 0.f, 1.f) : 0.f;
 	const bool bRunActive = Pawn && Pawn->HasMission() && Pawn->GetRun().IsRunning();
 	const bool bFixedWing = bRunActive && Pawn->GetRun().GetSpec().IsFixedWing();
-	const bool bAirbrake = bFixedWing && (Pawn->GetThrottleInput() < -0.25);
 
 	GTAudio::FCueInput CueIn;
 	CueIn.Dt = Dt;
 	CueIn.BoostAmount = BoostAmount;
-	CueIn.bAirbrake = bAirbrake;
 	PlayCues(Cues.Update(S, CueIn), S);
 	// ARCADE: the NEW AIRCRAFT UNLOCKED banner's moment, once, with the existing acquisition-success cue (the reveal starts 0.35 s into the result screen).
 	if (S.Unlock.bJustUnlocked != bUnlockCueSeen)
@@ -621,6 +617,23 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 	const float PitchScale = FMath::Clamp(FMath::Sqrt(UGameplayStatics::GetGlobalTimeDilation(World)), 0.5f, 1.f);   // slow-motion lowers the engine
 	const float SfxGain = GTAudioSettings::Sfx();
 
+	GTAudio::FBrakeSound BrakeSound;
+	if (bRuns && bRunActive && S.State == EGTFlowState::Fly &&
+		!Pawn->GetRun().IsDowned() && !GTArcade::Versus::StatusRef().bPaused)
+	{
+		const FGTFlightRun& Run = Pawn->GetRun();
+		const FGTAircraftSpec& Spec = Run.GetSpec();
+		const FGTVec3 Velocity = Run.GetVelocityMps();
+		const float Speed = static_cast<float>(bFixedWing ? Velocity.Size() : std::hypot(Velocity.X, Velocity.Y));
+		const float ReferenceSpeed = static_cast<float>(bFixedWing ? Spec.CruiseSpeedMps : 0.6 * Spec.MaxSpeedMps);
+		const float Amount = BrakeEnvelope.Step(bFixedWing, static_cast<float>(Pawn->GetThrottleInput()), Speed, Run.GetElapsedSeconds(), Dt);
+		BrakeSound = GTAudio::BrakeSoundFor(Spec.Id, Amount, Speed / FMath::Max(1.f, ReferenceSpeed));
+	}
+	else
+	{
+		BrakeEnvelope = {};
+	}
+
 	const FEngine* Engine = Engines.Find(CachedAircraftUpper);
 	for (int32 I = 0; I < MaxLayers; ++I)
 	{
@@ -628,7 +641,7 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 		{
 			const FLayer& L = Engine->Layers[I];
 			const float D = GTAudio::EngineDrive(Drive, SpeedLevel, L.SpeedWeight);
-			FrameLoops[SlotEngine + I] = {L.Pcm, L.Gain.At(D) * EngineLevel * SfxGain, L.Pitch.At(D) * PitchScale, 0.f};
+			FrameLoops[SlotEngine + I] = {L.Pcm, L.Gain.At(D) * EngineLevel * SfxGain, L.Pitch.At(D) * PitchScale * BrakeSound.PitchScale, 0.f};
 		}
 		else
 		{
@@ -648,6 +661,9 @@ void UGTAudioSubsystem::Tick(float DeltaTime)
 		E.Kind = bSynthEngine ? static_cast<GTFlightAudio::EEngine>(Engine ? Engine->SynthKind : CachedDefaultSynth) : GTFlightAudio::EEngine::None;
 		E.Power = Drive;
 		E.Speed = WindPcm ? 0.f : SpeedLevel;
+		E.BrakePitch = BrakeSound.PitchScale;
+		E.BrakeRush = BrakeSound.RushGain;
+		E.BrakeRushHz = BrakeSound.RushHz;
 		// [Gemini GEM-AUDIO] Wire afterburner boost roar, G-load aero buffet, and low-AGL ground rush into GTFlightSynth.
 		E.Boost = BoostAmount;
 		if (bRunActive && S.State == EGTFlowState::Fly && !S.Live.bCrashed)

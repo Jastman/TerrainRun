@@ -36,7 +36,6 @@
     "count_tick":       { "file": "sfx/autolaunch_tick.wav",  "gain": 0.7 },
     "count_go":         { "file": "sfx/count_go.wav",         "gain": 0.8 },
     "boost":            { "file": "sfx/boost_cue.wav",        "gain": 0.75 },
-    "slow":             { "file": "sfx/slow_cue.wav",         "gain": 0.65 },
     "ui_move":          { "file": "sfx/ui_move.wav",          "gain": 0.50 },
     "ui_confirm":       { "file": "sfx/ui_confirm.wav",       "gain": 0.70 },
     "ui_back":          { "file": "sfx/ui_back.wav",          "gain": 0.55 },

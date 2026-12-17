@@ -131,6 +131,7 @@ private:
 	float EngineLevel = 0.f;
 	float Drive = 0.f;
 	float SpeedLevel = 0.f;
+	GTAudio::FBrakeEnvelope BrakeEnvelope;
 	float LastMaster = -1.f;
 	float LastSynthVolume = -1.f;
 
