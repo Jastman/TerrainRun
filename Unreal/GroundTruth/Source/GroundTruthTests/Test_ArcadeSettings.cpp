@@ -151,7 +151,7 @@ GT_TEST(arcade_settings_version_comes_from_version_json_or_says_dev)
 	GT_CHECK(GTArcade::JsonTopString(V, "tag") == "arcade-2026.12.07-1");
 	GT_CHECK(GTArcade::JsonTopString(V, "built_utc") == "2026-12-07T20:00:00Z");
 	GT_CHECK(GTArcade::JsonTopString(V, "nope").empty() && GTArcade::JsonTopString("", "tag").empty());
-	GT_CHECK(GTArcade::VersionLabel("") == "dev" && GTArcade::VersionLabel("arcade-2026.12.07-1") == "arcade-2026.12.07-1");
+	GT_CHECK(GTArcade::VersionLabel("") == "UNAVAILABLE" && GTArcade::VersionLabel("arcade-2026.12.07-1") == "arcade-2026.12.07-1");
 	GT_CHECK(GTArcade::FormatStamp("2026-12-07T03:15:02Z") == "2026-12-07 03:15 UTC" && GTArcade::FormatStamp("") == "NEVER");
 }
 
@@ -266,7 +266,20 @@ GT_TEST(arcade_settings_says_so_when_nobody_answers)
 	GT_CHECK(S.UpdaterSilent() && S.MakeView().Status.find("NO ANSWER") == 0);
 	GTArcade::FSettingsController Fresh;
 	Fresh.Open();
-	GT_CHECK(Fresh.MakeView().Version == "dev" && Fresh.MakeView().LastChecked == "NEVER");   // no files at all: a development build
+	GT_CHECK(Fresh.MakeView().Version == "UNAVAILABLE" && Fresh.MakeView().LastChecked == "NOT YET CHECKED");
+}
+
+GT_TEST(arcade_settings_uses_package_date_until_matching_install_record)
+{
+	GTArcade::FSettingsController S;
+	S.Open();
+	S.LocalTag = "arcade-2026.12.14-1";
+	S.LocalUpdatedUtc = "2026-12-14T03:12:08Z";
+	GT_CHECK(S.MakeView().LastUpdated == "2026-12-14 03:12 UTC");
+	S.SetState(GTArcade::ParseUpdateState(R"({"currentTag":"old","lastUpdatedUtc":"2026-12-10T02:00:00Z"})"));
+	GT_CHECK(S.MakeView().Version == S.LocalTag && S.MakeView().LastUpdated == "2026-12-14 03:12 UTC");
+	S.SetState(GTArcade::ParseUpdateState(R"({"currentTag":"arcade-2026.12.14-1","lastUpdatedUtc":"2026-12-15T02:00:00Z"})"));
+	GT_CHECK(S.MakeView().LastUpdated == "2026-12-15 02:00 UTC");
 }
 
 GT_TEST(arcade_settings_stats_line_names_the_state_and_never_carries_a_key)

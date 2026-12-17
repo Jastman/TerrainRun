@@ -78,6 +78,13 @@ try {
 
   $staged = Join-Path $archive "Windows"
   if (-not (Test-Path "$staged\$Target.exe")) { Write-Warning "No $Target.exe in $staged; check the log."; throw "no exe" }
+  # version.json belongs to the release updater. Stamp the archive before mirroring it to the local package.
+  $now = [DateTime]::UtcNow
+  $stamp = [ordered]@{
+    tag = "local-" + $now.ToString("yyyy.MM.dd-HHmmss", [Globalization.CultureInfo]::InvariantCulture)
+    built_utc = $now.ToString("yyyy-MM-ddTHH:mm:ssZ", [Globalization.CultureInfo]::InvariantCulture)
+  }
+  $stamp | ConvertTo-Json | Set-Content -LiteralPath "$staged\arcade-build.json" -Encoding ASCII
   New-Item -ItemType Directory -Force $final | Out-Null
   # Replacing the exe needs the game not to be running: take the 'run' lock (windows\Run-ArcadeShots.ps1 holds it for a whole run) for the copy only.
   $runLock = New-Object System.Threading.Mutex($false, "Global\TerrainRunARCADE-run")

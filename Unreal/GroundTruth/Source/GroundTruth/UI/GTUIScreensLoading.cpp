@@ -3,8 +3,6 @@
 #include "Arcade/GTArcadeLoadingLines.h"
 #include "Arcade/GTArcadeLocations.h"
 #include "Arcade/GTArcadeVersion.h"
-#include "Misc/FileHelper.h"
-#include "Misc/Paths.h"
 
 // The world loading screen, the LAUNCH beat (pre-flight, then 3-2-1) and the MISSION START banner. Same rules as the other screens:
 // design pixels on 1920 x 1080, content between y = 54 and y = 940, text 22 px or larger, no disclaimer copy.
@@ -292,8 +290,8 @@ void FGTUIScreenKit::VersionTag()
 	using namespace GTUI;
 	const FGTLoadingState& L = S.Loading;
 	const bool bBoot = L.bActive && L.bLaunch;
-	const bool bWall = S.State == EGTFlowState::Wall && !L.bActive && !S.bAttractDemo;
-	if (!bBoot && !bWall) { return; }
+	const bool bTitle = !L.bActive && (S.State == EGTFlowState::Wall || S.bAttractDemo);
+	if (!bBoot && !bTitle) { return; }
 	float Alpha = 1.0f;
 	if (bBoot)
 	{
@@ -301,19 +299,15 @@ void FGTUIScreenKit::VersionTag()
 		Alpha = 1.0f - SmoothStep(Clamp01(Reveal / 0.4f));
 	}
 	if (Alpha <= 0.01f) { return; }
-	// The install's version.json (one folder above the packaged project folder), read once; a development run has none.
-	static FString VersionStr;
-	static bool bRead = false;
-	if (!bRead)
-	{
-		bRead = true;
-		FString Json;
-		FFileHelper::LoadFileToString(Json, *FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT(".."), TEXT("version.json"))));
-		VersionStr = U(GTArcade::VersionTextFromJson(std::string(TCHAR_TO_UTF8(*Json))));
-	}
+	static const FString VersionStr = U(GTArcade::BuildText(GTArcade::InstalledBuild()));
 	P.ClearGroup();
 	P.SetGroup(Alpha, 0.0f);
-	P.Text(VersionStr, EGTUIFont::Mono, 22.0f, FVector2f(kDesignWidth - 16.0f, kDesignHeight - 38.0f), WithAlpha(Label, 0.85f), EGTUIAlign::Right, 0.04f);
+	const FVector2f Pos(40.0f, kDesignHeight - 104.0f);
+	float Px = 28.0f;
+	while (Px > kMinTextPx && P.MeasureText(VersionStr, EGTUIFont::Mono, Px, 0.02f).X > 800.0f) { Px -= 1.0f; }
+	const FVector2f Size = P.MeasureText(VersionStr, EGTUIFont::Mono, Px, 0.02f);
+	P.Rect(Pos, FVector2f(Size.X + 28.0f, 52.0f), WithAlpha(Night, 0.85f));
+	P.Text(VersionStr, EGTUIFont::Mono, Px, Pos + FVector2f(14.0f, (52.0f - Size.Y) * 0.5f), White, EGTUIAlign::Left, 0.02f);
 	P.ClearGroup();
 }
 
