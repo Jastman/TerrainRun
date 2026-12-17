@@ -35,6 +35,9 @@ namespace GTFlightAudio
 		/** Boost intensity, 0..1. */
 		float Boost = 0.f;
 		float Volume = 1.f;
+		float BrakePitch = 1.f;
+		float BrakeRush = 0.f;
+		float BrakeRushHz = 1000.f;
 		// [Gemini GEM-AUDIO] High-G aerodynamic buffet roar (0..1) and low-AGL ground rush presence (0..1).
 		float GLoad = 0.f;
 		float GroundRush = 0.f;
@@ -110,6 +113,7 @@ namespace GTFlightAudio
 		float RenderVoice(FVoice& Voice);
 		void UpdateEngineControl(int32 BlockFrames);
 		float RenderEngine();
+		float RenderBrakeRush();
 		float Noise();
 
 		FVoice Voices[MaxVoices];
@@ -124,6 +128,8 @@ namespace GTFlightAudio
 		float EngineFilter[5] = {};
 		/** Control-rate engine coefficients. */
 		float EngineHz = 0.f;
+		float BrakeHighFilter = 0.f, BrakeLowFilter = 0.f;
+		float BrakeHighCoef = 0.f, BrakeLowCoef = 0.f, BrakeNorm = 0.f;
 		/** PETREL's propeller: the spooled power (the shaft cannot change speed as fast as the stick), a slow rpm wobble, a twin-blade clock and the output low-pass. */
 		float PropPower = 0.f, PropWobble = 0.f, PropLp[2] = {}, PropLpCoef = 0.f;
 		double PropClock = 0.0;

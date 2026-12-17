@@ -76,6 +76,65 @@ namespace GTAudio
 		return Current + (Target - Current) * (1.f - std::exp(-std::max(0.f, Dt) / TauSeconds));
 	}
 
+	struct FBrakeSound
+	{
+		float PitchScale = 1.f;
+		float RushGain = 0.f;
+		float RushHz = 1000.f;
+	};
+
+	inline FBrakeSound BrakeSoundFor(EGTAircraftId Id, float Amount, float SpeedRatio)
+	{
+		float PitchChange, Gain, Hz;
+		switch (Id)
+		{
+		case EGTAircraftId::Lantern: PitchChange = 0.14f; Gain = 0.08f; Hz = 450.f; break;
+		case EGTAircraftId::Moth: PitchChange = 0.20f; Gain = 0.05f; Hz = 1000.f; break;
+		case EGTAircraftId::Wren: PitchChange = 0.10f; Gain = 0.09f; Hz = 760.f; break;
+		case EGTAircraftId::Petrel: PitchChange = -0.10f; Gain = 0.18f; Hz = 1250.f; break;
+		case EGTAircraftId::Halcyon: PitchChange = -0.18f; Gain = 0.32f; Hz = 2200.f; break;
+		case EGTAircraftId::Nightjar: PitchChange = -0.10f; Gain = 0.42f; Hz = 950.f; break; // ANTIPODE
+		default: return {};
+		}
+		const float Airflow = std::clamp(SpeedRatio, 0.f, 1.4f);
+		return {1.f + PitchChange * Amount, Gain * Amount * Airflow * Airflow, Hz * (0.65f + 0.35f * Airflow)};
+	}
+
+	struct FBrakeEnvelope
+	{
+		float Step(bool bFixedWing, float Throttle, float SpeedMps, double RunSeconds, float Dt)
+		{
+			if (RunSeconds < LastRunSeconds) { *this = {}; }
+			float Target = 0.f;
+			if (bFixedWing)
+			{
+				Target = std::clamp((-Throttle - 0.03f) / 0.97f, 0.f, 1.f);
+			}
+			else
+			{
+				// Copter back-stick is reverse flight, not an airbrake. Listen for loss of horizontal speed in either direction.
+				const double SimDt = RunSeconds - LastRunSeconds;
+				if (LastRunSeconds >= 0.0 && SimDt > 0.0)
+				{
+					const float Decel = static_cast<float>((LastSpeedMps - SpeedMps) / SimDt);
+					DecelTarget = std::clamp((Decel - 0.6f) / 5.4f, 0.f, 1.f)
+						* std::clamp((LastSpeedMps - 1.f) / 5.f, 0.f, 1.f);
+				}
+				Target = DecelTarget;
+			}
+			LastSpeedMps = SpeedMps;
+			LastRunSeconds = RunSeconds;
+			Amount = Smooth(Amount, Target, Dt, Target > Amount ? 0.09f : 0.24f);
+			return Amount;
+		}
+
+	private:
+		double LastRunSeconds = -1.0;
+		float LastSpeedMps = 0.f;
+		float DecelTarget = 0.f;
+		float Amount = 0.f;
+	};
+
 	// -----------------------------------------------------------------------------------------------------------------
 	// One-shot cues read off the snapshot (edge detection, so nothing in the flow director has to call the sound code).
 	// -----------------------------------------------------------------------------------------------------------------
@@ -90,7 +149,6 @@ namespace GTAudio
 		CueCountGo        = 1u << 6,
 		// [Gemini GEM-AUDIO] Phase 2 mastered ElevenLabs SFX + GPWS terrain warning cues.
 		CueBoost          = 1u << 7,
-		CueSlow           = 1u << 8,
 		CueTerrainWarn    = 1u << 9,
 		CueUiMove         = 1u << 10,
 		CueUiConfirm      = 1u << 11,
@@ -114,7 +172,6 @@ namespace GTAudio
 	{
 		float Dt = 0.f;            // real-time delta seconds (drives GPWS, radar, and debrief tick timers)
 		float BoostAmount = 0.f;   // 0..1 smoothed boost intensity (rising edge > 0.15f fires CueBoost)
-		bool bAirbrake = false;    // true while fixed-wing airbrake / slow is held
 		bool bExtended = true;     // false in the legacy 1-arg Update(S) overload to keep existing tests exact
 	};
 
@@ -176,8 +233,6 @@ namespace GTAudio
 						{
 							bBoostWasActive = false;
 						}
-
-						if (In.bAirbrake && !bPrevAirbrake) { Out |= CueSlow; }
 
 						if (L.bImpactWarning)
 						{
@@ -374,7 +429,6 @@ namespace GTAudio
 			GatesPassed = L.GatesPassed;
 			GatesMissed = L.GatesMissed;
 			bCrashed = L.bCrashed;
-			bPrevAirbrake = bFlyingNow && In.bAirbrake;
 			bPrevImpactWarning = bFlyingNow && L.bImpactWarning;
 			bPrevSeen = bFlyingNow && L.bFloorKnown && L.bSeen;
 			PrevLockFraction = bFlyingNow && L.bFloorKnown ? L.LockFraction : 0.0;
@@ -409,7 +463,6 @@ namespace GTAudio
 
 		// [Gemini GEM-AUDIO] Extended cue edge/timer tracking.
 		bool bBoostWasActive = false;
-		bool bPrevAirbrake = false;
 		bool bPrevImpactWarning = false;
 		float TerrainWarnTimer = 0.f;
 		bool bPrevSeen = false;

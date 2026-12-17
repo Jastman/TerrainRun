@@ -34,6 +34,38 @@ GT_TEST(audio_drive_curves_are_bounded)
 	GT_CHECK(S > 0.6f && S < 0.65f);
 }
 
+GT_TEST(audio_fixed_wing_brake_tracks_analog_input_and_airflow_without_retriggering)
+{
+	GTAudio::FBrakeEnvelope Brake;
+	GT_CHECK_EQ(Brake.Step(true, -0.02f, 90.f, 0.1, 0.1f), 0.f);
+	const float Partial = Brake.Step(true, -0.5f, 90.f, 0.2, 0.1f);
+	const float Full = Brake.Step(true, -1.f, 80.f, 0.3, 0.1f);
+	const float Held = Brake.Step(true, -1.f, 70.f, 0.8, 0.5f);
+	GT_CHECK(Partial > 0.2f && Partial < 0.5f);
+	GT_CHECK(Full > Partial && Full < Held && Held > 0.95f);
+	const auto Fast = GTAudio::BrakeSoundFor(EGTAircraftId::Halcyon, Held, 1.f);
+	const auto Slow = GTAudio::BrakeSoundFor(EGTAircraftId::Halcyon, Held, 0.5f);
+	const auto Antipode = GTAudio::BrakeSoundFor(EGTAircraftId::Nightjar, Held, 1.f);
+	GT_CHECK(Fast.RushGain > 3.f * Slow.RushGain && Fast.PitchScale < 1.f);
+	GT_CHECK(Antipode.RushHz < Fast.RushHz && Antipode.RushGain > Fast.RushGain);
+	const float Tail = Brake.Step(true, 0.f, 70.f, 0.9, 0.1f);
+	GT_CHECK(Tail > 0.f && Tail < Held);
+	GT_CHECK(Brake.Step(true, 0.f, 70.f, 2.4, 1.5f) < 0.01f);
+}
+
+GT_TEST(audio_multirotor_brake_follows_horizontal_deceleration_not_reverse_stick)
+{
+	GTAudio::FBrakeEnvelope Brake;
+	GT_CHECK_EQ(Brake.Step(false, -1.f, 10.f, 0.1, 0.1f), 0.f);
+	GT_CHECK_EQ(Brake.Step(false, -1.f, 11.f, 0.2, 0.1f), 0.f);
+	const float Braking = Brake.Step(false, 0.f, 10.4f, 0.3, 0.1f);
+	const auto Lantern = GTAudio::BrakeSoundFor(EGTAircraftId::Lantern, Braking, 1.f);
+	const auto Moth = GTAudio::BrakeSoundFor(EGTAircraftId::Moth, Braking, 1.f);
+	GT_CHECK(Lantern.PitchScale > 1.05f && Lantern.PitchScale < Moth.PitchScale);
+	GT_CHECK_EQ(Brake.Step(false, 0.f, 0.5f, 0.0, 0.1f), 0.f); // retry: no false deceleration
+	GT_CHECK_EQ(Brake.Step(false, 0.f, 0.f, 0.1, 0.1f), 0.f); // hover jitter is too slow to count
+}
+
 GT_TEST(audio_cue_tracker_fires_each_edge_once)
 {
 	GTAudio::FCueTracker T;
@@ -442,7 +474,7 @@ GT_TEST(audio_long_loop_blend_keeps_power_steady_across_the_seam)
 	GT_CHECK_MSG(Highest / Lowest < 1.2, "level ratio %g", Highest / Lowest);
 }
 
-GT_TEST(audio_extended_cue_tracker_fires_boost_slow_gpws_ui_acquire_scan_and_debrief)
+GT_TEST(audio_extended_cue_tracker_fires_boost_gpws_ui_acquire_scan_and_debrief)
 {
 	// [Gemini GEM-AUDIO] Extended 2-arg FCueTracker::Update(S, In) fires all Phase 2 cues cleanly with edge hysteresis and pulsing timers.
 	GTAudio::FCueTracker T;
@@ -472,11 +504,6 @@ GT_TEST(audio_extended_cue_tracker_fires_boost_slow_gpws_ui_acquire_scan_and_deb
 	In.BoostAmount = 0.0f; T.Update(S, In);                              // below 0.05 resets latch
 	In.BoostAmount = 0.20f; GT_CHECK((T.Update(S, In) & GTAudio::CueBoost) != 0u);
 	In.BoostAmount = 0.0f;
-
-	In.bAirbrake = true;
-	GT_CHECK((T.Update(S, In) & GTAudio::CueSlow) != 0u);
-	GT_CHECK_EQ(T.Update(S, In) & GTAudio::CueSlow, 0u);
-	In.bAirbrake = false;
 
 	// GPWS pulsing: immediate fire on entry, then faster pulse at high ImpactIntensity (0.11 s at 1.0 vs 0.45 s at 0.0).
 	S.Live.bImpactWarning = true;

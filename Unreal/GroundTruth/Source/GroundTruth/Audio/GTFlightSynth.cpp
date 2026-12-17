@@ -194,6 +194,7 @@ namespace GTFlightAudio
 		for (double& Phase : EnginePhase) { Phase = 0.0; }
 		for (float& Filter : EngineFilter) { Filter = 0.f; }
 		EngineHz = 0.f;
+		BrakeHighFilter = BrakeLowFilter = 0.f;
 		PropPower = PropWobble = PropLp[0] = PropLp[1] = PropLpCoef = 0.f;
 		PropClock = 0.0;
 		for (int32 Index = 0; Index < 4; ++Index)
@@ -320,6 +321,18 @@ namespace GTFlightAudio
 		Engine.Power += (FMath::Clamp(EngineTarget.Power, 0.f, 1.f) - Engine.Power) * Smooth;
 		Engine.Speed += (FMath::Clamp(EngineTarget.Speed, 0.f, 1.f) - Engine.Speed) * Smooth;
 		Engine.Boost += (FMath::Clamp(EngineTarget.Boost, 0.f, 1.f) - Engine.Boost) * Smooth;
+		Engine.BrakePitch += (EngineTarget.BrakePitch - Engine.BrakePitch) * Smooth;
+		Engine.BrakeRush += (EngineTarget.BrakeRush - Engine.BrakeRush) * Smooth;
+		if (Engine.BrakeRush > 0.0001f)
+		{
+			if (EngineTarget.BrakeRush > 0.f)
+			{
+				Engine.BrakeRushHz += (EngineTarget.BrakeRushHz - Engine.BrakeRushHz) * Smooth;
+			}
+			BrakeHighCoef = OnePoleCoef(Engine.BrakeRushHz);
+			BrakeLowCoef = OnePoleCoef(Engine.BrakeRushHz * 0.25);
+			BrakeNorm = static_cast<float>(FMath::Sqrt((2.0 - BrakeHighCoef) / BrakeHighCoef) * 0.577);
+		}
 		Engine.GLoad += (FMath::Clamp(EngineTarget.GLoad, 0.f, 1.f) - Engine.GLoad) * Smooth;
 		Engine.GroundRush += (FMath::Clamp(EngineTarget.GroundRush, 0.f, 1.f) - Engine.GroundRush) * Smooth;
 		Engine.Whistle += (FMath::Clamp(EngineTarget.Whistle, 0.f, 1.f) - Engine.Whistle) * Smooth;
@@ -365,6 +378,7 @@ namespace GTFlightAudio
 		case EEngine::Jet: EngineHz = static_cast<float>((1800.0 + 2400.0 * P) * Engine.Pitch); RoarHz = (350.0 + 1300.0 * P) * Engine.Pitch; break;
 		default: EngineHz = 0.f; break;
 		}
+		EngineHz *= Engine.BrakePitch;
 		const double Cutoffs[4] = {EngineNoiseHz, 500.0 + 1800.0 * Engine.Speed, 160.0, RoarHz};
 		for (int32 Index = 0; Index < 4; ++Index)
 		{
@@ -518,6 +532,20 @@ namespace GTFlightAudio
 		return S * EngineLevel;
 	}
 
+	float FSynth::RenderBrakeRush()
+	{
+		// The airframe layer also plays when the base engine comes from a recorded loop.
+		if (Engine.BrakeRush <= 0.0001f || EngineLevel <= 0.f)
+		{
+			BrakeHighFilter = BrakeLowFilter = 0.f;
+			return 0.f;
+		}
+		const float Raw = Noise();
+		BrakeHighFilter += BrakeHighCoef * (Raw - BrakeHighFilter);
+		BrakeLowFilter += BrakeLowCoef * (Raw - BrakeLowFilter);
+		return (BrakeHighFilter - BrakeLowFilter) * BrakeNorm * Engine.BrakeRush * EngineLevel;
+	}
+
 	void FSynth::Render(float* Out, int32 NumFrames)
 	{
 		if (!Out) { return; }
@@ -529,6 +557,7 @@ namespace GTFlightAudio
 			for (int32 Frame = 0; Frame < Block; ++Frame)
 			{
 				float Sum = RenderEngine();
+				Sum += RenderBrakeRush();
 				for (FVoice& Voice : Voices) { Sum += RenderVoice(Voice); }
 				Out[Done + Frame] = SoftClip(Sum * MasterGain);
 			}
