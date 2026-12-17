@@ -1436,13 +1436,13 @@ bool AGTFlowDirector::ComputeStatePose(FGTChaseCameraPose& OutPose) const
 	return false;
 }
 
-void AGTFlowDirector::UpdateCameras(float DeltaSeconds, bool bStateChanged)
+void AGTFlowDirector::UpdateCameras(float DeltaSeconds, const FGTFlowEvents& Events)
 {
 	if (!Pawn.IsValid()) { return; }
 	const EGTFlowState State = Flow.GetState();
-	if (bStateChanged)
+	if (Events.bStateChanged)
 	{
-		BlendFrom = Pawn->GetLastCameraPose();
+		BlendFrom = Events.bSkippedDrop ? GTShots::DropShot(BuildShotContext(), 1.0) : Pawn->GetLastCameraPose();
 		if (State == EGTFlowState::Acquire) { AcquireHeading = FGTVec3(BlendFrom.ForwardDir.X, BlendFrom.ForwardDir.Y, 0.0).GetSafeNormal(1.e-6, AcquireHeading); }
 		BlendSeconds = 0.0;
 		ShotClockSeconds = 0.0;
@@ -1459,7 +1459,7 @@ void AGTFlowDirector::UpdateCameras(float DeltaSeconds, bool bStateChanged)
 			ScanStartAngle = std::atan2(P.Y - ScanOrbitCentre.Y, P.X - ScanOrbitCentre.X);
 		}
 	}
-	if (bStateChanged) { bBriefCamInit = false; }
+	if (Events.bStateChanged) { bBriefCamInit = false; }
 	BriefCamDt = DeltaSeconds;
 	ShotClockSeconds += DeltaSeconds;
 	BlendSeconds += DeltaSeconds;
@@ -2459,6 +2459,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	Host.bLaunchIntro = GhostIntro.IsActive();   // ARCADE ghost intro: the Launch clock holds while it runs
 	PollBallLook(Controller, DeltaSeconds);       // ARCADE solo flight: the trackball's free-look gimbal
 	Host.bWorldReady = !LoadGate.IsActive() || (LoadGate.IsReady() && !(bLoadingClipHold && LoadingClipHoldSeconds < 45.0));   // the Wall and the Drop hold until every tileset is fully loaded (UpdateLoadGate)
+	Host.bDropStreamingComplete = !Settings.bFlowAutopilot && !LoadGate.IsActive() && LoadGate.GetReason() == EGTLoadReason::Mission && LoadGate.IsStreamingComplete();
 	if (bHavePawn && Pawn->HasMission())
 	{
 		const FGTFlightRun& R = Pawn->GetRun();
@@ -2674,7 +2675,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	}
 
 	UpdateCapabilities(DeltaSeconds);   // real time: the capability log's clock is the visitor's session clock
-	UpdateCameras(Dt, Events.bStateChanged);
+	UpdateCameras(Dt, Events);
 	UpdateGlobeScene();
 	UpdateBriefHolo();
 
@@ -2695,6 +2696,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	FillFreeFlyPins();
 	FillLive();
 	FillLoading();
+	Snapshot.Drop.bCanSkip = !Snapshot.Loading.bActive && Flow.CanSkipDrop(Host);
 	if (bHavePawn && Flow.GetState() == EGTFlowState::Drop)
 	{
 		const FGTChaseCameraPose& Pose = Pawn->GetLastCameraPose();

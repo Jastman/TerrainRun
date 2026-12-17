@@ -164,6 +164,7 @@ struct FGTFlowHostStatus
 	bool bMissionReady = false;     // the mission for the chosen aircraft is loaded (Drop waits for this)
 	bool bLaunchIntro = false;      // ARCADE: the ghost intro (the camera on the ghost aircraft, SCORE TO BEAT) is running: the Launch clock holds at 0 until it ends
 	bool bWorldReady = true;       // the world load gate (Flow/GTLoadGate.h) is open: terrain, buildings and the hologram are fully loaded. While false the Wall and the Drop hold (their clocks stay at 0) and the loading screen covers them. True by default so hosts without a gate behave as before.
+	bool bDropStreamingComplete = false;  // the mission gate confirmed readiness and its cover has cleared; never set on a fallback release
 	bool bMissionFailed = false;
 	bool bRunFinished = false;      // the core's run ended
 	EGTRunOutcome Outcome = EGTRunOutcome::None;
@@ -186,6 +187,7 @@ struct FGTFlowEvents
 	EGTFlowState To = EGTFlowState::Wall;
 	bool bNewSession = false;       // a visitor started: new session id and a fresh capability log
 	bool bLoadMission = false;      // enter Drop: load the mission for SelectedAircraft
+	bool bSkippedDrop = false;      // enter Launch early, blending from the end of the dive
 	bool bStartRun = false;         // enter Fly: start the core's run
 	bool bAbortRun = false;         // Fly hit the hard cap: the host must end the run (timed out)
 	bool bEndFreeFlight = false;    // ARCADE Free Fly: the flight ended (Back, its time limit, or the run stopped): the host stops the aircraft and records nothing (no score, no board row)
@@ -247,6 +249,7 @@ public:
 		InitialsHold.Reset();
 		IdleInputSeconds = 0.0;
 		bAttractDemo = false;
+		bHasSeenDrop = false;
 		bSkipBoardRecord = false;
 		bFlyAgainPending = false;
 		AttractMissionIndex = 0;
@@ -263,6 +266,11 @@ public:
 	}
 
 	EGTFlowState GetState() const { return State; }
+	bool CanSkipDrop(const FGTFlowHostStatus& Host) const
+	{
+		return Config.bModeSelect && State == EGTFlowState::Drop && !bAttractDemo && bHasSeenDrop
+			&& Host.bWorldReady && Host.bDropStreamingComplete && Host.bMissionReady && !Host.bMissionFailed;
+	}
 	double GetStateSeconds() const { return StateSeconds; }
 	uint32_t GetSerial() const { return Serial; }
 	const std::vector<EGTAircraftId>& GetFinished() const { return Finished; }
@@ -587,8 +595,10 @@ public:
 				// (the 8 s dive therefore always plays on fully loaded tiles). The director's own load timeout ends the wait, so no cap applies here.
 				StateSeconds = 0.0;
 			}
-			else if (StateSeconds >= Config.DropSeconds && Host.bMissionReady)
+			else if (Host.bMissionReady && (StateSeconds >= Config.DropSeconds || (bShownConfirm && CanSkipDrop(Host))))
 			{
+				Events.bSkippedDrop = StateSeconds < Config.DropSeconds;
+				if (!bAttractDemo && !Events.bSkippedDrop) { bHasSeenDrop = true; }
 				// [Gemini GEM-R2] New flow order: Choose -> Brief -> Drop (load) -> Launch -> Fly.
 				Move(EGTFlowState::Launch, Events);
 			}
@@ -1221,6 +1231,7 @@ private:
 	GTArcade::FHoldRepeat InitialsHold;    // ARCADE: the repeat of a held up or down on the Debrief's initials (Config.bArcadeInitials)
 	double IdleInputSeconds = 0.0;   // idle autoplay clock, see Tick
 	bool bAttractDemo = false;
+	bool bHasSeenDrop = false;     // once per running game, shared across modes and Wall visits
 	bool bSkipBoardRecord = false;
 	// [Gemini GEM-R2] True while Brief was entered from Debrief crash-retry (mission already loaded; confirming skips Drop straight to Launch).
 	bool bFlyAgainPending = false;

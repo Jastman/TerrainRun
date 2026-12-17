@@ -1187,6 +1187,11 @@ void FGTUIScreenKit::Drop()
 		P.Text(Sub.ToUpper(), EGTUIFont::Mono, 28.0f, FVector2f(62.0f, 882.0f), Label, EGTUIAlign::Left, 0.06f);
 	}
 	EndEnter();
+	if (S.Drop.bCanSkip)
+	{
+		P.Text(CabinetPrompts() ? TEXT("BUTTON 1  SKIP DIVE") : TEXT("A / ENTER  SKIP DIVE"),
+			EGTUIFont::Mono, 24.0f, FVector2f(kDesignWidth - 58.0f, 882.0f), White, EGTUIAlign::Right, 0.06f);
+	}
 }
 
 // ---- 04 Mission brief ------------------------------------------------------------------------------------------------------
