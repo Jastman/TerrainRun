@@ -20,6 +20,7 @@ struct FGTFlightDemand
 	double RudderYaw = 0.0;
 	/** Fixed wing, the player's pull (0..1, the climb stick pulled back): extra load factor for the wing while it is banked, see FAirframeParams::PullExtraLoadFactor. */
 	double PullStick = 0.0;
+	double MultirotorBoost = 0.0;
 };
 
 struct FGTFlightModel
@@ -40,6 +41,7 @@ struct FGTFlightModel
 		/** Multirotor velocity-loop gain and acceleration limits (m/s^2). */
 		double VelocityResponse = 1.5;
 		double MaxLateralAccel = GT::Gravity * 0.85;
+		double MultirotorBoostAccelScale = 1.0;
 		double MaxClimbAccel = 5.0;
 		double MaxDescentAccel = 3.0;
 		/** Fixed-wing coordinated-turn bank limit (rad), heading-to-bank gain and climb-rate limit (m/s). */
@@ -102,10 +104,11 @@ struct FGTFlightModel
 	void Initialize(const FGTVec3& PositionM, const FGTVec3& VelocityMps, const FGTVec3& Up, EAirframe Airframe,
 		const FAirframeParams& Params);
 	/** One fixed 1/120 s step. Returns false if the state went non-finite (the caller must surface that). */
-	bool Step(const FGTVec3& CommandVelocityMps, const FGTVec3& Up, bool bPowered = true, double RudderYaw = 0.0, double PullStick = 0.0);
+	bool Step(const FGTVec3& CommandVelocityMps, const FGTVec3& Up, bool bPowered = true, double RudderYaw = 0.0, double PullStick = 0.0,
+		double MultirotorBoost = 0.0);
 	bool Step(const FGTFlightDemand& Demand, const FGTVec3& Up, bool bPowered = true)
 	{
-		return Step(Demand.VelocityMps, Up, bPowered, Demand.RudderYaw, Demand.PullStick);
+		return Step(Demand.VelocityMps, Up, bPowered, Demand.RudderYaw, Demand.PullStick, Demand.MultirotorBoost);
 	}
 	/** Teleports to PositionM with the current attitude and no velocity (used by recovery logic). */
 	void StopAt(const FGTVec3& PositionM);

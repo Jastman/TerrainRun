@@ -20,7 +20,7 @@ enum class EGTArcadePad : uint8_t { A, B, X, Y, LB, RB, LT, RT };
 
 /** What a button does while flying. Faster and Slower are the fixed wing's boost and brake and the multirotor's climb and descend. Left and Right are the fixed wing's bounded rudder and
  *  the multirotor's turn (or its strafe when the stick turns it: FGTArcadeProfile::bMultirotorStickTurns). */
-enum class EGTArcadeFlight : uint8_t { None, Faster, Slower, Left, Right };
+enum class EGTArcadeFlight : uint8_t { None, Faster, Slower, Left, Right, MultirotorBoost };
 
 struct FGTArcadeProfile
 {
@@ -44,8 +44,8 @@ struct FGTArcadeProfile
 	 *  still gives every cap exactly one of the eight scan inputs. */
 	std::array<EGTArcadePad, 8> MenuButtons = {EGTArcadePad::A, EGTArcadePad::B, EGTArcadePad::X, EGTArcadePad::Y, EGTArcadePad::LB, EGTArcadePad::RB, EGTArcadePad::LT, EGTArcadePad::RT};
 	/** Flight: button 1 is faster (boost, or the multirotor's climb), button 2 slower (brake, or descend), buttons 5 and 6 are left and right (rudder, or the multirotor's turn).
-	 *  Button 4 changes the view through its menu role (Y); the rest do nothing in flight. Which caps these are on the panel is NOT known yet. */
-	std::array<EGTArcadeFlight, 8> FlightButtons = {EGTArcadeFlight::Faster, EGTArcadeFlight::Slower, EGTArcadeFlight::None, EGTArcadeFlight::None,
+	 *  Button 3 boosts multirotors only; button 4 changes the view through its menu role (Y). */
+	std::array<EGTArcadeFlight, 8> FlightButtons = {EGTArcadeFlight::Faster, EGTArcadeFlight::Slower, EGTArcadeFlight::MultirotorBoost, EGTArcadeFlight::None,
 		EGTArcadeFlight::Left, EGTArcadeFlight::Right, EGTArcadeFlight::None, EGTArcadeFlight::None};
 };
 

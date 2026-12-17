@@ -59,7 +59,7 @@ namespace
 		return !In.bConfirm && !In.bAnyButton && !In.bStartPress && In.MoveX == 0 && In.MoveY == 0 && !In.bToggleFloor && !In.bToggleCamera && !In.bCycleLens && !In.bReplayPlayPause
 			&& !In.bReplayRate && In.ReplayScrub == 0 && !In.bBack && !In.bOpenSettings && In.AcqPressMask == 0 && In.InitialsHoldY == 0 && !In.bAttractInterrupt;
 	}
-	bool GTAIPilotZero(const FGTPilotInput& P) { return P.Forward == 0.0 && P.Right == 0.0 && P.Climb == 0.0 && P.Yaw == 0.0 && P.LookX == 0.0 && P.LookY == 0.0; }
+	bool GTAIPilotZero(const FGTPilotInput& P) { return P.Forward == 0.0 && P.Right == 0.0 && P.Climb == 0.0 && P.Yaw == 0.0 && P.LookX == 0.0 && P.LookY == 0.0 && !P.bMultirotorBoost; }
 
 	/** Holds a raw state for a number of 60 Hz frames; the last pilot input. */
 	FGTPilotInput GTAIFly(FGTFlightInputMapper& M, const FGTRawInput& Raw, bool bFixedWing, int Frames)
@@ -589,10 +589,10 @@ GT_TEST(arcade_input_flight_buttons_follow_the_aircraft_kind)
 		GT_CHECK_NEAR(In.Right, 0.0, 1e-12);                                                                  // the rudder does not bank
 		GT_CHECK_NEAR(GTAIFly(W, GTAICab({GTAIButton(Side, 6)}), true, 60).Yaw, 1.0, 1e-12);
 		GT_CHECK_NEAR(GTAIFly(W, GTAICab({GTAIButton(Side, 5)}), true, 60).Yaw, -1.0, 1e-12);
-		// Buttons 3, 4, 7 and 8 fly nothing (4 is the view, through the flow mapper).
+		// Buttons 4, 7 and 8 fly nothing (4 is the view, through the flow mapper).
 		FGTFlightInputMapper Quiet;
 		GT_CHECK(GTAIPilotZero(GTAIFly(Quiet, GTAICab({GTAIButton(Side, 3), GTAIButton(Side, 4), GTAIButton(Side, 7), GTAIButton(Side, 8), GTAIStart(Side), GTAICoin(Side)}), true, 60)));
-		GT_CHECK(GTAIPilotZero(GTAIFly(Quiet, GTAICab({GTAIButton(Side, 3), GTAIButton(Side, 4), GTAIButton(Side, 7), GTAIButton(Side, 8), GTAIStart(Side), GTAICoin(Side)}), false, 60)));
+		GT_CHECK(GTAIPilotZero(GTAIFly(Quiet, GTAICab({GTAIButton(Side, 4), GTAIButton(Side, 7), GTAIButton(Side, 8), GTAIStart(Side), GTAICoin(Side)}), false, 60)));
 		// Multirotor: the stick moves and strafes (forward is never inverted), buttons 1 and 2 climb and descend, buttons 5 and 6 turn. All ramped.
 		FGTFlightInputMapper R;
 		In = GTAIFly(R, GTAICab({GTAIStick(Side, GTArcade::SideUp)}), false, 60);
@@ -610,7 +610,8 @@ GT_TEST(arcade_input_flight_buttons_follow_the_aircraft_kind)
 		GT_CHECK_NEAR(GTAIFly(Turn, GTAICab({GTAIButton(Side, 6)}), false, 60).Yaw, 1.0, 1e-12);
 		GT_CHECK_NEAR(GTAIFly(Turn, GTAICab({GTAIButton(Side, 5)}), false, 60).Yaw, -1.0, 1e-12);
 	}
-	// The other multirotor scheme (an open decision): the stick's left and right turn, and buttons 5 and 6 strafe.
+
+	// With the alternate layout the stick turns and buttons 5 and 6 strafe.
 	FGTAIProfileGuard Guard;
 	GTArcade::Profile().bMultirotorStickTurns = true;
 	FGTFlightInputMapper M;
@@ -618,10 +619,35 @@ GT_TEST(arcade_input_flight_buttons_follow_the_aircraft_kind)
 	GT_CHECK_NEAR(In.Yaw, 1.0, 1e-12); GT_CHECK_NEAR(In.Right, 0.0, 1e-12);
 	In = GTAIFly(M, GTAICab({C::ArcP1B5}), false, 60);
 	GT_CHECK_NEAR(In.Right, -1.0, 1e-12); GT_CHECK_NEAR(In.Yaw, 0.0, 1e-12);
-	// The wing is not touched by that option.
 	FGTFlightInputMapper W;
 	In = GTAIFly(W, GTAICab({C::ArcP1Right}), true, 60);
 	GT_CHECK_NEAR(In.Right, 1.0, 1e-12); GT_CHECK_NEAR(In.Yaw, 0.0, 1e-12);
+}
+
+GT_TEST(arcade_input_multirotor_boost_is_held_and_independent_of_lift)
+{
+	for (int Side = 0; Side < 2; ++Side)
+	{
+		FGTFlightInputMapper Mapper;
+		Mapper.ArcadePlayer = Side;
+		const FGTRawInput Held = GTAICab({GTAIButton(Side, 3), GTAIButton(Side, 1), GTAIStick(Side, GTArcade::SideUp)});
+		const FGTPilotInput In = GTAIFly(Mapper, Held, false, 60);
+		GT_CHECK(In.bMultirotorBoost && In.Forward > 0.9 && In.Climb > 0.9);
+		GT_CHECK(!Mapper.Update(GTAICab({GTAIButton(1 - Side, 3)}), false, kAIDt).bMultirotorBoost);
+		const FGTPilotInput Wing = Mapper.Update(GTAICab({GTAIButton(Side, 3)}), true, kAIDt);
+		GT_CHECK(!Wing.bMultirotorBoost);
+	}
+	for (C Boost : {C::KeyX, C::PadX})
+	{
+		FGTFlightInputMapper Mapper;
+		FGTRawInput Raw;
+		Raw.Set(Boost, true);
+		Raw.LeftTrigger = 1.0;
+		const FGTPilotInput In = Mapper.Update(Raw, false, kAIDt);
+		GT_CHECK(In.bMultirotorBoost && In.Climb < -0.9 && In.Forward == 0.0);
+		Raw.Set(Boost, false);
+		GT_CHECK(!Mapper.Update(Raw, false, kAIDt).bMultirotorBoost);
+	}
 }
 
 GT_TEST(arcade_input_cabinet_stick_flies_petrel_inside_the_fixed_wing_rules)

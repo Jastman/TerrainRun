@@ -760,7 +760,8 @@ void FGTUIScreenKit::DrawGamepadCard(FVector2f Pos, EGTAircraftId Aircraft)
 	for (const FGamepadCircle& Circle : GamepadCircles())
 	{
 		const bool bRing = Circle.Role == "LS_OUTER" || Circle.Role == "RS_OUTER";
-		const bool bFill = Circle.Role == "LS" || Circle.Role == "RS" || Circle.Role == "Y";   // the lit controls get a soft amber fill
+		const bool bFill = Circle.Role == "LS" || Circle.Role == "RS" || Circle.Role == "Y" ||
+			(Circle.Role == "X" && GTGetAircraftSpec(Aircraft).HasMultirotorBoost());
 		const bool bLit = bRing || bFill;
 		if (bFill) { P.Dot(At(Circle.X, Circle.Y), Circle.R, Soft); }
 		P.Circle(At(Circle.X, Circle.Y), Circle.R, bLit ? Amber : Faint, bLit ? 3.0f : 2.0f, Circle.R > 20.0f ? 56 : 32);

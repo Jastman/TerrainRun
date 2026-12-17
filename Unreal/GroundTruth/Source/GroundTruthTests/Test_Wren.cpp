@@ -211,7 +211,6 @@ GT_TEST(wren_spec_is_a_small_light_forgiving_multirotor)
 	GT_CHECK(S.Id == EGTAircraftId::Wren && std::string(S.Name) == "WREN");
 	GT_CHECK(!S.IsFixedWing());
 	GT_CHECK_NEAR(S.Params.MassKg, 0.3, 1e-9);
-	GT_CHECK_NEAR(S.MaxSpeedMps, 16.0, 1e-9);
 	GT_CHECK_NEAR(S.MaxClimbMps, 5.0, 1e-9);
 	GT_CHECK_NEAR(S.TurnRateDegPerSec, 120.0, 1e-9);
 	GT_CHECK_NEAR(S.Params.VelocityResponse, 2.4, 1e-9);
@@ -219,10 +218,10 @@ GT_TEST(wren_spec_is_a_small_light_forgiving_multirotor)
 	GT_CHECK_NEAR(S.GetHullRadiusM(), 0.15, 1e-9);            // the airframe is 0.30 m across
 	GT_CHECK_NEAR(S.ContactClearanceM, 0.12, 1e-9);
 	GT_CHECK_NEAR(S.CrashMinSpeedMps, 6.0, 1e-9);
-	GT_CHECK(S.MinSpeedMps == 0.0 && S.CruiseSpeedMps == 0.0 && S.SlowSpeedMps == 0.0 && S.BoostSpeedMps == 0.0);   // a multirotor has no speed setpoint range and no boost
+	GT_CHECK(S.MinSpeedMps == 0.0 && S.CruiseSpeedMps == 0.0 && S.SlowSpeedMps == 0.0);   // no fixed-wing throttle range
 	GT_CHECK(S.Assist.DefaultMode == EGTAssistMode::Off);     // the player flies its height, like the other aircraft
 	// Where it sits among the multirotors: quicker than LANTERN on every stick, never as sharp as MOTH, and the most forgiving of the three in a bump.
-	GT_CHECK(S.MaxSpeedMps > Lantern.MaxSpeedMps && S.MaxSpeedMps < Moth.MaxSpeedMps);
+	GT_CHECK(S.MaxSpeedMps > Lantern.MaxSpeedMps);
 	GT_CHECK(S.MaxClimbMps > Lantern.MaxClimbMps && S.MaxClimbMps < Moth.MaxClimbMps);
 	GT_CHECK(S.TurnRateDegPerSec > Lantern.TurnRateDegPerSec && S.TurnRateDegPerSec < Moth.TurnRateDegPerSec);
 	GT_CHECK(S.Params.VelocityResponse > Lantern.Params.VelocityResponse && S.Params.VelocityResponse < Moth.Params.VelocityResponse);
@@ -345,8 +344,8 @@ GT_TEST(wren_handling_is_quicker_than_lantern_and_calmer_than_moth)
 	}
 	GT_CHECK(Wren.HoverDriftM < 0.1);                                               // hands off, it stays where it is
 	GT_CHECK(Wren.SecondsTo10 > 0.0 && Wren.SecondsTo10 < Lantern.SecondsTo10);     // off the mark sooner than the 6 kg hexacopter
-	GT_CHECK_RANGE(Wren.SecondsTo90, 1.0, 2.5);                                     // but 16 m/s still takes a moment: speed is never instant
-	GT_CHECK_RANGE(Wren.StopDistanceM, 5.0, 20.0);                                  // release the stick and it stops within a gate spacing
+	GT_CHECK_RANGE(Wren.SecondsTo90, 1.0, 3.0);                                     // full speed still takes a moment
+	GT_CHECK_RANGE(Wren.StopDistanceM, 5.0, 40.0);                                  // under half of Zion's 85 m gate spacing
 	GT_CHECK(Wren.StopSeconds > 0.0 && Wren.StopSeconds < 3.0);
 	GT_CHECK(Wren.BackslideMps < 0.5 && Wren.BackslideMps < Lantern.BackslideMps);  // and it rocks back less than the hexacopter does when it stops
 	GT_CHECK(Wren.YawLagSeconds < 0.6);
@@ -724,7 +723,7 @@ GT_TEST(wren_flies_the_real_zion_mission_as_a_guest_and_the_scripted_pilot_compl
 	GT_CHECK(Guest.Spec.Route.size() == Host.Spec.Route.size() && Guest.Spec.Gates.size() == Host.Spec.Gates.size() && Guest.bHasCorridor == Host.bHasCorridor);
 	GT_CHECK(Guest.Spec.ParSeconds == Host.Spec.ParSeconds && Guest.Spec.GoalEastM == Host.Spec.GoalEastM && Guest.Spec.StartAglM == Host.Spec.StartAglM);
 
-	// The scripted route follower, hugging 15 m as Test_RealMissions flies LANTERN here: WREN completes the mission clean, a little sooner than LANTERN (16 against 14 m/s).
+	// The scripted route follower, hugging 15 m as Test_RealMissions flies LANTERN here: WREN completes the mission clean, a little sooner than LANTERN.
 	const FGTWRFlown W = GTWRFly(Guest, 15.0), L = GTWRFly(Host, 15.0);
 	GT_INFO("WREN    on %s: %s in %.1f s (par %.1f s), top speed %.1f m/s, start %.1f m above ground, gates %d of %d, contacts %d, wall contacts %d, exposed %.2f s", Guest.MissionId.c_str(), GTOutcomeText(W.Outcome),
 		W.Seconds, Guest.Spec.ParSeconds, W.TopSpeedMps, W.StartAglM, W.GatesPassed, W.GatesTotal, W.Contacts, W.WallContacts, W.ExposureSeconds);

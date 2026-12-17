@@ -2428,6 +2428,7 @@ void AGTFlowDirector::FillLiveFor(FGTLiveFlight& L, const FGTFlightRun& R, const
 	else
 	{
 		L.Prompts = {"Move & strafe: left stick", "Turn & look: right stick", "Up & down: RT LT", "Glance: LB RB"};
+		if (GTGetAircraftSpec(M.Spec.Aircraft).HasMultirotorBoost()) { L.Prompts.push_back("Hold X to boost"); }
 	}
 }
 
@@ -2571,7 +2572,7 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 			PilotConfig.Ceiling = Pawn->GetFloorQuery();          // and under the radar ceiling it reads from the mission floor
 			if (FParse::Param(FCommandLine::Get(), TEXT("GTAutopilotSeen"))) { PilotConfig.Ceiling = nullptr; }
 			if (FParse::Param(FCommandLine::Get(), TEXT("GTAutopilotNoGates"))) { PilotConfig.bFlyGates = false; }   // capture only (gt-radar 2026-11-12): the gate line-up holds gate height and overrides -GTAutopilotHug; this lets the hug height fly so a SEEN frame can be captured   // review runs (gt-hud 2026-11-10): ignore the ceiling so the scripted pilot is SEEN and the radar warning, lock ring and cues appear (use with -GTAutopilotHug=<m above ground>)
-			GTArcade::TuneRoutePilotFor(Spec.Aircraft, PilotConfig);   // ARCADE: ANTIPODE's route is flown at its designed height, at cruise at most (Arcade/GTArcadeNightjar.h)
+			GTArcade::TuneRoutePilotFor(Spec.Aircraft, PilotConfig);
 			AutoPilotPilot = MakeUnique<FGTRoutePilot>(Spec.Route, PilotConfig);
 			Pawn->SetInputSource(AutoPilotPilot.Get());
 			StartGoalDistanceM = std::max(1.0, std::hypot(Spec.GoalEastM - Spec.StartEastM, Spec.GoalNorthM - Spec.StartNorthM));

@@ -70,10 +70,10 @@ struct FGTAircraftSpec
 	double MaxSpeedMps = 0.0;
 	/** Fixed wing, the player's trigger range (2026-11-10, FLIGHT.md "Speed range"): no trigger flies CruiseSpeedMps; the right trigger held fully
 	 *  flies BoostSpeedMps, the left trigger held fully SlowSpeedMps; release returns to cruise. Both lie inside [MinSpeedMps, MaxSpeedMps], and the
-	 *  slow end stays well above the stall (a fixed wing never hovers). Zero = not set (multirotors: the triggers climb and descend). */
+	 *  slow end stays well above the stall (a fixed wing never hovers). For a multirotor, BoostSpeedMps is the boosted horizontal speed. */
 	double SlowSpeedMps = 0.0;
 	double BoostSpeedMps = 0.0;
-	/** Fixed wing boost energy (2026-11-28, Flight/GTBoost.h): seconds of full boost from a full bar, and seconds to refill it from empty. When the bar empties
+	/** Boost energy (Flight/GTBoost.h): seconds of full boost from a full bar, and seconds to refill it from empty. When the bar empties
 	 *  the boost locks until it is full again. BoostSeconds 0 = unlimited (the old behaviour). */
 	double BoostSeconds = 0.0;
 	double BoostRefillSeconds = 0.0;
@@ -132,6 +132,7 @@ struct FGTAircraftSpec
 	FGTAssistProfile Assist;
 
 	bool IsFixedWing() const { return Kind == FGTFlightModel::EAirframe::FixedWing; }
+	bool HasMultirotorBoost() const { return !IsFixedWing() && BoostSpeedMps > MaxSpeedMps; }
 	/** [Gemini GEM-FLIGHT] Returns Params synced with the top-level fixed-wing cruise, boost thrust, airbrake drag and rudder yaw fields. */
 	FGTFlightModel::FAirframeParams EffectiveParams() const
 	{

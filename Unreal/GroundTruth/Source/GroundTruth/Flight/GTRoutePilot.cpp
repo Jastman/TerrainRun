@@ -176,7 +176,9 @@ FGTPilotInput FGTRoutePilot::GetInput(const FGTFlightRun& Run)
 		In.Yaw = GT::Clamp(Error * 3.0, -1.0, 1.0);
 		// Slow down for sharp turns so the hex can pick its way through; it may hover while it turns.
 		const double Align = std::max(0.0, std::cos(std::min(std::fabs(Error), GT::HalfPi)));
-		In.Forward = GT::Clamp(Config.SpeedFraction * (SpeedTarget / Spec.MaxSpeedMps) * Align, 0.0, 1.0);
+		double Pace = Config.SpeedFraction * SpeedTarget;
+		if (Config.MultirotorPaceCapMps > 0.0) { Pace = std::min(Pace, Config.MultirotorPaceCapMps); }
+		In.Forward = GT::Clamp(Pace / Spec.MaxSpeedMps * Align, 0.0, 1.0);
 	}
 	// A pilot that knows the ceiling: the lowest floor over the next few seconds of track, minus a margin (infinity without a floor query).
 	double CeilingCap = std::numeric_limits<double>::infinity();

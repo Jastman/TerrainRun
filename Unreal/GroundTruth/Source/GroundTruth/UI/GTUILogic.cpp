@@ -217,9 +217,10 @@ namespace GTUI
 	std::vector<FPrompt> FlyPrompts(EGTAircraftId Aircraft, const std::vector<std::string>& LiveLabels)
 	{
 		(void)LiveLabels;
+		const bool bMultiBoost = GTGetAircraftSpec(Aircraft).HasMultirotorBoost();
 		if (GCabinetPrompts)
 		{
-			// ARCADE cabinet: the stick and the flight buttons of the profile (button 1 faster, 2 slower, 5 and 6 left and right, 4 the view). One row per button, so every cap says its own word.
+			// ARCADE cabinet: one row per mapped flight button.
 			const FGTArcadeProfile& Pr = GTArcade::Profile();
 			const std::string Faster = CabinetButton(GTArcade::ButtonForFlight(Pr, EGTArcadeFlight::Faster));
 			const std::string Slower = CabinetButton(GTArcade::ButtonForFlight(Pr, EGTArcadeFlight::Slower));
@@ -232,6 +233,7 @@ namespace GTUI
 			Add("STICK", bMulti ? (Pr.bMultirotorStickTurns ? "Turn" : "Move & strafe") : "Steer & pitch");
 			Add(Faster, bMulti ? "Up" : "Boost");
 			Add(Slower, bMulti ? "Down" : "Brake");
+			if (bMultiBoost) { Add(CabinetButton(GTArcade::ButtonForFlight(Pr, EGTArcadeFlight::MultirotorBoost)), "Hold to boost"); }
 			Add(Left, bMulti ? (Pr.bMultirotorStickTurns ? "Strafe left" : "Turn left") : "Rudder left");
 			Add(Right, bMulti ? (Pr.bMultirotorStickTurns ? "Strafe right" : "Turn right") : "Rudder right");
 			Add(View, "Camera view");
@@ -240,13 +242,15 @@ namespace GTUI
 		// [Gemini GEM-UI] Synced to new Ace Combat / Xbox control scheme (LS flies/moves, RS looks/turns, LB/RB rudder or glance, RT/LT boost/brake or up/down).
 		if (IsMultirotor(Aircraft))
 		{
-			return {
+			std::vector<FPrompt> Out = {
 				{ "LS", "WASD", "Move & strafe", "WASD or arrows" },
 				{ "RS", "Q E", "Turn & look", "Q E turn", "Turn" },
 				{ "RT LT", "SPACE CTRL", "Up & down", "Space up, Ctrl down" },
 				{ "LB RB", "IJKL", "Glance", "I J K L look", "Look" },
 				{ "Y", "V", "Camera view", "V key" }
 			};
+			if (bMultiBoost) { Out.insert(Out.begin() + 3, FPrompt{ "X", "X", "Hold to boost", "Hold X" }); }
+			return Out;
 		}
 		return {
 			{ "LS", "WASD", "Steer & pitch", "WASD or arrows" },
@@ -956,6 +960,7 @@ namespace GTUI
 		Out.push_back(Make("RT", false, 20.0f, 286.5f, 8.5f, bMulti ? "UP" : "BOOST"));
 		Out.push_back(Make("RB", false, 56.0f, 253.0f, 8.5f, bMulti ? "LOOK" : "RUDDER"));
 		Out.push_back(Make("Y", false, 92.0f, 272.6f, 44.6f, "CAMERA"));
+		if (GTGetAircraftSpec(Aircraft).HasMultirotorBoost()) { Out.push_back(Make("X", false, 140.0f, 248.6f, 68.6f, "BOOST")); }
 		Out.push_back(Make("RS", false, 190.0f, 227.6f, 123.7f, bMulti ? "TURN" : "LOOK"));
 		return Out;
 	}

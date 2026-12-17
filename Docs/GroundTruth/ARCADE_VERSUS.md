@@ -11,7 +11,7 @@ Original status: DRAFT 2026-12-09. Supersedes the split-screen plan in ARCADE.md
 - Each pilot sees the other as a **ghost** (translucent aircraft + distance chip), so there is no collision between them and nothing to sync.
 - **Score** = gate points (existing `GTGates` scoring, tier-scaled) + **FIRST bonus**: whoever clears gate k first gets +`kFirstBonus` (start 100, untuned). Power-up cash adds as in 1P. Higher round score wins; tie = lower elapsed time at the last gate.
 - **Best of three rounds**; round winners get a pip; first to 2 wins the match. After the match **Start = rematch** (same mission, same aircraft), idle 90 s returns to attract. Per-player difficulty (handicap) stays as ARCADE.md item 7.
-- **Controls per player** (existing side fold): stick + A faster/up, B slower/down, D view, E left, F right; ball unused in flight.
+- **Controls per player** (existing side fold): stick + A faster/up, B slower/down, hold C while moving to boost (LANTERN and WREN only), D view, E left, F right; ball unused in flight.
 - **Sabotage power-ups** (new `EKind` values next to Boost/Double/Cash; Versus layout only): `Squeeze` (opponent's next 3 gates shrink x0.7 for 8 s), `Jam` (opponent's HUD readouts scramble 5 s; gate chevrons stay, so it stays fair), `Cloak` (hide my ghost from the opponent 6 s). Each pickup is **opponent-targeted**, picked up by me, applied to them. Boost/Double/Cash stay self-targeted.
 
 ## 2. What exists / what is missing

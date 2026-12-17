@@ -7,7 +7,7 @@
 // already understands, and then runs unchanged:
 //   menus and the finale scan   stick -> the D-pad; buttons 1..8 -> A B X Y LB RB LT RT (FGTArcadeProfile::MenuButtons); Start and coin are not menu actions
 //   flight, fixed wing          stick -> the arrow keys (the ramped digital path), yoke pitch by default; Faster / Slower -> the speed keys; Left / Right -> the bounded rudder
-//   flight, multirotor          stick -> forward, back and strafe; Faster / Slower -> climb and descend; Left / Right -> turn (or the other way round: bMultirotorStickTurns)
+//   flight, multirotor          stick -> forward, back and strafe; Faster / Slower -> climb and descend; MultirotorBoost -> X; Left / Right -> turn (or strafe)
 // So every rule the booth's mappers already keep (edges not repeats, the guard times, one scan press per push, the ramp, no instant anything) holds for the cabinet too, per side.
 // The admin buttons are never translated: alone they do nothing, together for 2 s they are the staff exit (FGTQuitGuard).
 //
@@ -157,6 +157,7 @@ namespace GTArcade
 				case EGTArcadeFlight::Slower: bSlower = true; break;
 				case EGTArcadeFlight::Left: bRoleLeft = true; break;
 				case EGTArcadeFlight::Right: bRoleRight = true; break;
+				case EGTArcadeFlight::MultirotorBoost: if (!bFixedWing) { Scratch.Set(C::KeyX, true); } break;
 				case EGTArcadeFlight::None: break;
 				}
 			}

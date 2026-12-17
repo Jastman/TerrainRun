@@ -269,6 +269,7 @@ public:
 	 *   RS-Y, I/K                                             camera pitch glance (tilt up/down)
 	 *   LB / RB, J/L                                          camera horizontal glance (ramped)
 	 *   RT / LT, Space/Shift & Ctrl                           climb up / descend down
+	 *   X                                                    hold to boost horizontal movement
 	 * Both sticks pass through a 2D scaled radial deadzone (StickDeadZone = 0.12, expo 1.5, tiny cardinal snap inside R < 0.22).
 	 */
 	FGTPilotInput Update(const FGTRawInput& Device, bool bFixedWing, double DeltaSeconds)
@@ -336,6 +337,7 @@ public:
 			const double SmoothYaw = (RX < 0.0 ? -1.0 : 1.0) * std::pow(std::fabs(RX), 1.35);
 			In.Yaw = Clamp(SmoothYaw + KeyYaw);
 			In.Climb = Clamp(RT - LT + KeyClimb);
+			In.bMultirotorBoost = Raw.IsDown(C::PadX) || Raw.IsDown(C::KeyX);
 			In.LookX = Clamp(KeyLookX);
 			// [Gemini GEM-28] Prevent accidental vertical camera tilt when yawing with RS-X on multirotor; require intentional up/down push on RS-Y.
 			const double LookYStick = (std::fabs(RY) > std::fabs(RX) * 0.85 && std::fabs(RY) > 0.25) ? RY : 0.0;

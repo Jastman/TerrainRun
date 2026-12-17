@@ -1303,6 +1303,26 @@ GT_TEST(ui_point_deltas_fade_in_then_out_and_are_gone_after_one_second)
 	Pop.Kind = EGTScorePopKind::ComboLost; GT_CHECK(ScoreDeltaIsLoss(Pop));
 }
 
+GT_TEST(ui_copter_boost_prompts_match_the_cabinet_keyboard_and_gamepad)
+{
+	using namespace GTUI;
+	for (EGTAircraftId Id : {EGTAircraftId::Lantern, EGTAircraftId::Wren, EGTAircraftId::Moth, EGTAircraftId::Petrel})
+	{
+		const bool bBoost = Id == EGTAircraftId::Lantern || Id == EGTAircraftId::Wren;
+		for (bool bCabinet : {false, true})
+		{
+			SetCabinetPrompts(bCabinet);
+			const auto Prompts = FlyPrompts(Id, {});
+			SetCabinetPrompts(false);
+			const auto Match = std::find_if(Prompts.begin(), Prompts.end(), [](const FPrompt& P) { return P.Label == "Hold to boost"; });
+			GT_CHECK((Match != Prompts.end()) == bBoost);
+			if (Match != Prompts.end()) { GT_CHECK(Match->Glyph == (bCabinet ? "C" : "X") && Match->KeyGlyph == Match->Glyph); }
+		}
+		const auto Calls = GamepadCallouts(Id);
+		GT_CHECK(std::any_of(Calls.begin(), Calls.end(), [](const FGamepadCallout& C) { return C.Control == "X" && C.Label == "BOOST"; }) == bBoost);
+	}
+}
+
 GT_TEST(ui_gamepad_card_outline_is_a_symmetric_controller_and_each_callout_is_one_word)
 {
 	using namespace GTUI;
@@ -1322,7 +1342,7 @@ GT_TEST(ui_gamepad_card_outline_is_a_symmetric_controller_and_each_callout_is_on
 	for (EGTAircraftId Aircraft : {EGTAircraftId::Lantern, EGTAircraftId::Petrel})
 	{
 		const std::vector<FGamepadCallout> Calls = GamepadCallouts(Aircraft);
-		GT_CHECK_EQ(Calls.size(), 7);                                                     // LT LB LS RT RB Y RS
+		GT_CHECK_EQ(Calls.size(), Aircraft == EGTAircraftId::Lantern ? 8u : 7u);
 		float LastLeft = -1e9f, LastRight = -1e9f;
 		for (const FGamepadCallout& C : Calls)
 		{
@@ -1349,7 +1369,7 @@ GT_TEST(ui_gamepad_card_outline_is_a_symmetric_controller_and_each_callout_is_on
 		const std::vector<FGamepadCallout> Calls = GamepadCallouts(EGTAircraftId::Lantern);
 		for (const FGamepadCallout& C : Calls)
 		{
-			if (C.Control == "LS" || C.Control == "RS" || C.Control == "Y")
+			if (C.Control == "LS" || C.Control == "RS" || C.Control == "Y" || C.Control == "X")
 			{
 				const FGamepadCircle Ring = CircleOf(C.Control.c_str());
 				GT_CHECK(Ring.R > 5.0f && std::hypot(C.Anchor.X - Ring.X, C.Anchor.Y - Ring.Y) < 0.5f);

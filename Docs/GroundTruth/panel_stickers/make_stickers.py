@@ -14,7 +14,7 @@ ctext((W // 2, mm(20)), "Print at 100% (no 'fit to page'). Cut on the thin grey 
 # --- button discs: 3 rows of A-H (P1, P2, spares). 24 mm discs.
 used = set("ABCDEF"); dia = mm(21); gap = mm(3)
 x0 = (W - (8 * dia + 7 * gap)) // 2
-rows = [("PLAYER ONE", "ABCDEFGH"), ("PLAYER TWO", "ABCDEFGH"), ("SPARES", "ABDEFABD")]
+rows = [("PLAYER ONE", "ABCDEFGH"), ("PLAYER TWO", "ABCDEFGH"), ("SPARES", "ABCDEFAC")]
 y = mm(30)
 for name, letters in rows:
     d.text((x0, y), name, font=font(mm(3.4)), fill=GREY, anchor="ls")
@@ -36,7 +36,7 @@ def plate(x, y, w, h, title, lines):
         ctext((x + mm(6.8), yy), k, font(mm(4.2)), DARK)
         d.text((x + mm(12.5), yy), t, font=font(mm(4.6)), fill="white", anchor="lm")
     return h
-lines = [("A", "BOOST  /  UP"), ("B", "BRAKE  /  DOWN"), ("C", "FLIP PITCH  (briefing)"), ("D", "CAMERA VIEW"), ("E", "LEFT  (rudder / turn)"), ("F", "RIGHT  (rudder / turn)")]
+lines = [("A", "BOOST  /  UP"), ("B", "BRAKE  /  DOWN"), ("C", "COPTER BOOST / FLIP PITCH"), ("D", "CAMERA VIEW"), ("E", "LEFT  (rudder / turn)"), ("F", "RIGHT  (rudder / turn)")]
 pw, ph = mm(84), mm(54)
 plate((W // 2 - pw - mm(6)), y, pw, ph, "PLAYER ONE", lines)
 plate((W // 2 + mm(6)), y, pw, ph, "PLAYER TWO", lines)
@@ -57,6 +57,6 @@ pill(sx, y, pw2, ph2, "COIN", "insert credit")
 pill(sx + pw2 + mm(8), y, pw2, ph2, "START", "begin / confirm")
 pill(sx + 2 * (pw2 + mm(8)), y, pw2, ph2, "SELECT", "(optional)")
 ctext((W // 2, H - mm(18)), "Planes default: pull back (Down) to climb, push forward (Up) to dive. C on the briefing reverses pitch.", font(mm(3.6), False), GREY)
-ctext((W // 2, H - mm(12)), "Helicopters / drones: A = UP, B = DOWN.   Planes: A = BOOST, B = BRAKE.   G, H are spare.", font(mm(3.6), False), GREY)
+ctext((W // 2, H - mm(12)), "Copters: A = UP, B = DOWN, hold C while moving to boost.   Planes: A = BOOST, B = BRAKE.   G, H are spare.", font(mm(3.6), False), GREY)
 img.save("Docs/GroundTruth/panel_stickers/arcade_panel_labels.png", dpi=(DPI, DPI))
 img.save("Docs/GroundTruth/panel_stickers/arcade_panel_labels.pdf", resolution=DPI)

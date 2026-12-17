@@ -22,13 +22,11 @@ namespace GTArcade
 	 *  (the snow's exposure, the fog) for it. */
 	inline constexpr const char* kNightjarMissionId = "real_nightjar_lauterbrunnen";
 
-	/** The scripted route pilot's settings for an aircraft (the unattended autopilot and the attract flight). Every other aircraft keeps the caller's: the booth's pilot hugs
-	 *  the ground 20 m up, under the radar floor, at 1.5 x cruise. ANTIPODE's route is laid at flight height with the gates on it, so its pilot holds the gates' heights (no hug),
-	 *  ignores the radar ceiling (it would push a 400 m/s aircraft down at the valley floor) and flies at cruise at most (1.5 x would be the 600 m/s limit: the route's 3.4 km
-	 *  arcs need the turn the aircraft has at 400). Flight lab, 2026-12-07: with these the pilot completes the route through all 17 gates in 131.6 s (par 139.7 s); with the
-	 *  booth's own settings it hit the ground. */
+	/** The unattended pilot keeps the copters at the original course pace; flat out it misses Zion's gates.
+	 *  ANTIPODE's route is laid at flight height, so it follows the gates instead of hugging terrain and stays at or below cruise for the turns. */
 	inline void TuneRoutePilotFor(EGTAircraftId Aircraft, FGTRoutePilotConfig& Config)
 	{
+		if (GTGetAircraftSpec(Aircraft).HasMultirotorBoost()) { Config.MultirotorPaceCapMps = 14.0; }
 		if (Aircraft != EGTAircraftId::Nightjar) { return; }
 		Config.PreferredAglM = 0.0;
 		Config.Ceiling = nullptr;
