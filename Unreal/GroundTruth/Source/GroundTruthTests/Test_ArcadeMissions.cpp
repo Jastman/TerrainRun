@@ -7,7 +7,10 @@
 #include <string>
 #include <vector>
 
+#include "Arcade/GTArcadeGuest.h"
 #include "Arcade/GTArcadeMissions.h"
+#include "Arcade/GTArcadeNightjar.h"
+#include "Arcade/GTArcadeVersus.h"
 #include "Flight/GTFlightRun.h"
 #include "Flight/GTRoutePilot.h"
 #include "GTTestHarness.h"
@@ -19,7 +22,7 @@ namespace
 	std::string GTAMRoot()
 	{
 		std::string Here = __FILE__;
-		const size_t Slash = Here.find_last_of('/');
+		const size_t Slash = Here.find_last_of("/\\");
 		return (Slash == std::string::npos ? std::string(".") : Here.substr(0, Slash)) + "/../..";
 	}
 
@@ -217,6 +220,80 @@ GT_TEST(arcade_missions_overlay_replaces_the_booth_entries_in_place_and_only_tho
 	GT_CHECK_MSG(GTLoadGreyboxMission(BoothText, GTAMReader(), "PETREL", "vr_petrel_kauai_waimea", M, Error), "%s", Error.c_str());
 	GT_CHECK(GTAMRouteLength(M.Spec.Route) < 1500.0);
 	GT_CHECK(M.Spec.Checkpoints.empty() && M.Spec.ClockSeconds == 0.0);
+}
+
+GT_TEST(arcade_missions_neutral_launch_has_clearance_for_both_pilots)
+{
+	FGTAMOverlay Overlay;
+	GT_CHECK_MSG(Overlay.bOk, "%s", Overlay.Error.c_str());
+	const std::string Config = GTAMText("Config/missions.json");
+	std::vector<FGTMissionListing> Missions;
+	std::string Error;
+	if (!GTListGreyboxMissions(Config, Missions, Error))
+	{
+		GT_CHECK_MSG(false, "%s", Error.c_str());
+		return;
+	}
+	const auto Check = [&](const char* Aircraft, const char* Id)
+	{
+		FGTGreyboxMission M;
+		std::string LoadError;
+		if (!GTLoadGreyboxMission(Config, GTAMReader(), Aircraft, Id, M, LoadError))
+		{
+			GT_CHECK_MSG(false, "%s: %s", Id, LoadError.c_str());
+			return;
+		}
+		GTArcade::ApplyGuestAircraft(Aircraft, M.MissionId, M.Spec.Aircraft, M.AircraftTuning, M.bHasAircraftTuning);
+		GT_CHECK_MSG(std::string(GTAircraftName(M.Spec.Aircraft)) == Aircraft, "%s: expected %s at launch", Id, Aircraft);
+		FGTGridGroundQuery Ground(&M.Ground);
+		FGTMissionSpec Spec = M.Spec;
+		Spec.bCrashOnImpact = true;
+		Spec.bSkim = true;
+		const FGTAircraftSpec* Override = M.GetSpecOverride();
+		const auto& Plane = Override ? *Override : GTGetAircraftSpec(Spec.Aircraft);
+		for (int Pilot = 0; Pilot < 2; ++Pilot)
+		{
+			if (Pilot == 1)
+			{
+				const FGTVec3 Offset = GTArcade::Versus::StartRight(Spec.StartHeadingRadians)
+					* GTArcade::Versus::StartSpacingM(Plane.GetHullRadiusM());
+				Spec.StartEastM += Offset.X;
+				Spec.StartNorthM += Offset.Y;
+			}
+			FGTFlightRun Run;
+			Run.SetCorridor(M.bHasCorridor ? &M.Corridor : nullptr);
+			Run.Start(Spec, &Ground, nullptr, Pilot == 1 ? 7u : 1u, false, Override);   // Arcade ships with radar rules off.
+			Run.SetRespawnOnCrash(Pilot == 1);
+			FGTPilotInput Neutral;
+			Neutral.bAbsoluteThrottle = Plane.IsFixedWing();
+			const bool bLauterbrunnen = M.MissionId == "real_halcyon_lauterbrunnen" || M.MissionId == GTArcade::kNightjarMissionId;
+			const double Seconds = bLauterbrunnen ? 15.0 : 5.0;   // Include the reported t=0:11 Lauterbrunnen impact.
+			const int Ticks = static_cast<int>(std::ceil(Seconds / FGTFlightRun::StepSeconds));
+			for (int Tick = 0; Tick < Ticks; ++Tick)
+			{
+				Run.StepTick(Neutral);
+				double Agl = 0.0;
+				const bool bClear = Run.GetAglM(Agl) && Agl > Plane.GetHullRadiusM() && Run.IsRunning()
+					&& Run.GetCrashCount() == 0 && Run.GetContacts() == 0 && !Run.GetImpactWarning().bActive;
+				if (!bClear)
+				{
+					GT_CHECK_MSG(bClear, "%s / %s pilot %d at %.2f s: AGL %.1f, %d contacts, warning %d",
+						Id, Aircraft, Pilot + 1, Run.GetElapsedSeconds(), Agl, Run.GetContacts(), Run.GetImpactWarning().bActive);
+					break;
+				}
+			}
+			GT_CHECK_MSG(Run.GetElapsedSeconds() >= Seconds, "%s / %s pilot %d stopped early", Id, Aircraft, Pilot + 1);
+		}
+	};
+	for (const FGTMissionListing& Entry : Missions)
+	{
+		if (!Entry.bSynthetic && Entry.Status != "candidate") { Check(Entry.AircraftId.c_str(), Entry.MissionId.c_str()); }
+	}
+	for (int I = 0; I < GTArcade::kGuestCount; ++I)
+	{
+		const auto& Guest = GTArcade::GuestFlight(I);
+		Check(GTAircraftName(Guest.Aircraft), Guest.HostMissionId);
+	}
 }
 
 GT_TEST(arcade_missions_each_long_mission_loads_with_gates_checkpoints_and_a_clock)

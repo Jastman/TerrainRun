@@ -1339,8 +1339,8 @@
     "enu_m": [8011.6, 4501.5],
     "ground_abs_m": 1033.26,
     "heading_deg": 245.4,
-    "agl_m": 120.0,
-    "agl_note": "Design flight height is 120 m above the highest ground within 100 m; the start sits at that height over the Kleine Scheidegg saddle."
+    "agl_m": 350.0,
+    "agl_note": "Arcade launch clearance above the shortened Grindelwald start, before the terrain rises ahead."
    },
    "goal": {
     "enu_m": [-2845.9, -4013.6],

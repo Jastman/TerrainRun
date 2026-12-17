@@ -120,6 +120,8 @@ The retune is in `GTAircraft.cpp` (`MakeHalcyon`); the pre-retune constants are 
 
 Fixed wing (PETREL and HALCYON): never below stall speed (and the speed setpoint floors at the minimum speed), forward speed along the nose always positive (no reverse), no sustained sideslip (no strafe), no tick turning faster than the command rate (no instant yaw), vertical speed within the climb limit, no hover. Multirotor (LANTERN): hover, strafe and reverse are allowed and tested, speeds and climb stay within limits. Every one is a test above.
 
+Arcade mission launches use baked ground clearance, not crash immunity. The headless neutral-input check covers the first 5 seconds on each selectable route (including guest aircraft), at both the solo and offset Versus starts, and 15 seconds on both Lauterbrunnen routes. HALCYON's shortened Arcade route starts 350 m above ground; NIGHTJAR (ANTIPODE) keeps its existing launch. Solo crashes still end the run. With instant retry enabled, Start on the crash results restarts from the mission start after a half-second results guard, without a new countdown or tile load.
+
 ## How to run
 
 ```

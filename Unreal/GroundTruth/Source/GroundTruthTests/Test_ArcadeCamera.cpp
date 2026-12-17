@@ -218,9 +218,11 @@ GT_TEST(arcade_camera_instant_retry_goes_from_the_crash_screen_straight_to_fly_i
 	FGTFlowHostStatus Host;
 	Host.bRunFinished = true;
 	Host.Outcome = EGTRunOutcome::Crashed;
-	C.Tick(5.0, FGTFlowInput(), Host);                                 // past the guard
 	FGTFlowInput Press;
 	Press.bConfirm = true;
+	const FGTFlowEvents Early = C.Tick(0.25, Press, Host);
+	GT_CHECK(!Early.bInstantRetry && C.GetState() == EGTFlowState::Debrief);
+	C.Tick(0.25, FGTFlowInput(), Host);
 	const FGTFlowEvents E = C.Tick(1.0 / 60.0, Press, Host);
 	GT_CHECK(E.bFlyAgain && E.bInstantRetry && E.bStartRun);
 	GT_CHECK(C.GetState() == EGTFlowState::Fly);
