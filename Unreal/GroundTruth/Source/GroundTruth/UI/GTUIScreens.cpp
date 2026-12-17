@@ -810,8 +810,7 @@ void FGTUIScreenKit::Choose()
 	if (S.FreeFly.bAircraftActive) { AircraftSelect(); return; }  // ARCADE Free Fly: the aircraft select
 	// Globe picker (Docs/GroundTruth/GLOBE_PICKER.md): the real Cesium globe is the picture; this draws the pins over it. Unlocked pins are the
 	// ChooseCard targets (index = the aircraft's index in S.Aircraft, so keys, pointer and autopilot work as before); locked pins show a name and a lock.
-	// 2026-11-29 (Jake): the mission list on the left has three columns (location, aircraft with a drawn icon, difficulty); the pins carry only the place name;
-	// the selected aircraft's portrait and its stats sit bottom right, like a character-select screen.
+	// The rows pair an aircraft with a place; the pins carry only the place name.
 	// [Gemini GEM-UI] Full-bleed left scrim eliminates 16:10 / 21:9 edge seams.
 	P.FullBleedGradient(FVector2f(0.0f, 0.0f), FVector2f(820.0f, 1080.0f), WithAlpha(Night, 0.6f), WithAlpha(Night, 0.0f), false);
 
@@ -856,9 +855,9 @@ void FGTUIScreenKit::Choose()
 	const float CardY = kContentBottom - Ch;
 	const float ImgX = CardX, ImgW = CardW, ImgY = 128.0f, ImgH = CardY - 14.0f - ImgY;
 
-	// Mission list (left), three columns: location, aircraft (icon and name), difficulty. Thumbstick or arrows move the highlight; the globe turns to the row.
+	// Each row is one preset. Thumbstick or arrows move the highlight; the globe turns to the row's location.
 	constexpr float kStripX = kMargin, kStripY = 214.0f, kRowH = 58.0f, kStripW = 790.0f;
-	constexpr float kColAircraftIcon = 494.0f, kColAircraftName = 524.0f;
+	constexpr float kTitleX = 56.0f, kTitlePx = 26.0f;
 	constexpr int32 kMaxRows = kChooseStripRows;
 	const int32 Rows = FMath::Min<int32>(PinCount, kMaxRows);
 	// The director keeps the scroll window between frames (it only moves when the cursor would leave it); the gallery has none and works it out here.
@@ -866,11 +865,9 @@ void FGTUIScreenKit::Choose()
 		: GTGlobePicker::StripFirstRow(PinCount, FMath::Max(Cursor, 0), kMaxRows, 0);
 	const float StripH = Rows * kRowH;
 	Enter(1);
-	// A dark backing behind the list and its headings: the bright cloud tops of the globe otherwise show through and wash out the right-hand columns (2026-11-29).
+	// The backing keeps the presets readable over bright cloud tops.
 	P.RoundRect(FVector2f(kStripX - 14.0f, kStripY - 54.0f), FVector2f(kStripW + 28.0f, StripH + 72.0f), 10.0f, WithAlpha(Night, 0.66f), WithAlpha(White, 0.08f), 1.0f);
-	P.Label(TEXT("Location"), FVector2f(kStripX + 46.0f, kStripY - 36.0f), Label);
-	P.Label(TEXT("Aircraft"), FVector2f(kStripX + kColAircraftIcon - 18.0f, kStripY - 36.0f), Label);
-	P.Label(TEXT("Difficulty"), FVector2f(kStripX + kStripW - 20.0f, kStripY - 36.0f), Label, EGTUIAlign::Right);
+	P.Label(TEXT("Mission presets / Aircraft + location"), FVector2f(kStripX + 16.0f, kStripY - 36.0f), Label);
 	for (int32 R = 0; R < Rows; ++R)
 	{
 		const int32 PinIdx = FirstRow + R;
@@ -896,36 +893,40 @@ void FGTUIScreenKit::Choose()
 			P.Line(FVector2f(Gx + LockW - 2.5f, Gy + 8.0f), FVector2f(Gx + LockW - 2.5f, Gy + 3.0f), Ink, 2.0f);
 			P.Line(FVector2f(Gx + 2.5f, Gy + 3.0f), FVector2f(Gx + LockW - 2.5f, Gy + 3.0f), Ink, 2.0f);
 		}
+		else if (!Pin.AircraftName.empty())
+		{
+			GTUIDrawAircraftGlyph(P, AircraftGlyphOf(Pin.AircraftName), FVector2f(Pos.X + 24.0f, Cy2), 36.0f, Ink);
+		}
 		else
 		{
 			P.Dot(FVector2f(Pos.X + 23.0f, Cy2), 6.0f, Ink);
 		}
-		// Column 1: the place (clamped so long names never hit Column 2's aircraft icon).
-		// [Gemini GEM-UI] Truncate place label cleanly with ellipsis when wider than Column 1.
-		FString PlaceStr = U(Pin.Label).ToUpper();
-		const float MaxPlaceW = kColAircraftIcon - 18.0f - 46.0f - 14.0f;
-		if (P.MeasureText(PlaceStr, EGTUIFont::Mono, kMinTextPx, 0.04f).X > MaxPlaceW)
-		{
-			while (PlaceStr.Len() > 1 && P.MeasureText(PlaceStr + TEXT("..."), EGTUIFont::Mono, kMinTextPx, 0.04f).X > MaxPlaceW)
-			{
-				PlaceStr.LeftChopInline(1);
-			}
-			PlaceStr = PlaceStr.TrimEnd() + TEXT("...");
-		}
-		P.Text(PlaceStr, EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + 46.0f, Cy2 - 13.0f), Ink, EGTUIAlign::Left, 0.04f);
-		// Column 2: the aircraft, with an icon of its kind (hexacopter, propeller wing, jet).
-		const FRgba AirInk = Pin.bLocked ? WithAlpha(White, bCur ? 0.75f : 0.42f) : (bHot ? Amber : White);
+		const FString Place = U(Pin.Label);
+		FString Title = Place;
+		float TitleRight = kStripW - 16.0f;
 		if (!Pin.AircraftName.empty())
 		{
-			GTUIDrawAircraftGlyph(P, AircraftGlyphOf(Pin.AircraftName), FVector2f(Pos.X + kColAircraftIcon, Cy2), 36.0f, AirInk);
-			P.Text(U(Pin.AircraftName).ToUpper(), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kColAircraftName, Cy2 - 13.0f), AirInk, EGTUIAlign::Left, 0.04f);
-			// Column 3: how hard it is (by aircraft: multirotors easy, the propeller wing medium, the jet hard).
+			Title = U(Pin.AircraftName).ToUpper() + TEXT(" in ") + Place;
 			const FRgba Hard = Hex(0xFF7A59);
 			const FRgba DiffInk = (NameIs(Pin.AircraftName, "HALCYON") || NameIs(Pin.AircraftName, "ANTIPODE")) ? Hard : (NameIs(Pin.AircraftName, "PETREL") ? Yellow : Green);
-			// ARCADE unlock: the locked jet's row says what opens it (two words, in the difficulty's own place) instead of how hard it is.
-			P.Text(U((Pin.bLocked && GTArcade::IsUnlockAircraft(Pin.AircraftName)) ? GTArcade::kLockedRowHint : DifficultyOf(Pin.AircraftName)), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + kStripW - 20.0f, Cy2 - 13.0f),
-				Pin.bLocked ? WithAlpha(DiffInk, bCur ? 0.7f : 0.4f) : DiffInk, EGTUIAlign::Right, 0.06f);
+			const FString Badge = U((Pin.bLocked && GTArcade::IsUnlockAircraft(Pin.AircraftName)) ? GTArcade::kLockedRowHint : DifficultyOf(Pin.AircraftName));
+			const float BadgeW = P.MeasureText(Badge, EGTUIFont::Mono, kMinTextPx, 0.06f).X + 24.0f;
+			const float BadgeRight = Pos.X + TitleRight;
+			const FRgba BadgeInk = Pin.bLocked ? WithAlpha(DiffInk, bCur ? 0.7f : 0.4f) : DiffInk;
+			P.RoundRect(FVector2f(BadgeRight - BadgeW, Cy2 - 18.0f), FVector2f(BadgeW, 36.0f), 18.0f, WithAlpha(Night, 0.6f), WithAlpha(BadgeInk, 0.3f), 1.0f);
+			P.Text(Badge, EGTUIFont::Mono, kMinTextPx, FVector2f(BadgeRight - 0.5f * BadgeW, Cy2 - 13.0f), BadgeInk, EGTUIAlign::Center, 0.06f);
+			TitleRight -= BadgeW + 16.0f;
 		}
+		const float MaxTitleW = TitleRight - kTitleX;
+		if (P.MeasureText(Title, EGTUIFont::Sans, kTitlePx).X > MaxTitleW)
+		{
+			while (Title.Len() > 1 && P.MeasureText(Title + TEXT("..."), EGTUIFont::Sans, kTitlePx).X > MaxTitleW)
+			{
+				Title.LeftChopInline(1);
+			}
+			Title = Title.TrimEnd() + TEXT("...");
+		}
+		P.Text(Title, EGTUIFont::Sans, kTitlePx, FVector2f(Pos.X + kTitleX, Cy2 - 15.0f), Ink);
 		P.RegisterTarget(RowTarget, FVector2f(kStripX, Pos.Y), FVector2f(kStripW, kRowH - 6.0f));
 	}
 	if (PinCount > Rows)
@@ -1069,7 +1070,7 @@ void FGTUIScreenKit::Choose()
 		{
 			// The timed start is always visible (Jake, 2026-11-28): text plus a bar that drains, and refills each time the visitor moves the list.
 			const int32 Left = FMath::CeilToInt(static_cast<float>(S.ChooseStartSecondsRemaining));
-			P.Text(GTUIJoin(TEXT("Starting "), U(Sel.Name)) + FString::Printf(TEXT(" in %d s"), Left), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 204.0f + Extra), Amber, EGTUIAlign::Left, 0.04f);
+			P.Text(FString::Printf(TEXT("Mission starts in %d s"), Left), EGTUIFont::Mono, kMinTextPx, FVector2f(Ix, Cy + 204.0f + Extra), Amber, EGTUIAlign::Left, 0.04f);
 			const float Frac = Clamp01(static_cast<float>(S.ChooseStartSecondsRemaining / FMath::Max(S.ChooseStartTotalSeconds, 0.001)));
 			P.Rect(FVector2f(Ix, Cy + 236.0f + Extra), FVector2f(Cw - 48.0f, 10.0f), WithAlpha(White, 0.14f));
 			P.Rect(FVector2f(Ix, Cy + 236.0f + Extra), FVector2f((Cw - 48.0f) * Frac, 10.0f), Amber);
@@ -1080,7 +1081,7 @@ void FGTUIScreenKit::Choose()
 	Enter(3);
 	if (!bCursorLocked)
 	{
-		PromptPill(ActionPrompt("confirm"), TEXT("Fly ") + U(Sel.Name), FVector2f(Ix, PromptY), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+		PromptPill(ActionPrompt("confirm"), TEXT("Fly mission"), FVector2f(Ix, PromptY), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
 	}
 	FPrompt Choose = ActionPrompt("choose");
 	Choose.KeyHint = "Up / down or click";
