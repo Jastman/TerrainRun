@@ -83,6 +83,7 @@ private:
 	void DrawClockPanel();
 	/** The next gate: corner brackets and "NEXT 34 M" when the whole ring is in view, an edge arrow with the same label when it is not. */
 	void DrawNextGateMarker();
+	void DrawNextGateReadout(const FString& Label, FVector2f Anchor, float ViewWidth, EGTUIAlign Align);
 	/** The start-of-mission controls: the keyboard cap list or the gamepad silhouette, faded by Fade (GTUIScreensFlight.cpp). */
 	void DrawControlsCard(EGTAircraftId Aircraft, float Fade);
 	void DrawGamepadCard(FVector2f Pos, EGTAircraftId Aircraft);

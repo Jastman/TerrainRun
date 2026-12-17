@@ -665,6 +665,21 @@ void FGTUIScreenKit::DrawNavPod(EGTAircraftId Aircraft, bool bSeen)
 	}
 }
 
+void FGTUIScreenKit::DrawNextGateReadout(const FString& Label, FVector2f Anchor, float ViewWidth, EGTUIAlign Align)
+{
+	using namespace GTUI;
+	if (Label.IsEmpty()) { return; }
+	constexpr float Px = 38.0f, Tracking = 0.04f, Margin = 12.0f;
+	const FVector2f Pad(15.0f, 8.0f);
+	const FVector2f Size = P.MeasureText(Label, EGTUIFont::Mono, Px, Tracking) + 2.0f * Pad;
+	// Centre below the brackets, or vertically centre alongside the arrow, without crossing the view edge.
+	const float X = Align == EGTUIAlign::Center ? Anchor.X - 0.5f * Size.X : (Align == EGTUIAlign::Right ? Anchor.X - Size.X : Anchor.X);
+	const FVector2f Pos(FMath::Clamp(X, Margin, FMath::Max(Margin, ViewWidth - Size.X - Margin)),
+		Align == EGTUIAlign::Center ? Anchor.Y : Anchor.Y - 0.5f * Size.Y);
+	P.RoundRect(Pos, Size, 8.0f, WithAlpha(Night, 0.94f), WithAlpha(Amber, 0.5f), 1.5f);
+	P.Text(Label, EGTUIFont::Mono, Px, Pos + Pad, White, EGTUIAlign::Left, Tracking);
+}
+
 void FGTUIScreenKit::DrawNextGateMarker()
 {
 	// The next gate (2026-12-02): corner brackets with "NEXT 34 M" under them while the whole ring is in view, the edge arrow with the same label when it is not (the chase
@@ -672,7 +687,7 @@ void FGTUIScreenKit::DrawNextGateMarker()
 	using namespace GTUI;
 	const FGTLiveFlight& L = S.Live;
 	if (!L.bGates || L.NextGateIndex < 0) { return; }
-	const std::string NextText = NextGateText(L);
+	const FString NextText = U(NextGateText(L));
 	const float Cx = 0.5f * kDesignWidth;
 	const float Cy = 0.5f * kDesignHeight;
 	const float MinY = L.bImpactWarning ? 430.0f : 340.0f;
@@ -698,12 +713,7 @@ void FGTUIScreenKit::DrawNextGateMarker()
 				P.Line(Corner, ArmX, Amber, 4.0f); P.Line(Corner, ArmY, Amber, 4.0f);
 			}
 		}
-		if (!NextText.empty())
-		{
-			const float PlateW = 210.0f;
-			P.Glass(FVector2f(Target.X - 0.5f * PlateW, Target.Y + 0.5f * H + 14.0f), FVector2f(PlateW, 48.0f));
-			P.Text(U(NextText), EGTUIFont::Mono, 28.0f, FVector2f(Target.X, Target.Y + 0.5f * H + 14.0f + 9.0f), Amber, EGTUIAlign::Center, 0.04f);
-		}
+		DrawNextGateReadout(NextText, Target + FVector2f(0.0f, 0.5f * H + 14.0f), kDesignWidth, EGTUIAlign::Center);
 		return;
 	}
 
@@ -714,15 +724,9 @@ void FGTUIScreenKit::DrawNextGateMarker()
 	const FVector2f Perp(-Dir.Y, Dir.X);
 	const FRgba MarkColour = WithAlpha(Amber, 0.95f);
 	P.FillTriangle(Pos + Dir * 30.0f, Pos - Dir * 16.0f + Perp * 24.0f, Pos - Dir * 16.0f - Perp * 24.0f, MarkColour);
-	if (!NextText.empty())
-	{
-		// Beside the arrow, on a dark plate (below it the MISSION START banner covered the text).
-		const bool bRight = Pos.X < 1300.0f;
-		const float PlateW = 210.0f;
-		const float PlateX = bRight ? Pos.X + 44.0f : Pos.X - 44.0f - PlateW;
-		P.Glass(FVector2f(PlateX, Pos.Y - 24.0f), FVector2f(PlateW, 48.0f));
-		P.Text(U(NextText), EGTUIFont::Mono, 28.0f, FVector2f(PlateX + 14.0f, Pos.Y - 15.0f), Amber, EGTUIAlign::Left, 0.04f);
-	}
+	// Below the arrow, the MISSION START banner covers the readout.
+	const bool bRight = Pos.X < 1300.0f;
+	DrawNextGateReadout(NextText, Pos + FVector2f(bRight ? 44.0f : -44.0f, 0.0f), kDesignWidth, bRight ? EGTUIAlign::Left : EGTUIAlign::Right);
 }
 
 void FGTUIScreenKit::DrawGamepadCard(FVector2f Pos, EGTAircraftId Aircraft)

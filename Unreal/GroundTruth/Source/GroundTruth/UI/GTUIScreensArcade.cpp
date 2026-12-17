@@ -783,7 +783,7 @@ void FGTUIScreenKit::DrawSplitView(int32 Who, const FGTLiveFlight& L)
 	{
 		const FVector2f Target(0.5f * CW + static_cast<float>(L.NextGateNdcX) * 0.5f * CW, 0.5f * CH - static_cast<float>(L.NextGateNdcY) * 0.5f * CH);
 		const FString NextLabel = FString::Printf(TEXT("NEXT %d M"), FMath::RoundToInt(static_cast<float>(L.NextGateDistanceM)));
-		const float MinX = 90.0f, MaxX = CW - 90.0f, MinY = 190.0f, MaxY = CH - 230.0f;
+		const float MinX = 90.0f, MaxX = CW - 90.0f, MinY = 190.0f, MaxY = CH - 290.0f;
 		const bool bInView = !L.bNextGateMarker && Target.X >= MinX && Target.X <= MaxX && Target.Y >= MinY && Target.Y <= MaxY;
 		if (bInView)
 		{
@@ -799,7 +799,7 @@ void FGTUIScreenKit::DrawSplitView(int32 Who, const FGTLiveFlight& L)
 					P.Line(Corner, AX, Amber, 4.0f); P.Line(Corner, AY, Amber, 4.0f);
 				}
 			}
-			P.Text(NextLabel, EGTUIFont::Mono, 26.0f, FVector2f(Target.X, Target.Y + 0.5f * Ht + 10.0f), Amber, EGTUIAlign::Center, 0.04f, true);
+			DrawNextGateReadout(NextLabel, Target + FVector2f(0.0f, 0.5f * Ht + 10.0f), CW, EGTUIAlign::Center);
 		}
 		else
 		{
@@ -809,7 +809,7 @@ void FGTUIScreenKit::DrawSplitView(int32 Who, const FGTLiveFlight& L)
 			const FVector2f Perp(-Dir.Y, Dir.X);
 			P.FillTriangle(Pos + Dir * 28.0f, Pos - Dir * 14.0f + Perp * 22.0f, Pos - Dir * 14.0f - Perp * 22.0f, WithAlpha(Amber, 0.95f));
 			const bool bRight = Pos.X < 0.5f * CW;
-			P.Text(NextLabel, EGTUIFont::Mono, 26.0f, FVector2f(Pos.X + (bRight ? 42.0f : -42.0f), Pos.Y - 14.0f), Amber, bRight ? EGTUIAlign::Left : EGTUIAlign::Right, 0.04f, true);
+			DrawNextGateReadout(NextLabel, Pos + FVector2f(bRight ? 42.0f : -42.0f, 0.0f), CW, bRight ? EGTUIAlign::Left : EGTUIAlign::Right);
 		}
 	}
 	// Bottom: the boost bar and altitude and speed.

@@ -39,6 +39,8 @@ public:
 	/** Chooses the aircraft and builds its model. Safe to call again with another aircraft (the old model is removed first). Before the component is
 	 *  registered the choice is remembered and applied at BeginPlay. */
 	void SetAircraft(EGTAircraftId Id);
+	/** Opt the flight model into the subtle contrast rim before SetAircraft builds it. */
+	void EnableFlightRim() { bFlightRim = true; }
 	/** The same by name (PETREL, LANTERN, HALCYON, MOTH; case-insensitive). False when the name is not an aircraft. */
 	UFUNCTION(BlueprintCallable, Category = "GroundTruth|Aircraft")
 	bool SetAircraftByName(const FString& AircraftName);
@@ -162,6 +164,7 @@ private:
 	EGTAircraftId AircraftId = EGTAircraftId::Petrel;
 	bool bHasAircraft = false;
 	bool bAuthored = false;
+	bool bFlightRim = false;
 	bool bPropsRunning = true;
 	bool bGearDown = false;
 	bool bModelVisible = true;

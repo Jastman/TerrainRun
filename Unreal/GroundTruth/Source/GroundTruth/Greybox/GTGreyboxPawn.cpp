@@ -98,6 +98,7 @@ AGTGreyboxPawn::AGTGreyboxPawn()
 	SetRootComponent(Root);
 	AircraftVisual = CreateDefaultSubobject<UGTAircraftVisualComponent>(TEXT("AircraftVisual"));
 	AircraftVisual->SetupAttachment(Root);
+	AircraftVisual->EnableFlightRim();
 	HyperFx = CreateDefaultSubobject<UGTHypersonicFxComponent>(TEXT("HyperFx"));   // ANTIPODE hypersonic effects (builds nothing for other aircraft)
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("ChaseCamera"));

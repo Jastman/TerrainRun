@@ -282,3 +282,9 @@ The loading overlay, the Launch screen (pre-flight checks, then 3-2-1) and the M
 - **Wall:** the old "times seen" line is gone. 2026-12-02 (Jake): the leaderboard panel is one top-10 board per mission (a hard mission must not rank beside an easy one), rotating every 8 s, titled "I/ITSEC Top 10, <place>, <difficulty>" (the show's boards, only while today is inside the show's dates) and "All Time Top 10, <place>, <difficulty>" (always); outside the show only the all-time boards. Columns: rank, initials, score, aircraft, flight time. The show's name and dates are `DefaultGame.ini` `[/Script/GroundTruth.GTBooth]` `BoardEventName`, `BoardEventStart`, `BoardEventEnd`. Scripted (autopilot / input-script) runs never enter the ranked board.
 - **Recap:** the QR is 340 design px, centred under the flight code.
 - **Credits:** the Cesium ion credits widget and the game's own attribution line are hidden from the launch to the recap (still shown on the Wall, Choose and Brief screens).
+
+## Cabinet check: aircraft and next-gate readability
+
+On the cabinet, at normal standing distance, fly PETREL at Waimea in chase view. Check against both sunlit and shadowed terrain while banking: the airframe and moving surfaces should stay readable, with no conspicuous glowing outline. The rim uses the aircraft's existing Fresnel on dark solid finishes, not a screen-space outline.
+
+Read the next-gate distance at a glance both beneath the brackets and beside the off-screen arrow. Repeat on each side of split-screen and check that the plate stays inside its view and clear of the lower instruments. The readout uses 38 design px (previously 28 solo and 26 split), respects the existing text scale, and keeps the existing distance units.
