@@ -130,7 +130,7 @@ private:
 	void ApplyVisibility();
 	void MakeAfterburner();
 	void UpdateAfterburner(float DeltaTime);
-	/** [Gemini GEM-32] High-contrast front cyan-green nose cue + rear red-orange tail bars for multirotors (Lantern/Moth). */
+	/** Cyan-green nose chevron for Lantern and Moth, with a red-orange tail bar on Moth only. */
 	void MakeNavCue();
 
 	UPROPERTY(Transient)

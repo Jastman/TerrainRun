@@ -838,13 +838,15 @@ void UGTAircraftVisualComponent::MakeNavCue()
 	TArray<FGTCueVertex> V;
 	TArray<uint32> I;
 	const FLinearColor FrontCyanGreen(0.10f, 1.0f, 0.78f, 0.95f);
-	const FLinearColor RearRedOrange(1.0f, 0.26f, 0.08f, 0.95f);
 
 	// Front directional spear chevron (+X nose). The four square motor beacons above the corner rotors were removed on request (2026-12-01).
 	GTAddNoseChevron(V, I, 62.0f, 125.0f, 18.0f, 2.0f, 4.5f, FrontCyanGreen);
 
-	// Rear red-orange tail strobe bar so the tail-facing chase view is unmistakable.
-	GTAddCueBox(V, I, FVector3f(-62.0f, 0.0f, 4.0f), FVector3f(3.5f, 17.0f, 2.6f), RearRedOrange);
+	if (AircraftId == EGTAircraftId::Moth)
+	{
+		const FLinearColor RearRedOrange(1.0f, 0.26f, 0.08f, 0.95f);
+		GTAddCueBox(V, I, FVector3f(-62.0f, 0.0f, 4.0f), FVector3f(3.5f, 17.0f, 2.6f), RearRedOrange);
+	}
 
 	NavCue->SetMesh(MoveTemp(V), MoveTemp(I));
 }
