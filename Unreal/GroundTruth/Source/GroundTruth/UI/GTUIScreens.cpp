@@ -576,8 +576,8 @@ void FGTUIScreenKit::Wall()
 
 	Enter(3);
 	{
-		const FString Label = CabinetPrompts() ? U(GTArcade::kWallPrompt) : FString(TEXT("PRESS CONFIRM TO START"));
-		GTArcade::DrawPressStart(P, Label, EGTUIFont::Mono, S.StateSeconds, FVector2f(58.0f, kContentBottom - 112.0f), false);
+		const FString StartPrompt = CabinetPrompts() ? U(GTArcade::kWallPrompt) : FString(TEXT("PRESS CONFIRM TO START"));
+		GTArcade::DrawPressStart(P, StartPrompt, EGTUIFont::Mono, S.StateSeconds, FVector2f(58.0f, kContentBottom - 112.0f), false);
 	}
 
 	// Leaderboard (Jake, 2026-12-02; ARCADE 2026-12-07): one page per mission, because a hard mission's score should not rank beside an easy one's. The page is the mission's two boards

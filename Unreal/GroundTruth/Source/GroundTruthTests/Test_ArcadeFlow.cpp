@@ -1,6 +1,7 @@
 // TERRAIN RUN ARCADE title and menu navigation.
 #include <string>
 
+#include "Arcade/GTArcadeDifficulty.h"
 #include "Arcade/GTArcadeFlow.h"
 #include "Flow/GTFlowController.h"
 #include "Flow/GTInputLayer.h"
@@ -42,6 +43,7 @@ GT_TEST(arcade_wall_prompt_names_button_one_and_blinks_like_the_classic_sign)
 GT_TEST(arcade_flow_cabinet_confirm_and_back_traverse_title_mode_mission_and_brief)
 {
 	using K = EGTControl;
+	GTArcade::ResetSessionDifficulty();
 	FGTFlowController C = GTAFMakeWall(true);
 	FGTFlowInputMapper M;
 	const FGTFlowHostStatus Host;
@@ -83,6 +85,7 @@ GT_TEST(arcade_flow_cabinet_confirm_and_back_traverse_title_mode_mission_and_bri
 	Tap(K::ArcP2B1);
 	Tap(K::ArcP2B1);
 	GT_CHECK(Tap(K::ArcP2B1).bLoadMission && C.GetState() == EGTFlowState::Drop);
+	GTArcade::ResetSessionDifficulty();
 }
 
 GT_TEST(arcade_flow_attract_directions_do_not_advance_and_back_does_not_start_a_session)
