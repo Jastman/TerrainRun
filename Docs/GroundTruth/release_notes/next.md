@@ -8,18 +8,16 @@ HOW TO (delete nothing; this comment is dropped when the release is cut):
 -->
 ## What's new
 
-- Versus now uses a split screen: each pilot gets their own view with P1 / P2 tags, a 3-2-1 countdown before the start, and its own Versus loading screen. Two-player is new and has only had short checks.
-- Water has been rewritten: seas and coasts look much better over the globe and in Free Fly.
-- Settings open from the gear button on the Wall, the menus and the aircraft picker, or with START + COIN.
-- Missions are shorter (about two minutes start to finish). Old scores are not comparable with new ones.
-- ANTIPODE unlocks with the day's play and gets a short flourish when it does. Every aircraft now has a short story (bio) in the picker.
-- The Free Fly loading screen shows a FREE FLY label and the progress bar over the place's clip.
-- The boot screen, Wall and attract demo show the version and UTC build date, including on local packages.
-- New PETREL engine sound.
-- Staff: the updater no longer treats "not modified" (304) answers as an error. A watchdog restarts the game on its own if it stops responding or crashes. A guard fixes a rare crash on bad name data.
+- Controls are the same on every screen: Button 1 confirms and Button 2 goes back. On a crash, Button 1 flies again after a short pause and Button 2 returns to the title.
+- Planes now climb when you pull the stick back (Down) and dive when you push it forward. On the briefing, Button 3 (C) reverses this for your session, and the screen shows which way climbs.
+- LANTERN and WREN fly faster and have their own boost: hold Button 3 (C) while moving. The meter recharges after use.
+- The finale scan code can now include joystick directions as well as buttons.
+- Results now add up to the in-flight score, with a breakdown of every point, even after a crash or time-out.
+- Easier to read: mission select shows aircraft and place together, dark aircraft stand out more, gate distances are larger, and empty leaderboards invite the first record.
+- Smoother flying: safer starts with a shorter retry wait, pickups that match their glowing spheres, Free Fly copters starting low among city buildings, new braking sounds per aircraft, and Button 1 skips a repeat globe dive.
+- A new Wall video loop, and the version and build date show on the boot screen, Wall, attract demo and Settings.
 
 ## Known limits / not yet checked
 
-- Versus: map tiles disappearing in two-player is not proven fixed. Whether player 2 can see player 1's gates was not seen. No full timed Versus round has been played through.
-- Audio (including the new PETREL sound) was not listened to in the packaged test.
-- Settings by the gear button and by START + COIN was not opened in the packaged test.
+- None of these changes has been tried on the cabinet yet. They were built and checked on a desktop PC only.
+- Two-player Versus and the new sounds were not played through or listened to in the packaged test.
