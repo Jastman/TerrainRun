@@ -651,7 +651,8 @@ ARCADE_MISSIONS = [
     {"mission_id": "real_lantern_manhattan", "pace_mps": 10.0, "checkpoint_radius_m": 60.0, "target_s": 105.0},
     {"mission_id": "real_lantern_zion", "pace_mps": 10.0, "checkpoint_radius_m": 90.0, "target_s": 105.0},
     {"mission_id": "vr_petrel_kauai_waimea", "pace_mps": 28.0, "checkpoint_radius_m": 220.0, "target_s": 110.0},
-    {"mission_id": "real_halcyon_lauterbrunnen", "pace_mps": 165.0, "checkpoint_radius_m": 900.0, "target_s": 90.0},
+    {"mission_id": "real_halcyon_lauterbrunnen", "pace_mps": 165.0, "checkpoint_radius_m": 900.0, "target_s": 90.0,
+     "start_agl_m": 350.0, "start_agl_note": "Arcade launch clearance above the shortened Grindelwald start, before the terrain rises ahead."},
 ]
 # target_s (2026-12-15, Jake: single-player missions feel too long, the average should be about 2 minutes): the mission is flown from a START CLOSER TO THE FINALE. The bake's route
 # stays whole (the floor, the meshes and the corridor are untouched); the overlay drops the first part of it, so the route is the LAST target_s x par speed metres (the par speed is
@@ -819,6 +820,9 @@ def build_arcade_mission(spec, booth):
     doc["start"]["heading_deg"] = _round(heading, 1)
     if notes.get("start_agl_m"):
         doc["start"]["agl_m"] = notes["start_agl_m"]
+    if "start_agl_m" in spec:
+        doc["start"]["agl_m"] = spec["start_agl_m"]
+        doc["start"]["agl_note"] = spec["start_agl_note"]
     doc["goal"] = dict(booth["goal"], **pt(goal))
     doc["relay"] = dict(booth["relay"], **pt(relay))
     doc["route_enu_m"] = route

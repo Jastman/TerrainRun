@@ -779,9 +779,8 @@ void UGTArcadeVersusSubsystem::StartRival(AGTGreyboxPawn& P)
 	const FGTGreyboxMission* M = P.GetMission();
 	FGTMissionSpec Spec = Run.GetMission();
 	// Side by side: pilot 2 starts to the right of pilot 1 on the same heading, about two wingspans apart (never overlapping at the spawn).
-	const double Head = Spec.StartHeadingRadians;
-	PreRight = FGTVec3(std::cos(Head), -std::sin(Head), 0.0);
-	PreSpacing = FMath::Clamp(4.0 * Run.GetSpec().GetHullRadiusM(), 8.0, 20.0);
+	PreRight = V::StartRight(Spec.StartHeadingRadians);
+	PreSpacing = V::StartSpacingM(Run.GetSpec().GetHullRadiusM());
 	Spec.StartEastM += PreRight.X * PreSpacing;
 	Spec.StartNorthM += PreRight.Y * PreSpacing;
 	Rival.SetCorridor(M && M->bHasCorridor ? &M->Corridor : nullptr);

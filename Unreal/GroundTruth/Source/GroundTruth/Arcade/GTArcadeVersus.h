@@ -231,6 +231,16 @@ namespace GTArcade
 			return true;
 		}
 
+		inline FGTVec3 StartRight(double HeadingRadians)
+		{
+			return FGTVec3(std::cos(HeadingRadians), -std::sin(HeadingRadians), 0.0);
+		}
+
+		inline double StartSpacingM(double HullRadiusM)
+		{
+			return std::clamp(4.0 * HullRadiusM, 8.0, 20.0);
+		}
+
 		/** Where a pilot comes back: the last gate passed (its centre, along its forward) or the start, never below MinAglM above the ground. */
 		struct FRespawnPoint { FGTVec3 PosM; FGTVec3 Forward; bool bAtStart = true; };
 		inline FRespawnPoint RespawnPoint(const std::vector<FGTGate>& Gates, int LastGatePassed, const FGTVec3& StartPos, const FGTVec3& StartForward, double GroundM, double MinAglM = kRespawnMinAglM)
