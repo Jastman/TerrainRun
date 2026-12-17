@@ -347,7 +347,7 @@ namespace GTUI
 			S.Live.ClockSeconds = 47.1;
 			S.Live.bClockRunning = false;
 			S.bAcquisitionAttempted = true;
-			S.AcquisitionLabels = {"A", "RT", "X", "LB"};
+			S.AcquisitionLabels = {"A", "UP", "LEFT", "LB"};
 			S.AcquisitionBonusPoints = 4000;
 			S.AcquisitionTimingPerInput = 250;
 			S.AcquisitionTimingWindowSeconds = 1.2;

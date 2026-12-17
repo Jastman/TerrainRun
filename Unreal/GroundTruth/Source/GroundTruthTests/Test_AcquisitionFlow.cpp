@@ -77,6 +77,37 @@ namespace
 	}
 }
 
+GT_TEST(acquire_arcade_mixed_sequence_shows_directions_and_scores_all_four)
+{
+	FGTFlowController C = Make();
+	auto& Config = C.Config.Acquisition;
+	Config.PoolSize = GTAcqMaxPool;
+	Config.Mode = EGTAcqMode::Fixed;
+	Config.FixedSequence = {8, 1, 11, 6};
+	GT_CHECK(GTAcqValidate(Config).empty());
+	FGTFlowHostStatus Host;
+	ToAcquire(C, Host);
+	Run(C, 2.05, Host);
+
+	using K = EGTControl;
+	FGTFlowInputMapper Mapper;
+	Mapper.bAcqDirections = true;
+	for (K Key : {K::KeyUp, K::KeyJ, K::KeyRight, K::KeyN})
+	{
+		FGTRawInput Raw;
+		Raw.Set(Key, true);
+		C.Tick(Dt60, Mapper.Update(Raw), Host);
+		if (Key == K::KeyUp)
+		{
+			FGTFlowSnapshot Snap;
+			C.FillSnapshot(Snap);
+			GT_CHECK((Snap.AcquisitionLabels == std::array<std::string, 4>{"UP", "J", "RIGHT", "N"}));
+		}
+		C.Tick(Dt60, Mapper.Update(FGTRawInput()), Host);
+	}
+	GT_CHECK(C.AcquisitionFullSuccess() && C.GetAcquisitionResult().Points == 5000);
+}
+
 GT_TEST(acquire_two_of_four_goes_to_the_debrief_with_partial_credit_and_never_to_the_scan)
 {
 	FGTFlowController C = Make();
@@ -363,7 +394,7 @@ namespace
 		T.Summary.AcquisitionSeed = bAttempted ? 0xDEADBEEF12345678ull : 0;
 		T.Summary.AcquisitionDevice = bAttempted ? 1 : 0;
 		T.Summary.AcquisitionMode = bAttempted ? 1 : 0;
-		T.Summary.AcquisitionSequence = bAttempted ? FGTAcqSequence{7, 2, 5, 0} : FGTAcqSequence{0, 1, 2, 3};
+		T.Summary.AcquisitionSequence = bAttempted ? FGTAcqSequence{7, 8, 11, 0} : FGTAcqSequence{0, 1, 2, 3};
 		FGTTrackSample S;
 		S.TimeSeconds = 1.0; S.EastM = 2.0; S.NorthM = 3.0; S.AltitudeM = 4.0; S.MarginM = 5.0;
 		T.Samples.push_back(S);
@@ -379,7 +410,7 @@ GT_TEST(acquire_track_v3_round_trips_the_acquisition_fields)
 	std::string Error;
 	GT_CHECK_MSG(FGTTrack::Deserialize(Bytes.data(), Bytes.size(), Back, &Error), "%s", Error.c_str());
 	GT_CHECK(Back == T);
-	GT_CHECK(Back.Summary.AcquisitionSeed == 0xDEADBEEF12345678ull && Back.Summary.AcquisitionSequence == FGTAcqSequence({7, 2, 5, 0}));
+	GT_CHECK(Back.Summary.AcquisitionSeed == 0xDEADBEEF12345678ull && Back.Summary.AcquisitionSequence == FGTAcqSequence({7, 8, 11, 0}));
 	GT_CHECK(Back.Summary.bAcquisitionAttempted && Back.Summary.bAcquisitionSuccess && Back.Summary.AcquisitionPoints == 5000);
 }
 

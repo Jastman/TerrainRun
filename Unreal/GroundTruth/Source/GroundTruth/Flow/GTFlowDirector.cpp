@@ -261,6 +261,7 @@ void AGTFlowDirector::BeginPlay()
 	Config.IdleReturnSeconds = GTArcade::kIdleReturnSeconds;        // ARCADE: a screen left alone for 5 minutes returns to the Wall
 	Config.bInstantRetry = GTArcade::kModeSelect && !FParse::Param(FCommandLine::Get(), TEXT("GTNoInstantRetry"));   // ARCADE: Fly again after a crash restarts at once, in the loaded world (no Brief, no countdown)
 	Config.bModeSelect = GTArcade::kModeSelect;                   // ARCADE: after the Wall, three big mode cards (Arcade/GTArcadeModes.h); the booth loop never sets this
+	if (Config.bModeSelect) { Config.Acquisition.PoolSize = GTAcqMaxPool; }
 	Config.bModeAutoPass = Settings.bFlowAutopilot || Settings.FlowWallAutoSeconds > 0.0f;   // unattended runs pass the cards as Single Player
 	Config.PostMissionReturnSeconds = GTResolvePostMissionReturnSeconds(Settings);
 	Config.bSkipRecap = GTArcade::kSkipRecap;                       // ARCADE: no Recap, no QR, no upload: the Debrief ends the session and returns to the Wall (Arcade/GTArcadeScores.h)
@@ -380,6 +381,7 @@ FGTFlowInput AGTFlowDirector::PollInput(const APlayerController* Controller, flo
 	{
 		FGTRawInput Raw;
 		GTFillRawInput(Controller, Raw);
+		InputMapper.bAcqDirections = Flow.Config.Acquisition.PoolSize > GTAcqButtonPool;
 		Input = InputMapper.Update(Raw);
 		if (Raw.IsDown(EGTControl::KeyTab) || Input.bOpenSettings)
 		{

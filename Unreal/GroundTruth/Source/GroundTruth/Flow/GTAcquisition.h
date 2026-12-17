@@ -2,10 +2,9 @@
 
 // TARGET ACQUISITION SEQUENCE, v1: the pure state machine (Docs/GroundTruth/ACQUISITION.md). Plain C++, header-only, no Unreal.
 //
-// At the relay the visitor must enter a UNIQUE 4-input sequence: 4 DISTINCT inputs drawn in random order from a pool of up to eight abstract
-// inputs: the pad face buttons A B X Y, the shoulder buttons LB RB and the triggers LT RT (Jake, 2026-11-12). With the full pool of 8 that is
-// 1,680 possible sequences; PoolSize 4 gives the old 24. Drawn from a seed and never equal to the previous run's. The abstract sequence is
-// device-independent; the labels are what differs (pad: A B X Y LB RB LT RT; keyboard: I J K L U O N M by default, both data). Four slots in order
+// At the relay the visitor must enter a UNIQUE 4-input sequence: 4 DISTINCT inputs drawn in random order from the eight buttons or,
+// in Arcade, the buttons plus four cardinal directions. Drawn from a seed and never equal to the previous run's. The abstract sequence is
+// device-independent; the labels are what differs (pad: A B X Y LB RB LT RT; keyboard: I J K L U O N M by default). Four slots in order
 // (Jake, 2026-11-28): each press is judged against the ACTIVE slot only, right or wrong it fills that slot and the next one becomes active; after
 // the fourth press the sequence ends with N of 4 correct (partial credit). A press during the preview, once the first tile is showing, ends the
 // preview and is judged against slot 1 (it was silently dropped before, so the visitor's next press was judged as slot 1). The window is REAL time: the caller passes the real (undilated) delta, so slow motion can never
@@ -15,7 +14,7 @@
 // so the timing is accurate to one frame.
 //
 // What this file does NOT do (later steps, see the bottom of ACQUISITION.md): time dilation, the rail camera, UI and audio, the mapping from raw
-// devices to EGTAcqInput (the input layer must send ONLY the mapped buttons, triggers through FGTAcqTriggerEdge; sticks never reach Press), the flow step
+// devices to EGTAcqInput (the input layer sends mapped button, trigger and cardinal direction presses), the flow step
 // between Fly and Scan, and GTScoring (this file computes the acquisition points; the relay award stays with GTScoring).
 
 #include <algorithm>
@@ -26,9 +25,10 @@
 
 #include "Scoring/GTRunSummary.h"
 
-enum class EGTAcqInput : uint8_t { A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7 };
+enum class EGTAcqInput : uint8_t { A, B, X, Y, LB, RB, LT, RT, Up, Down, Left, Right, Count };
 inline constexpr int GTAcqSequenceLength = 4; // inputs the visitor enters
-inline constexpr int GTAcqMaxPool = 8;        // abstract inputs that exist
+inline constexpr int GTAcqButtonPool = static_cast<int>(EGTAcqInput::Up);
+inline constexpr int GTAcqMaxPool = static_cast<int>(EGTAcqInput::Count);
 
 /** Four distinct abstract inputs (EGTAcqInput values below the pool size): entry I is the input required at step I. */
 using FGTAcqSequence = std::array<uint8_t, 4>;
@@ -42,7 +42,7 @@ enum class EGTAcqFail : uint8_t { None, WrongInput, Timeout };
 // Sequence generation: a counter-based hash (never the engine's global random), so a seed reproduces a run exactly.
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** True when S is four distinct inputs, all below Pool (4..8). */
+/** True when S is four distinct inputs, all below Pool (4..12). */
 inline bool GTAcqIsValidSequence(const FGTAcqSequence& S, int Pool = GTAcqMaxPool)
 {
 	if (Pool < GTAcqSequenceLength || Pool > GTAcqMaxPool) { return false; }
@@ -64,20 +64,22 @@ inline uint64_t GTAcqMix(uint64_t X)
 }
 
 /** The Counter-th selection of the seed's stream: the first four of a hash-driven Fisher-Yates shuffle of the pool 0..Pool-1. */
-inline FGTAcqSequence GTAcqSelection(uint64_t Seed, uint32_t Counter, int Pool = GTAcqMaxPool)
+inline FGTAcqSequence GTAcqSelection(uint64_t Seed, uint32_t Counter, int Pool = GTAcqButtonPool)
 {
 	const int N = std::min(std::max(Pool, GTAcqSequenceLength), GTAcqMaxPool);
-	std::array<uint8_t, GTAcqMaxPool> Deck = {0, 1, 2, 3, 4, 5, 6, 7};
+	std::array<uint8_t, GTAcqMaxPool> Deck{};
+	for (int I = 0; I < N; ++I) { Deck[static_cast<size_t>(I)] = static_cast<uint8_t>(I); }
+	const uint64_t Stride = N <= GTAcqButtonPool ? GTAcqButtonPool : GTAcqMaxPool; // preserve the seed stream for button-only runs
 	for (int I = N - 1; I > 0; --I)
 	{
-		const uint64_t H = GTAcqMix(Seed ^ GTAcqMix(static_cast<uint64_t>(Counter) * 8ull + static_cast<uint64_t>(I)));
+		const uint64_t H = GTAcqMix(Seed ^ GTAcqMix(static_cast<uint64_t>(Counter) * Stride + static_cast<uint64_t>(I)));
 		std::swap(Deck[static_cast<size_t>(I)], Deck[static_cast<size_t>(H % static_cast<uint64_t>(I + 1))]);
 	}
 	return FGTAcqSequence{Deck[0], Deck[1], Deck[2], Deck[3]};
 }
 
 /** Draws a sequence from the seed's stream, skipping any draw equal to Previous (so a run never repeats the one before it). */
-inline FGTAcqSequence GTAcqDraw(uint64_t Seed, const FGTAcqSequence* Previous = nullptr, int Pool = GTAcqMaxPool)
+inline FGTAcqSequence GTAcqDraw(uint64_t Seed, const FGTAcqSequence* Previous = nullptr, int Pool = GTAcqButtonPool)
 {
 	FGTAcqSequence P = GTAcqSelection(Seed, 0, Pool);
 	if (!Previous || !GTAcqIsValidSequence(*Previous, Pool)) { return P; }
@@ -122,7 +124,7 @@ struct FGTAcqConfig
 {
 	EGTAcqMode Mode = EGTAcqMode::Random;
 	FGTAcqSequence FixedSequence = {0, 1, 2, 3}; // used only in Fixed mode (tests, a later per-mission choice)
-	int PoolSize = GTAcqMaxPool; // how many abstract inputs a random draw may use (the first PoolSize of A B X Y LB RB LT RT); 4..8
+	int PoolSize = GTAcqButtonPool; // how many abstract inputs a random draw may use, in EGTAcqInput order; 4..12
 
 	double EnterSeconds = 0.5;     // GUESS: the beat for the slow-motion and camera pull-in before the preview
 	double ShowSeconds = 1.5;      // the whole sequence shown large before the live prompt
@@ -135,10 +137,10 @@ struct FGTAcqConfig
 	int TimingBonusPerInput = 250;
 	int PartialPerCorrectInput = 250;  // a failed run scores correct inputs x this
 
-	// What the visitor sees for each abstract input (A B X Y LB RB LT RT). Keyboard keys must not be flight or menu keys.
+	// What the visitor sees for each abstract input. Only the dedicated directions reuse flight/menu keys.
 	// The keyboard has no shoulder or trigger, so U O stand in for LB RB and N M for LT RT (data; Jake may prefer others).
-	std::array<std::string, GTAcqMaxPool> PadLabels = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT"};
-	std::array<std::string, GTAcqMaxPool> KeyLabels = {"I", "J", "K", "L", "U", "O", "N", "M"};
+	std::array<std::string, GTAcqMaxPool> PadLabels = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "UP", "DOWN", "LEFT", "RIGHT"};
+	std::array<std::string, GTAcqMaxPool> KeyLabels = {"I", "J", "K", "L", "U", "O", "N", "M", "UP", "DOWN", "LEFT", "RIGHT"};
 };
 
 /** Keyboard labels that are flight or menu keys and must never be sequence keys (case-insensitive). */
@@ -154,7 +156,7 @@ inline bool GTAcqKeyIsReserved(const std::string& Label)
 /** Empty when the config is usable, else a one-line reason. */
 inline std::string GTAcqValidate(const FGTAcqConfig& C)
 {
-	if (C.PoolSize < GTAcqSequenceLength || C.PoolSize > GTAcqMaxPool) { return "pool size must be 4 to 8"; }
+	if (C.PoolSize < GTAcqSequenceLength || C.PoolSize > GTAcqMaxPool) { return "pool size must be 4 to 12"; }
 	if (C.Mode == EGTAcqMode::Fixed && !GTAcqIsValidSequence(C.FixedSequence, C.PoolSize)) { return "fixed sequence is not 4 distinct inputs inside the pool"; }
 	if (C.EnterSeconds < 0.0 || C.ShowSeconds < 0.0 || C.ResultSeconds < 0.0) { return "negative duration"; }
 	if (C.WindowSeconds < 0.0 || C.PerInputTimeoutSeconds < 0.0 || C.TimingWindowSeconds < 0.0) { return "negative window"; }
@@ -162,7 +164,7 @@ inline std::string GTAcqValidate(const FGTAcqConfig& C)
 	for (size_t I = 0; I < static_cast<size_t>(C.PoolSize); ++I)
 	{
 		if (C.PadLabels[I].empty() || C.KeyLabels[I].empty()) { return "empty label"; }
-		if (GTAcqKeyIsReserved(C.KeyLabels[I])) { return "keyboard label is a flight or menu key: " + C.KeyLabels[I]; }
+		if (I < GTAcqButtonPool && GTAcqKeyIsReserved(C.KeyLabels[I])) { return "keyboard label is a flight or menu key: " + C.KeyLabels[I]; }
 		for (size_t J = I + 1; J < static_cast<size_t>(C.PoolSize); ++J)
 		{
 			if (C.PadLabels[I] == C.PadLabels[J]) { return "duplicate pad label"; }

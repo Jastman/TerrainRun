@@ -42,7 +42,7 @@ GT_TEST(acq_every_draw_is_four_distinct_inputs_and_all_1680_are_reachable)
 	for (uint64_t Seed = 0; Seed < 60000; ++Seed)
 	{
 		const FGTAcqSequence S = GTAcqDraw(Seed);
-		GT_CHECK(GTAcqIsValidSequence(S));
+		GT_CHECK(GTAcqIsValidSequence(S, GTAcqButtonPool));
 		Seen.insert(GTAIndex(S));
 	}
 	GT_CHECK_EQ(Seen.size(), 1680); // 8 x 7 x 6 x 5
@@ -62,15 +62,32 @@ GT_TEST(acq_pool_of_four_gives_the_old_24_and_never_a_shoulder_or_trigger)
 
 GT_TEST(acq_shoulders_and_triggers_appear_in_random_sequences_and_every_input_is_used)
 {
-	int Count[GTAcqMaxPool] = {};
+	int Count[GTAcqButtonPool] = {};
 	for (uint64_t Seed = 0; Seed < 4000; ++Seed)
 	{
 		for (const uint8_t V : GTAcqDraw(Seed)) { ++Count[V]; }
 	}
-	for (int I = 0; I < GTAcqMaxPool; ++I)
+	for (int I = 0; I < GTAcqButtonPool; ++I)
 	{
 		// Each of 8 inputs is in half of the sequences (4 of 8): about 2000 of 4000.
 		GT_CHECK_MSG(Count[I] > 1700 && Count[I] < 2300, "input %d used %d times", I, Count[I]);
+	}
+}
+
+GT_TEST(acq_arcade_draws_distinct_inputs_and_uses_all_four_directions)
+{
+	int Count[GTAcqMaxPool] = {};
+	FGTAcqSequence Previous = {0, 1, 2, 3};
+	for (uint64_t Seed = 0; Seed < 4000; ++Seed)
+	{
+		const FGTAcqSequence S = GTAcqDraw(Seed, &Previous, GTAcqMaxPool);
+		GT_CHECK(GTAcqIsValidSequence(S, GTAcqMaxPool) && S != Previous);
+		for (const uint8_t V : S) { ++Count[V]; }
+		Previous = S;
+	}
+	for (int I = 0; I < GTAcqMaxPool; ++I)
+	{
+		GT_CHECK_MSG(Count[I] > 1150 && Count[I] < 1500, "input %d used %d times", I, Count[I]);
 	}
 }
 
@@ -435,7 +452,7 @@ GT_TEST(acq_labels_follow_the_device_and_keep_the_order)
 	GT_CHECK((Pad2 == std::array<std::string, 4>{"LT", "LB", "A", "RT"}));
 	GT_CHECK((Key2 == std::array<std::string, 4>{"N", "U", "I", "M"}));
 	// Out-of-range abstract inputs clamp rather than read out of bounds.
-	GT_CHECK(GTAcqInputLabel(C, EGTAcqDevice::Pad, 9) == "RT");
+	GT_CHECK(GTAcqInputLabel(C, EGTAcqDevice::Pad, 99) == "RIGHT");
 	GT_CHECK(GTAcqInputLabel(C, EGTAcqDevice::Pad, -1) == "A");
 }
 

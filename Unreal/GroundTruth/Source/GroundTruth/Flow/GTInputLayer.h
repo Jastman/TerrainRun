@@ -142,6 +142,7 @@ public:
 	 *  gamepad, scripted booth keys) count for it as well. Nothing reads them in the booth. */
 	int ArcadePlayer = -1;
 	bool bArcadeDevDevices = true;
+	bool bAcqDirections = false; // enable Arcade scan directions even without the cabinet profile
 
 	/** One frame: the edges (pressed this frame) and the held scrub. Pointer actions are merged by the caller with GTMergeFlowInput. */
 	FGTFlowInput Update(const FGTRawInput& Device)
@@ -190,10 +191,10 @@ public:
 			bAny = Edge(Control);
 		}
 		In.bAnyButton = bAny;
-		In.bStartPress = !Device.bArcadeProfile && GTIsStartButtonDown(Now) && !GTIsStartButtonDown(Prev);
-		// TARGET ACQUISITION presses (the flow reads them only in Acquire). Bit order is EGTAcqInput: A B X Y LB RB LT RT. Pad buttons and the keyboard keys
+		In.bStartPress = !Device.bArcadeProfile && GTIsStartButtonDown(Now) && !GTIsStartButtonDown(Prev);   // an edge: holding a button does not start the next run
+		// TARGET ACQUISITION presses (the flow reads them only in Acquire). Bit order is EGTAcqInput. Pad buttons and the keyboard keys
 		// I J K L U O N M both map, whichever the visitor holds. The triggers go through FGTAcqTriggerEdge (hysteresis, one press per pull; a trigger held
-		// from the flight must be released first). A stick is never an acquisition input. AcqDevice follows the last device touched, for the glyphs.
+		// from the flight must be released first). AcqDevice follows the last device touched, for the glyphs.
 		static constexpr C PadAcq[6] = {C::PadA, C::PadB, C::PadX, C::PadY, C::PadLB, C::PadRB};
 		static constexpr C KeyAcq[8] = {C::KeyI, C::KeyJ, C::KeyK, C::KeyL, C::KeyU, C::KeyO, C::KeyN, C::KeyM};
 		uint32_t Mask = 0;
@@ -201,6 +202,8 @@ public:
 		for (uint32_t Bit = 0; Bit < 8; ++Bit) { if (Edge(KeyAcq[Bit])) { Mask |= 1u << Bit; } }
 		if (LeftTriggerEdge.Update(Now.LeftTrigger)) { Mask |= 1u << 6; LastDevice = EGTAcqDevice::Pad; }
 		if (RightTriggerEdge.Update(Now.RightTrigger)) { Mask |= 1u << 7; LastDevice = EGTAcqDevice::Pad; }
+		const uint32_t Direction = UpdateAcqDirection(Now);
+		if (bAcqDirections || Device.bArcadeProfile) { Mask |= Direction; }
 		// The last pad control or key pressed is the device in use. A stick or trigger moved past a small deadzone is the pad too (a visitor flies with the
 		// sticks and presses no pad button, so a key pressed earlier would otherwise leave the keyboard glyphs up). Esc and the modifier keys say nothing.
 		for (size_t I = 0; I < static_cast<size_t>(C::Count); ++I)
@@ -223,9 +226,40 @@ public:
 private:
 	static constexpr double StickThreshold = 0.6;
 	static constexpr double StickRelease = 0.35;
+
+	uint32_t UpdateAcqDirection(const FGTRawInput& Now)
+	{
+		using C = EGTControl;
+		static constexpr C DPad[] = {C::PadDUp, C::PadDDown, C::PadDLeft, C::PadDRight};
+		static constexpr C Arrows[] = {C::KeyUp, C::KeyDown, C::KeyLeft, C::KeyRight};
+		const auto Bit = [](EGTAcqInput Input) { return 1u << static_cast<int>(Input); };
+		uint32_t Down = 0;
+		for (int I = 0; I < 4; ++I)
+		{
+			if (Now.IsDown(DPad[I]) || Now.IsDown(Arrows[I])) { Down |= 1u << (GTAcqButtonPool + I); }
+		}
+		const float X = std::fabs(Now.LeftX), Y = std::fabs(Now.LeftY);
+		// An ambiguous push is consumed too: rolling off a diagonal does not create a delayed press.
+		if (bAcqDirectionLatched)
+		{
+			bAcqDirectionLatched = Down != 0 || X > StickRelease || Y > StickRelease;
+			return 0;
+		}
+		if (X > StickThreshold || Y > StickThreshold)
+		{
+			bAcqDirectionLatched = true;
+			if (std::fabs(X - Y) < 0.2f) { return 0; }
+			Down |= Bit(X > Y ? (Now.LeftX > 0 ? EGTAcqInput::Right : EGTAcqInput::Left)
+			                 : (Now.LeftY > 0 ? EGTAcqInput::Up : EGTAcqInput::Down));
+		}
+		bAcqDirectionLatched = Down != 0;
+		return (Down & (Down - 1u)) == 0 ? Down : 0;
+	}
+
 	FGTRawInput Prev;
 	FGTAcqTriggerEdge LeftTriggerEdge, RightTriggerEdge;
 	EGTAcqDevice LastDevice = EGTAcqDevice::Pad;
+	bool bAcqDirectionLatched = false;
 	bool PrevStickLeft = false, PrevStickRight = false, PrevStickUp = false, PrevStickDown = false;
 };
 

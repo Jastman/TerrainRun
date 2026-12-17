@@ -43,6 +43,7 @@ public:
 		for (int P = 0; P < GTArcade::kPlayers; ++P)
 		{
 			FlowMappers[P].ArcadePlayer = P;
+			FlowMappers[P].bAcqDirections = true;
 			FlightMappers[P].ArcadePlayer = P;
 			SetDevDevices(P, P == 0);
 		}

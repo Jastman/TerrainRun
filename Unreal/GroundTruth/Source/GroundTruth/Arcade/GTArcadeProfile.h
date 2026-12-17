@@ -14,8 +14,8 @@
 #include <array>
 #include <cstdint>
 
-/** One of the loop's eight abstract inputs, in the bit order of FGTFlowInput::AcqPressMask (EGTAcqInput): A B X Y LB RB LT RT. A side's 8 buttons map onto them one to one, so each side
- *  is a whole "pad" on the menu screens (A confirms, B goes back, Y changes the view ...) and in the finale scan (8 caps, 8 inputs). */
+/** The eight button inputs, in the first eight bits of FGTFlowInput::AcqPressMask (EGTAcqInput): A B X Y LB RB LT RT. A side's 8 buttons map onto them one to one
+ *  in menus and in the finale scan; the four stick directions come after them in the scan mask. */
 enum class EGTArcadePad : uint8_t { A, B, X, Y, LB, RB, LT, RT };
 
 /** What a button does while flying. Faster and Slower are the fixed wing's boost and brake and the multirotor's climb and descend. Left and Right are the fixed wing's bounded rudder and
@@ -41,7 +41,7 @@ struct FGTArcadeProfile
 
 	// ---- The 8 buttons of one side; index 0 is button 1. Both sides use the same roles.
 	/** Menus and the finale scan: button 1 confirms (A), button 2 goes back (B), then X, Y (the view), LB, RB, LT, RT. The order is also the scan's bit order, so any permutation
-	 *  still gives every cap exactly one of the eight scan inputs. */
+	 *  still gives every cap exactly one of the eight scan button inputs. */
 	std::array<EGTArcadePad, 8> MenuButtons = {EGTArcadePad::A, EGTArcadePad::B, EGTArcadePad::X, EGTArcadePad::Y, EGTArcadePad::LB, EGTArcadePad::RB, EGTArcadePad::LT, EGTArcadePad::RT};
 	/** Flight: button 1 is faster (boost, or the multirotor's climb), button 2 slower (brake, or descend), buttons 5 and 6 are left and right (rudder, or the multirotor's turn).
 	 *  Button 3 boosts multirotors only; button 4 changes the view through its menu role (Y). */
