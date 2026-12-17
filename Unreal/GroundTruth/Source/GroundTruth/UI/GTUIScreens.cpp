@@ -1346,11 +1346,14 @@ void FGTUIScreenKit::Brief()
 		const FString ClockSub = M.ParSeconds > 0.0
 			? TEXT("Target par ") + U(FormatPar(M.ParSeconds)) + TEXT(" for speed bonus")
 			: FString(TEXT("Beat par time for speed bonus"));
+		const FString ScanSub = GTUI::CabinetPrompts()
+			? FString(TEXT("Enter the 4-step code: buttons or stick"))
+			: FString(TEXT("Enter the 4-button code to scan"));
 		const FBriefCardDef Cards[4] = {
 			{ TEXT("brief_gates"),   TEXT("FLY THROUGH THE GATES"),     GatesSub },
 			{ TEXT("brief_terrain"), TEXT("AVOID THE TERRAIN"),         FString(TEXT("Stay clear of ridges & buildings")) },
 			{ TEXT("brief_clock"),   TEXT("BEAT THE CLOCK"),            ClockSub },
-			{ TEXT("brief_scan"),    TEXT("FINISH AT THE RELAY"),       FString(TEXT("Enter the 4-button code to scan")) }
+			{ TEXT("brief_scan"),    TEXT("FINISH AT THE RELAY"),       ScanSub }
 		};
 
 		constexpr float GridGap = 16.0f;
