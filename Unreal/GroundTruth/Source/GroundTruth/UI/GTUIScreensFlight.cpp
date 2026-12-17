@@ -30,6 +30,22 @@ namespace
 	void GTUIDrawInputGlyph(FGTUIPainter& P, const FGTUILogos& Logos, const std::string& Name, FVector2f Mid, const GTUI::FRgba& Tint)
 	{
 		using namespace GTUI;
+		FVector2f Direction(0.0f, 0.0f);
+		if (Name == "UP") { Direction.Y = -1.0f; }
+		else if (Name == "DOWN") { Direction.Y = 1.0f; }
+		else if (Name == "LEFT") { Direction.X = -1.0f; }
+		else if (Name == "RIGHT") { Direction.X = 1.0f; }
+		if (Direction.X != 0.0f || Direction.Y != 0.0f)
+		{
+			const FVector2f Side(-Direction.Y, Direction.X);
+			const FVector2f Tip = Mid + Direction * 21.0f;
+			const FVector2f Shoulder = Tip - Direction * 16.0f;
+			P.RoundRect(Mid - FVector2f(34.0f, 34.0f), FVector2f(68.0f, 68.0f), 10.0f, WithAlpha(Tint, 0.20f), Tint, 3.0f);
+			P.Line(Mid - Direction * 20.0f, Tip, Tint, 5.0f);
+			P.Line(Shoulder + Side * 16.0f, Tip, Tint, 5.0f);
+			P.Line(Shoulder - Side * 16.0f, Tip, Tint, 5.0f);
+			return;
+		}
 		// ARCADE: on the cabinet every pad glyph is the round cap that carries it (GTUI::CabinetFace, the same letters as the prompt pills), drawn like A B X Y, never the Xbox art.
 		const bool bCabinet = GTUI::CabinetPrompts();
 		const std::string Face = bCabinet ? GTUI::CabinetFace(Name) : Name;

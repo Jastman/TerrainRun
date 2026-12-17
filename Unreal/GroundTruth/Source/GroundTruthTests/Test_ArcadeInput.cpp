@@ -201,7 +201,7 @@ GT_TEST(arcade_input_each_side_works_the_menus_through_the_booth_mapper)
 			FGTFlowInputMapper M;
 			const FGTFlowInput In = GTAIPress(M, GTAICab({GTAIStick(P, D.Direction)}));
 			GT_CHECK_MSG(In.MoveX == D.X && In.MoveY == D.Y, "P%d stick direction %d moved (%d, %d)", P + 1, D.Direction, In.MoveX, In.MoveY);
-			GT_CHECK(!In.bConfirm && !In.bBack && !In.bStartPress && In.AcqPressMask == 0);
+			GT_CHECK(!In.bConfirm && !In.bBack && !In.bStartPress);
 			const FGTFlowInput Held = M.Update(GTAICab({GTAIStick(P, D.Direction)}));
 			GT_CHECK(Held.MoveX == 0 && Held.MoveY == 0);                       // an edge, not a repeat
 			GT_CHECK_EQ(Held.InitialsHoldY, D.Y);                               // but the held up or down is reported for the initials
@@ -260,8 +260,8 @@ GT_TEST(arcade_input_each_button_is_exactly_one_scan_input_once_per_push)
 			GT_CHECK_EQ(M.Update(GTAICab({GTAIButton(Side, B)})).AcqPressMask, Mask);          // released and pushed again: one more
 		}
 		GT_CHECK_EQ(All, 0xFFu);
-		// The stick, Start and the coin button are never scan inputs.
-		for (int Offset : {GTArcade::SideUp, GTArcade::SideDown, GTArcade::SideLeft, GTArcade::SideRight, GTArcade::SideStart, GTArcade::SideCoin})
+		// Start and the coin button are never scan inputs.
+		for (int Offset : {GTArcade::SideStart, GTArcade::SideCoin})
 		{
 			FGTFlowInputMapper M;
 			GT_CHECK_EQ(GTAIPress(M, GTAICab({GTArcade::SideControl(Side, Offset)})).AcqPressMask, 0);
@@ -271,6 +271,65 @@ GT_TEST(arcade_input_each_button_is_exactly_one_scan_input_once_per_push)
 	FGTFlowInputMapper M;
 	GT_CHECK_EQ(GTAIPress(M, GTAICab({C::ArcP1B1, C::ArcP1B7})).AcqPressMask, (1u << 0) | (1u << 6));
 	GT_CHECK_EQ(GTAIPress(M, GTAICab({C::ArcP1B3, C::ArcP2B3})).AcqPressMask, 1u << 2);
+}
+
+GT_TEST(arcade_input_each_side_scans_cardinals_independently_and_rejects_diagonals)
+{
+	FGTArcadeInputMapper M;
+	auto Sample = [&M](const FGTRawInput& Raw) { return M.Update(Raw, 1.0 / 60.0, true, true); };
+	for (int Side = 0; Side < 2; ++Side)
+	{
+		for (int Dir = GTArcade::SideUp; Dir <= GTArcade::SideRight; ++Dir)
+		{
+			const FGTRawInput Raw = GTAICab({GTAIStick(Side, Dir)});
+			const auto In = Sample(Raw);
+			GT_CHECK_EQ(In.Player[Side].Flow.AcqPressMask, 1u << (GTAcqButtonPool + Dir));
+			GT_CHECK_EQ(In.Player[1 - Side].Flow.AcqPressMask, 0u);
+			GT_CHECK_EQ(Sample(Raw).Player[Side].Flow.AcqPressMask, 0u);
+			Sample(GTAICab());
+		}
+	}
+	const auto Mixed = Sample(GTAICab({C::ArcP1Up, C::ArcP1Right, C::ArcP2Down}));
+	GT_CHECK_EQ(Mixed.Player[0].Flow.AcqPressMask, 0u);
+	GT_CHECK_EQ(Mixed.Player[1].Flow.AcqPressMask, 1u << static_cast<int>(EGTAcqInput::Down));
+	GT_CHECK_EQ(Sample(GTAICab({C::ArcP1Right})).Player[0].Flow.AcqPressMask, 0u); // rolling off the diagonal is not a new press
+	Sample(GTAICab());
+	GT_CHECK_EQ(Sample(GTAICab({C::ArcP1Right, C::ArcP1B1})).Player[0].Flow.AcqPressMask,
+		(1u << static_cast<int>(EGTAcqInput::Right)) | (1u << static_cast<int>(EGTAcqInput::A)));
+
+	FGTFlowInputMapper Shared; // the director's finale accepts either side of the cabinet
+	GT_CHECK_EQ(GTAIPress(Shared, GTAICab({C::ArcP1Up})).AcqPressMask, 1u << static_cast<int>(EGTAcqInput::Up));
+	GT_CHECK_EQ(GTAIPress(Shared, GTAICab({C::ArcP2Down})).AcqPressMask, 1u << static_cast<int>(EGTAcqInput::Down));
+}
+
+GT_TEST(arcade_input_scan_gamepad_and_keyboard_require_neutral_between_directions)
+{
+	FGTFlowInputMapper M;
+	M.bAcqDirections = true;
+	FGTRawInput Raw;
+	Raw.LeftX = 0.7f;
+	Raw.LeftY = 0.7f;
+	GT_CHECK_EQ(M.Update(Raw).AcqPressMask, 0u);
+	Raw.LeftY = 0.0f;
+	GT_CHECK_EQ(M.Update(Raw).AcqPressMask, 0u);
+	Raw.LeftX = 0.0f;
+	M.Update(Raw);
+	Raw.LeftX = -0.8f;
+	Raw.LeftY = 0.4f;
+	GT_CHECK_EQ(M.Update(Raw).AcqPressMask, 1u << static_cast<int>(EGTAcqInput::Left));
+	Raw.LeftX = -0.5f;
+	GT_CHECK_EQ(M.Update(Raw).AcqPressMask, 0u);
+	Raw.LeftX = -0.8f;
+	GT_CHECK_EQ(M.Update(Raw).AcqPressMask, 0u);
+	Raw = FGTRawInput();
+	M.Update(Raw);
+	Raw.Set(C::PadDUp, true);
+	GT_CHECK_EQ(M.Update(Raw).AcqPressMask, 1u << static_cast<int>(EGTAcqInput::Up));
+	Raw.Set(C::PadDUp, false);
+	Raw.Set(C::KeyDown, true);
+	GT_CHECK_EQ(M.Update(Raw).AcqPressMask, 0u);
+	M.Update(FGTRawInput());
+	GT_CHECK_EQ(M.Update(Raw).AcqPressMask, 1u << static_cast<int>(EGTAcqInput::Down));
 }
 
 GT_TEST(arcade_input_admin_buttons_alone_do_nothing_and_the_cabinet_reads_as_the_pad)

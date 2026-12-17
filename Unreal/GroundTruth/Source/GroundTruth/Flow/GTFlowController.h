@@ -150,7 +150,7 @@ struct FGTFlowInput
 	int InitialsHoldY = 0;        // ARCADE: up (+1) or down (-1) is HELD this frame (not an edge; the input mapper fills it). The Debrief repeats the letter step while it stays held (FGTFlowConfig::bArcadeInitials)
 	int ReplaySetRate = 0;        // pointer: set the replay rate to 1, 2 or 4
 	double ReplaySeek = -1.0;     // pointer: jump the replay to this fraction (0..1) of the flight
-	/** TARGET ACQUISITION: edges of the mapped inputs this frame, bit N = abstract input N (A,B,X,Y,LB,RB,LT,RT; sticks never). The input layer builds it
+	/** TARGET ACQUISITION: edges of the mapped inputs this frame, bit N = EGTAcqInput (buttons, then Arcade cardinals). The input layer builds it
 	 *  (pad buttons, FGTAcqTriggerEdge for the analog triggers, the keyboard keys of FGTAcqConfig::KeyLabels). Counts only in Acquire. */
 	uint32_t AcqPressMask = 0;
 	EGTAcqDevice AcqDevice = EGTAcqDevice::Pad; // last-used device, for the glyphs and the track
