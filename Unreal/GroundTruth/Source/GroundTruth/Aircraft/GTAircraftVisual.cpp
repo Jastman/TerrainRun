@@ -50,6 +50,32 @@ namespace
 	{
 		return LoadObject<UStaticMesh>(nullptr, *GTVisualString(ObjectPath), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
+
+	void GTApplyFlightRim(UStaticMeshComponent& Part)
+	{
+		static const FMaterialParameterInfo RimStrength(TEXT("RimStrength"));
+		static const FMaterialParameterInfo BaseColor(TEXT("BaseColor"));
+		for (int32 Slot = 0; Slot < Part.GetNumMaterials(); ++Slot)
+		{
+			UMaterialInterface* Material = Part.GetMaterial(Slot);
+			float ExistingRim = 0.0f;
+			FLinearColor Albedo;
+			if (!Material || !Material->GetScalarParameterValue(RimStrength, ExistingRim) || ExistingRim != 0.0f
+				|| !Material->GetVectorParameterValue(BaseColor, Albedo))
+			{
+				continue;
+			}
+			// Reuse the solid master's Fresnel only on dark finishes; leave pale paint and authored rims alone.
+			const float Brightness = FMath::Max3(Albedo.R, Albedo.G, Albedo.B);
+			const float Strength = 2.4f * FMath::GetMappedRangeValueClamped(FVector2f(0.04f, 0.20f), FVector2f(1.0f, 0.0f), Brightness);
+			if (Strength <= 0.0f) { continue; }
+			if (UMaterialInstanceDynamic* Rim = Part.CreateDynamicMaterialInstance(Slot, Material))
+			{
+				Rim->SetScalarParameterValue(RimStrength.Name, Strength);
+				Rim->SetVectorParameterValue(TEXT("RimColor"), FLinearColor(0.85f, 0.90f, 1.0f));
+			}
+		}
+	}
 }
 
 const FGTAircraftVisualTable* UGTAircraftVisualComponent::GetTable(FString& OutError)
@@ -354,6 +380,8 @@ void UGTAircraftVisualComponent::Rebuild()
 		return;
 	}
 	Parts.Add(Body);
+	const bool bAddFlightRim = bFlightRim && AircraftId != EGTAircraftId::Nightjar; // ANTIPODE drives its own rim with the heat effect.
+	if (bAddFlightRim) { GTApplyFlightRim(*Body); }
 	for (int32 Index = 0; Index < static_cast<int32>(Spec->Rotors.size()); ++Index)
 	{
 		const FGTVisualPart& Rotor = Spec->Rotors[Index];
@@ -385,6 +413,7 @@ void UGTAircraftVisualComponent::Rebuild()
 		UStaticMeshComponent* Component = MakePart(SurfaceMeshes[Index], SurfaceSpec.Part, false);
 		if (!Component) { continue; }
 		Parts.Add(Component);
+		if (bAddFlightRim) { GTApplyFlightRim(*Component); }
 		FSurface Surface;
 		Surface.Component = Component;
 		Surface.Spec = SurfaceSpec;

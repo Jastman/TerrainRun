@@ -297,6 +297,7 @@ void UGTArcadeVersusSubsystem::EnsureRivalActor(AGTGreyboxPawn& P)
 		Root->RegisterComponent();
 		RivalVisual = NewObject<UGTAircraftVisualComponent>(RivalActor, TEXT("RivalVisual"), RF_Transient);
 		RivalVisual->SetupAttachment(Root);
+		RivalVisual->EnableFlightRim();
 		RivalVisual->RegisterComponent();
 		RivalActor->SetActorEnableCollision(false);
 		RivalActor->SetActorHiddenInGame(true);
