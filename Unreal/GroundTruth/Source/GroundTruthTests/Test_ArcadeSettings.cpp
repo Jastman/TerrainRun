@@ -105,14 +105,14 @@ GT_TEST(arcade_settings_combo_never_collides_with_the_staff_exit)
 
 GT_TEST(arcade_settings_admin_a_held_alone_makes_every_player_control_silent)
 {
-	// So the two coins of the combo do not start the Wall, and nothing leaks into the menu underneath.
+	// The staff modifier blocks player actions from reaching the menu underneath.
 	FGTRawInput Scratch;
 	const FGTRawInput Held = GTASCab({EGTControl::ArcAdminA, EGTControl::ArcP1Coin, EGTControl::ArcP2Coin, EGTControl::ArcP1B1, EGTControl::ArcP1Start});
 	const FGTRawInput& Out = GTArcade::FoldForFlow(Held, -1, false, Scratch);
 	GT_CHECK(!Out.bAnyStartKeyDown && !Out.IsDown(EGTControl::PadA) && !Out.IsDown(EGTControl::KeyEnter));
 	FGTRawInput Scratch2;
-	const FGTRawInput Free = GTASCab({EGTControl::ArcP1Coin});
-	GT_CHECK(GTArcade::FoldForFlow(Free, -1, false, Scratch2).bAnyStartKeyDown);           // without Admin A a coin is a start press, as before
+	const FGTRawInput Free = GTASCab({EGTControl::ArcP1B1});
+	GT_CHECK(GTArcade::FoldForFlow(Free, -1, false, Scratch2).IsDown(EGTControl::PadA));
 	FGTRawInput Scratch3;
 	const FGTRawInput Both = GTASCab({EGTControl::ArcAdminA, EGTControl::ArcAdminB, EGTControl::ArcP1B1});
 	GT_CHECK(GTArcade::FoldForFlow(Both, -1, false, Scratch3).IsDown(EGTControl::PadA));   // the exit chord does not silence players (it is gone in 2 s)

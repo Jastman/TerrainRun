@@ -275,8 +275,7 @@ namespace GTArcade
 			bool bInvertPitch[2] = {false, false};
 			double SimScale() const { return bPaused ? 0.0 : 1.0; }
 			void Pause(int Who) { if (!bPaused && Who >= 0 && Who <= 1) { bPaused = true; PausedBy = Who; Cursor[0] = Cursor[1] = 0; } }
-			/** START while paused resumes, so the same button toggles. */
-			EPauseAction StartPressed(int Who) { if (bPaused) { bPaused = false; PausedBy = -1; return EPauseAction::Resumed; } Pause(Who); return EPauseAction::None; }
+			void Back() { bPaused = false; PausedBy = -1; }
 			void Move(int Who, int Delta) { if (bPaused && Who >= 0 && Who <= 1) { Cursor[Who] = ((Cursor[Who] + Delta) % kPauseItems + kPauseItems) % kPauseItems; } }
 			EPauseAction Confirm(int Who)
 			{

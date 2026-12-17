@@ -69,6 +69,14 @@ The PC needs the Visual C++ 2015-2022 x64 runtime; the installer says so when it
 ```
 The tile cache is outside the install (`%LOCALAPPDATA%\TerrainRun\cesium-request-cache.sqlite`); a file of that name inside it is left alone too.
 
+### Desktop and Pixel Streaming controls
+
+With the arcade input profile on (the default), **Button 1 confirms** and **Button 2 backs out**. Either cabinet side works in shared menus. The stick moves the selection; it never confirms it.
+
+The current desktop/streaming defaults are **Left Ctrl / Left Alt** for P1 and **A / S** for P2 (confirm / back). Navigate with the arrow keys on P1 or **R / F / D / G** (up / down / left / right) on P2. Focus the stream so it can forward the keys. `1` and `2` are the physical **START** buttons, not Button 1 or Button 2; **Space** is P1 Button 3.
+
+For the authoritative mapping of a running build, use its startup log: the `GTARCIN` key-map table prints each side's `button 1`, `button 2`, `stick`, `Start`, and `coin` keys directly from the bindings used to read input. The [source map](../../Unreal/GroundTruth/Source/GroundTruth/Arcade/GTArcadeKeyMap.h) lists the expected encoder keys; rows marked `UNVERIFIED` haven't been checked on physical hardware. Press **START + COIN** together on one side for Settings; the staff chords are unchanged.
+
 ### First install with the usage-stats key
 1. The key is NOT in the public release or the repo. The Mac session sets `STATS_KEY` in Netlify (the insights site, see `INSIGHTS_STATS_HANDOFF.md`); that same value is typed once on each cabinet.
 2. At install: `Install-Arcade.ps1 -PromptStatsKey` asks for it with hidden input (nothing is echoed or logged), or `-StatsKeyFile <path>` copies a file that holds it as opaque bytes.

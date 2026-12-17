@@ -5,7 +5,7 @@
 // feed it facts and obey its answer; the Flow director holds the reveal while it says Playing (Flow/GTFlowDirector.cpp).
 //
 // The rules: the clip plays only as long as the load needs. The moment the load is Ready the reveal starts (no waiting for the clip's end): the clip keeps playing under the loading
-// screen's own eased 1 s fade into the flight view (Revealing). A clip shorter than the load ends first: the screen fades to the picture + percentage + fun lines until the load is Ready. ANY button skips the clip (the same any-button rule as PRESS START). The clip is never shown, and
+// screen's own eased 1 s fade into the flight view (Revealing). A clip shorter than the load ends first: the screen fades to the picture + percentage + fun lines until the load is Ready. Confirm skips the clip. The clip is never shown, and
 // never holds the flow, when it is missing, switched off, failed to open, or no frame arrived within kFirstFrameTimeoutS.
 //
 //   Starting        file present, no frame yet: the picture shows (never black); the reveal is held for at most kFirstFrameTimeoutS
@@ -32,7 +32,7 @@ namespace GTArcade
 			bool bPlayerFailed = false;     // the media player reported an error or could not open the file
 			bool bFramesArrived = false;    // decoded frames are on the brush
 			bool bClipEnded = false;        // the player played to the end
-			bool bSkipPressed = false;      // any button since this load began
+			bool bSkipPressed = false;      // confirm since this load began
 			bool bLoadReady = false;        // the load gate is Ready (reveal started or about to)
 			double SecondsSinceOpen = 0.0;  // real seconds since the clip was opened
 		};

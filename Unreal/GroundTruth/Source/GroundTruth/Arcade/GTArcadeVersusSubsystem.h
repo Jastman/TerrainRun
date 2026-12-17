@@ -109,7 +109,7 @@ private:
 	FGTVec3 StartPos;
 	FGTVec3 StartFwd = FGTVec3(0.0, 1.0, 0.0);
 	bool bPrevStart[2] = {false, false};
-	bool bPrevNav[2][3] = {{false, false, false}, {false, false, false}};
+	FGTFlowInputMapper PauseInput[2];
 	float SavedDilation = 1.0f;
 	bool bDilationHeld = false;
 	bool bEndedByRules = false;

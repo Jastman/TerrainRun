@@ -258,7 +258,6 @@ void AGTFlowDirector::BeginPlay()
 	}
 	Config.bFlyAgainOnCrash = !Settings.bFlowAutopilot;   // the unattended autopilot never confirms "Fly again" (a soak test must not loop)
 	Config.IdleAttractSeconds = GTResolveIdleAttractSeconds(Settings);
-	Config.bWallAnyButtonStarts = GTArcade::kWallAnyButtonStarts;   // ARCADE: the Wall shows PRESS START and any button starts (Arcade/GTArcadeFlow.h)
 	Config.IdleReturnSeconds = GTArcade::kIdleReturnSeconds;        // ARCADE: a screen left alone for 5 minutes returns to the Wall
 	Config.bInstantRetry = GTArcade::kModeSelect && !FParse::Param(FCommandLine::Get(), TEXT("GTNoInstantRetry"));   // ARCADE: Fly again after a crash restarts at once, in the loaded world (no Brief, no countdown)
 	Config.bModeSelect = GTArcade::kModeSelect;                   // ARCADE: after the Wall, three big mode cards (Arcade/GTArcadeModes.h); the booth loop never sets this
@@ -402,7 +401,7 @@ FGTFlowInput AGTFlowDirector::PollInput(const APlayerController* Controller, flo
 	PendingPointer = FGTFlowInput();
 	PollFreeFlyInput(Controller, DeltaSeconds, Input);   // ARCADE Free Fly globe: the trackball's travel and its buttons
 	ApplyChooseListInput(Input);
-	if (LoadGate.IsActive() && (Input.bAnyButton || Input.bStartPress || Input.bConfirm)) { bLoadingClipSkip = true; }   // ARCADE loading cutscene: any button skips the clip
+	if (LoadGate.IsActive() && Input.bConfirm) { bLoadingClipSkip = true; }
 	return Input;
 }
 
@@ -2548,8 +2547,8 @@ void AGTFlowDirector::Tick(float DeltaSeconds)
 	{
 		PopulateBriefPreviewFromSelection();
 	}
-	// [Gemini GEM-UI] If a human interrupted an idle attract demo straight to Choose, cancel any active load gate / preload immediately.
-	if (Events.bSkipBoardRecord && Events.bStateChanged && Events.To == EGTFlowState::Choose)
+	// If a visitor interrupts idle attract, cancel any active load gate / preload immediately.
+	if (Events.bSkipBoardRecord && Events.bStateChanged && (Events.To == EGTFlowState::Choose || Events.To == EGTFlowState::Wall))
 	{
 		LoadGate.End();
 		LoadRevealSeconds = -1.0;

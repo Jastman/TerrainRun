@@ -181,12 +181,11 @@ GT_TEST(arcade_result_a_stick_still_held_from_the_flight_turns_no_letter)
 	GT_CHECK(C.GetInitials()[0] >= 'G');                             // a fresh push repeats as usual
 }
 
-GT_TEST(arcade_result_back_and_the_stick_move_between_letters_and_never_leave_a_ranked_run)
+GT_TEST(arcade_result_back_and_the_stick_move_between_letters)
 {
 	FGTFlowController C = GTARMake();
 	const FGTFlowHostStatus Host = GTARFlyToDebrief(C, EGTRunOutcome::Complete);
 	GTARRun(C, 1.6, Host);
-	GT_CHECK(!GTARTick(C, GTARBack(), Host).bStateChanged);          // Back on the first letter: nothing (a ranked run is never thrown away by a stray press)
 	GT_CHECK_EQ(GTARCursor(C), 0);
 	GTARTick(C, GTARPress(), Host);
 	GTARTick(C, GTARPress(), Host);
@@ -239,13 +238,12 @@ GT_TEST(arcade_result_the_cabinet_stick_and_buttons_sign_a_run_through_the_input
 	Tap(Confirm);                                                    // the confirm button: on to the second letter
 	GT_CHECK_EQ(GTARCursor(C), 1);
 	Tap(EGTControl::ArcP1Down);                                      // A -> Z
-	if (P.bStartConfirms)
-	{
-		Tap(EGTControl::ArcP1Start);                                 // Start confirms too
-		GT_CHECK_EQ(GTARCursor(C), 2);
-		Tap(Back);                                                   // the back button: one letter back
-		GT_CHECK_EQ(GTARCursor(C), 1);
-	}
+	Tap(EGTControl::ArcP1Start);
+	GT_CHECK_EQ(GTARCursor(C), 1);                                   // Start is not confirm
+	Tap(Confirm);
+	GT_CHECK_EQ(GTARCursor(C), 2);
+	Tap(Back);
+	GT_CHECK_EQ(GTARCursor(C), 1);
 	Tap(EGTControl::ArcP1Right);                                     // the stick moves between the letters as well
 	GT_CHECK_EQ(GTARCursor(C), 2);
 	Tap(EGTControl::ArcP1Up);
@@ -255,6 +253,15 @@ GT_TEST(arcade_result_the_cabinet_stick_and_buttons_sign_a_run_through_the_input
 	GT_CHECK(GTARLeftForTheWall(Last));
 	const std::string Signed = C.GetInitials();
 	GT_CHECK_MSG(Signed[0] == First - 1 && Signed[1] == 'Z' && Signed[2] == 'C', "signed %s", Signed.c_str());
+}
+
+GT_TEST(arcade_result_back_from_first_initial_exits)
+{
+	FGTFlowController C = GTARMake();
+	const FGTFlowHostStatus Host = GTARFlyToDebrief(C, EGTRunOutcome::Complete);
+	GTARTick(C, {}, Host, C.Config.DebriefGuardSeconds + 0.1);
+	GT_CHECK_EQ(GTARCursor(C), 0);
+	GT_CHECK(GTARLeftForTheWall(GTARTick(C, GTARBack(), Host)));
 }
 
 GT_TEST(arcade_result_after_a_crash_confirm_flies_again_x_does_nothing_and_back_returns_to_the_wall)

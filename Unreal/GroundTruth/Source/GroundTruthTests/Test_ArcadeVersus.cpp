@@ -285,7 +285,7 @@ GT_TEST(arcade_versus_either_start_pauses_everything_and_each_pilot_has_their_ow
 {
 	V::FPause Pz;
 	GT_CHECK(!Pz.bPaused && Pz.SimScale() == 1.0);
-	Pz.StartPressed(1);
+	Pz.Pause(1);
 	GT_CHECK(Pz.bPaused && Pz.PausedBy == 1 && Pz.SimScale() == 0.0);
 	Pz.Move(0, 1); Pz.Move(1, 1); Pz.Move(1, 1);
 	GT_CHECK(Pz.Cursor[0] == 1 && Pz.Cursor[1] == 2);              // independent cursors
@@ -295,7 +295,10 @@ GT_TEST(arcade_versus_either_start_pauses_everything_and_each_pilot_has_their_ow
 	Pz.Pause(0); Pz.Move(0, -1);                                   // wraps: Resume -> Exit
 	GT_CHECK(Pz.Cursor[0] == 3 && Pz.Confirm(0) == V::EPauseAction::Exit);
 	Pz.Pause(0);
-	GT_CHECK(Pz.StartPressed(1) == V::EPauseAction::Resumed && !Pz.bPaused);   // START again resumes
+	Pz.Pause(1);
+	GT_CHECK(Pz.bPaused && Pz.PausedBy == 0);   // START opens, but does not confirm or back out
+	Pz.Back();
+	GT_CHECK(!Pz.bPaused && Pz.PausedBy == -1 && Pz.SimScale() == 1.0);
 	Pz.Pause(1);
 	GT_CHECK(Pz.Confirm(1) == V::EPauseAction::Resumed);           // item 0 is Resume
 	GT_CHECK(Pz.Confirm(0) == V::EPauseAction::None);              // nothing when not paused

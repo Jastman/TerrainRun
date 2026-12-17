@@ -209,7 +209,7 @@ GT_TEST(arcade_input_each_side_works_the_menus_through_the_booth_mapper)
 		// The 8 buttons are the pad's A B X Y LB RB LT RT.
 		FGTFlowInputMapper M;
 		FGTFlowInput In = GTAIPress(M, GTAICab({GTAIButton(P, 1)}));
-		GT_CHECK(In.bConfirm && In.bAnyButton && In.bStartPress && !In.bBack);
+		GT_CHECK(In.bConfirm && In.bAnyButton && !In.bBack);
 		GT_CHECK(!M.Update(GTAICab({GTAIButton(P, 1)})).bConfirm);              // held: one confirm
 		In = GTAIPress(M, GTAICab({GTAIButton(P, 2)}));
 		GT_CHECK(In.bBack && !In.bConfirm);
@@ -222,25 +222,15 @@ GT_TEST(arcade_input_each_side_works_the_menus_through_the_booth_mapper)
 		In = GTAIPress(M, GTAICab({GTAIButton(P, 6)}));
 		GT_CHECK(In.bReplayRate);
 		In = GTAIPress(M, GTAICab({GTAIButton(P, 7)}));
-		GT_CHECK(In.ReplayScrub == -1 && In.bAnyButton && In.bStartPress && !In.bConfirm);
+		GT_CHECK(In.ReplayScrub == -1 && In.bAnyButton && !In.bConfirm);
 		GT_CHECK(M.Update(GTAICab({GTAIButton(P, 7)})).ReplayScrub == -1);      // the scrub is held, not an edge
 		In = GTAIPress(M, GTAICab({GTAIButton(P, 8)}));
 		GT_CHECK(In.ReplayScrub == 1);
-		// Start confirms and is a start press; the coin button is a start press and nothing else.
-		In = GTAIPress(M, GTAICab({GTAIStart(P)}));
-		GT_CHECK(In.bConfirm && In.bStartPress && In.AcqPressMask == 0 && !In.bBack);
-		In = GTAIPress(M, GTAICab({GTAICoin(P)}));
-		GT_CHECK(In.bStartPress && !In.bConfirm && !In.bBack && In.AcqPressMask == 0 && In.MoveX == 0 && In.MoveY == 0);
-		GT_CHECK(!M.Update(GTAICab({GTAICoin(P)})).bStartPress);                // held: one start press
-		// Nothing on the cabinet opens the settings menu.
+		GT_CHECK(GTAIFlowEmpty(GTAIPress(M, GTAICab({GTAIStart(P)}))));
+		GT_CHECK(GTAIFlowEmpty(GTAIPress(M, GTAICab({GTAICoin(P)}))));
+		// No single control opens Settings.
 		for (int Offset = 0; Offset < GTArcade::kControlsPerSide; ++Offset) { GT_CHECK(!GTAIPress(M, GTAICab({GTArcade::SideControl(P, Offset)})).bOpenSettings); }
 	}
-	// With the option off, Start is only a start press.
-	FGTAIProfileGuard Guard;
-	GTArcade::Profile().bStartConfirms = false;
-	FGTFlowInputMapper M;
-	const FGTFlowInput In = GTAIPress(M, GTAICab({C::ArcP2Start}));
-	GT_CHECK(In.bStartPress && !In.bConfirm);
 }
 
 GT_TEST(arcade_input_each_button_is_exactly_one_scan_input_once_per_push)
@@ -294,12 +284,12 @@ GT_TEST(arcade_input_admin_buttons_alone_do_nothing_and_the_cabinet_reads_as_the
 	}
 }
 
-GT_TEST(arcade_input_any_button_of_either_side_starts_the_wall_and_the_sticks_do_not)
+GT_TEST(arcade_input_only_button_one_of_either_side_starts_the_wall)
 {
 	auto Wall = []()
 	{
 		FGTFlowController F;
-		F.Config.bWallAnyButtonStarts = true;
+		F.Config.bModeSelect = true;
 		F.SetFinishedAircraft({EGTAircraftId::Petrel, EGTAircraftId::Halcyon});
 		F.Reset();
 		const FGTFlowHostStatus Host;
@@ -314,8 +304,8 @@ GT_TEST(arcade_input_any_button_of_either_side_starts_the_wall_and_the_sticks_do
 			FGTFlowController F = Wall();
 			FGTFlowInputMapper M;                                                               // the single-player game's mapper: both sides
 			F.Tick(kAIDt, GTAIPress(M, GTAICab({GTArcade::SideControl(P, Offset)})), Host);
-			const bool bStick = Offset <= GTArcade::SideRight;
-			GT_CHECK_MSG((F.GetState() != EGTFlowState::Wall) == !bStick, "P%d control %d %s", P + 1, Offset, bStick ? "started the game (a stick must not)" : "did not start the game");
+			const bool bConfirm = Offset == GTArcade::SideButton1;
+			GT_CHECK_MSG((F.GetState() != EGTFlowState::Wall) == bConfirm, "P%d control %d must %sstart", P + 1, Offset, bConfirm ? "" : "not ");
 		}
 	}
 	for (EGTControl Admin : {C::ArcAdminA, C::ArcAdminB})
