@@ -3,6 +3,8 @@
 The cabinet PC installs the game from a GitHub Release of the public repo `Jastman/TerrainRun` and then keeps itself up to date at night.
 Tags are `arcade-<yyyy.mm.dd>-<n>` (for example `arcade-2026.12.07-1`); the updater takes the newest by date, then by number, and skips drafts and pre-releases.
 
+**Plane controls (cabinet and keyboard streams):** Pull back (Down arrow) to climb, push forward (Up arrow) to dive. On the briefing, press C (button 3, Space on P1's keyboard) to reverse pitch for the session. Read the displayed climb direction before launch. Map arrows directly, without an extra inversion. The [panel sheet](panel_stickers/arcade_panel_labels.pdf) shows the default.
+
 | File | What it is |
 |---|---|
 | `windows\Release-Arcade.ps1` | Cuts the bundle from the packaged game into `Saved\Release\<tag>\`. Uploads nothing. |

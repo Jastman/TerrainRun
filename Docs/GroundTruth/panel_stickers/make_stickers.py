@@ -12,7 +12,7 @@ ctext((W // 2, mm(12)), "TERRAIN RUN ARCADE  -  panel labels", font(mm(6)), DARK
 ctext((W // 2, mm(20)), "Print at 100% (no 'fit to page'). Cut on the thin grey lines. Letters match the on-screen prompts.", font(mm(3.6), False), GREY)
 
 # --- button discs: 3 rows of A-H (P1, P2, spares). 24 mm discs.
-used = set("ABDEF"); dia = mm(21); gap = mm(3)
+used = set("ABCDEF"); dia = mm(21); gap = mm(3)
 x0 = (W - (8 * dia + 7 * gap)) // 2
 rows = [("PLAYER ONE", "ABCDEFGH"), ("PLAYER TWO", "ABCDEFGH"), ("SPARES", "ABDEFABD")]
 y = mm(30)
@@ -36,8 +36,8 @@ def plate(x, y, w, h, title, lines):
         ctext((x + mm(6.8), yy), k, font(mm(4.2)), DARK)
         d.text((x + mm(12.5), yy), t, font=font(mm(4.6)), fill="white", anchor="lm")
     return h
-lines = [("A", "BOOST  /  UP"), ("B", "BRAKE  /  DOWN"), ("D", "CAMERA VIEW"), ("E", "LEFT  (rudder / turn)"), ("F", "RIGHT  (rudder / turn)")]
-pw, ph = mm(84), mm(50)
+lines = [("A", "BOOST  /  UP"), ("B", "BRAKE  /  DOWN"), ("C", "FLIP PITCH  (briefing)"), ("D", "CAMERA VIEW"), ("E", "LEFT  (rudder / turn)"), ("F", "RIGHT  (rudder / turn)")]
+pw, ph = mm(84), mm(54)
 plate((W // 2 - pw - mm(6)), y, pw, ph, "PLAYER ONE", lines)
 plate((W // 2 + mm(6)), y, pw, ph, "PLAYER TWO", lines)
 y += ph + mm(10)
@@ -49,14 +49,14 @@ def pill(x, y, w, h, big, small):
     ctext((x + w // 2, y + h * 0.72), small, font(mm(3.6), False), "white")
 pw2, ph2 = mm(52), mm(18)
 sx = (W - (3 * pw2 + 2 * mm(8))) // 2
-pill(sx, y, pw2, ph2, "STICK", "fly: pitch + bank")
+pill(sx, y, pw2, ph2, "STICK", "Planes: pull back to climb")
 pill(sx + pw2 + mm(8), y, pw2, ph2, "BALL", "spin the globe, menus")
-pill(sx + 2 * (pw2 + mm(8)), y, pw2, ph2, "STICK", "fly: pitch + bank")
+pill(sx + 2 * (pw2 + mm(8)), y, pw2, ph2, "STICK", "Planes: pull back to climb")
 y += ph2 + mm(6)
 pill(sx, y, pw2, ph2, "COIN", "insert credit")
 pill(sx + pw2 + mm(8), y, pw2, ph2, "START", "begin / confirm")
 pill(sx + 2 * (pw2 + mm(8)), y, pw2, ph2, "SELECT", "(optional)")
-ctext((W // 2, H - mm(12)), "Helicopters / drones: A = UP, B = DOWN.   Planes: A = BOOST, B = BRAKE.   C, G, H are spare (left blank).", font(mm(3.6), False), GREY)
+ctext((W // 2, H - mm(18)), "Planes default: pull back (Down) to climb, push forward (Up) to dive. C on the briefing reverses pitch.", font(mm(3.6), False), GREY)
+ctext((W // 2, H - mm(12)), "Helicopters / drones: A = UP, B = DOWN.   Planes: A = BOOST, B = BRAKE.   G, H are spare.", font(mm(3.6), False), GREY)
 img.save("Docs/GroundTruth/panel_stickers/arcade_panel_labels.png", dpi=(DPI, DPI))
 img.save("Docs/GroundTruth/panel_stickers/arcade_panel_labels.pdf", resolution=DPI)
-img.resize((W // 3, H // 3)).save("C:/Users/JAKE~1.STE/AppData/Local/Temp/claude/s/444489007195/scratchpad/stk_preview.png")

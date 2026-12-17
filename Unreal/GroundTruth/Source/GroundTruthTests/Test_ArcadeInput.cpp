@@ -485,10 +485,35 @@ GT_TEST(arcade_input_digital_stick_ramps_at_the_fixed_rates_of_the_profile)
 	GT_CHECK_NEAR(M.Update(GTAICab({C::ArcP1Right}), true, kAIDt).Right, 2.0 * kAIDt, 1e-12);
 	GT_CHECK_NEAR(GTAIFly(M, GTAICab({C::ArcP1Right}), true, 28).Right, 29.0 * 2.0 * kAIDt, 1e-9);            // still on its way after 29 frames
 	GT_CHECK_NEAR(GTAIFly(M, GTAICab({C::ArcP1Up}), true, 120).Climb, 1.0, 1e-12);                            // up climbs now
-	// The player setting "pitch keys inverted" turns it round once more (the stick flies through the key path).
+	// The saved booth preference must not reverse the cabinet's profile.
 	FGTFlightInputMapper Inverted;
 	Inverted.bInvertKeyPitch = true;
-	GT_CHECK_NEAR(GTAIFly(Inverted, GTAICab({C::ArcP1Up}), true, 120).Climb, -1.0, 1e-12);
+	GT_CHECK_NEAR(GTAIFly(Inverted, GTAICab({C::ArcP1Up}), true, 120).Climb, 1.0, 1e-12);
+}
+
+GT_TEST(arcade_input_first_pitch_matches_brief_for_mapped_and_raw_arrows)
+{
+	GTArcade::ResetSessionStickSettings();
+	for (bool bFlip : {false, true})
+	{
+		GTArcade::InvertPitchSession(0) = bFlip;
+		GT_CHECK(GTArcade::PullBackClimbs(0) == !bFlip);
+		for (bool bDown : {false, true})
+		{
+			const auto* Binding = GTArcade::FindKeyBindingForKey(bDown ? "Down" : "Up");
+			GT_CHECK(Binding);
+			if (!Binding) { continue; }
+			for (C Key : {Binding->Control, bDown ? C::KeyDown : C::KeyUp})
+			{
+				FGTFlightInputMapper M;
+				M.bArcadeTuning = true;
+				M.bInvertKeyPitch = true;
+				const double Climb = M.Update(GTAICab({Key}), true, kAIDt).Climb;
+				GT_CHECK(bDown != bFlip ? Climb > 0.0 : Climb < 0.0);
+			}
+		}
+	}
+	GTArcade::ResetSessionStickSettings();
 }
 
 GT_TEST(arcade_input_diagonals_never_exceed_unit_deflection)
@@ -884,7 +909,7 @@ GT_TEST(arcade_input_booth_is_unchanged_while_the_profile_is_off)
 	// The same booth keys with the cabinet profile on (a script, or a dev keyboard through the table) take the cabinet stick's rates and unit circle: one rule for every digital stick there.
 	FGTFlightInputMapper Cab;
 	In = GTAIFly(Cab, GTAICab({C::KeyRight, C::KeyUp}), true, 60);
-	GT_CHECK_NEAR(In.Right, 0.70710678118654752, 1e-12); GT_CHECK_NEAR(In.Climb, 0.70710678118654752, 1e-12);
+	GT_CHECK_NEAR(In.Right, 0.70710678118654752, 1e-12); GT_CHECK_NEAR(In.Climb, -0.70710678118654752, 1e-12);
 	// A booth mapper never copies or changes the device state: the translation hands the same object back.
 	const FGTRawInput Booth = GTAIBooth({C::PadA, C::ArcP1B1});
 	FGTRawInput Scratch;

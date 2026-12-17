@@ -416,7 +416,7 @@ void AGTGreyboxPawn::SampleInput(const APlayerController* InController, float De
 	{
 		// Player settings (the menu: Tab or Start): keyboard pitch, look stick, dead zone and response curve.
 		const FGTPlayerSettings& Player = GTPlayerSettings();
-		FlightMapper.bInvertKeyPitch = Player.bInvertKeyPitch != (GTArcadeCabinetProfileOn() && GTArcade::InvertPitchSession(0));   // ARCADE: the Brief's INVERT PITCH pill (button 3), P1 (one pawn)
+		FlightMapper.bInvertKeyPitch = Player.bInvertKeyPitch;   // booth only
 		FlightMapper.bArcadeTuning = GTArcadeCabinetProfileOn();   // ARCADE: ease-in, auto-level, coordinated yaw (Arcade/GTArcadeStickTuning.h)
 		FlightMapper.bInvertLookY = Player.bInvertLookY;
 		FlightMapper.DeadZone = Player.StickDeadZone;

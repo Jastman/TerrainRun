@@ -33,7 +33,7 @@ struct FGTArcadeProfile
 	/** A diagonal never exceeds unit deflection: with two directions held each axis commands 0.71 (not 1 and 1), and the pair stays inside the unit circle while the ramps cross. */
 	bool bUnitCircleDiagonal = true;
 	/** Fixed wing: pull the stick back (toward the player) to climb and push it forward to dive, the way a yoke works (the default for sticks since 2026-11-30). False: up climbs.
-	 *  The stick flies through the key path, so the player setting "pitch keys inverted" (development settings menu) turns whichever is chosen here around once more. */
+	 *  Only the arcade session toggle reverses this, not the booth's saved keyboard preference. */
 	bool bYokePitch = true;
 	/** Multirotor (LANTERN). False: the stick moves and strafes and the Left / Right buttons turn (the booth keyboard's scheme: WASD and Q E). True: the stick's left and right TURN
 	 *  and the Left / Right buttons strafe. Open decision for the first session at the cabinet. */
