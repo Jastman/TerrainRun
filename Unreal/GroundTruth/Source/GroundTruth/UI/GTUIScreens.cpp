@@ -582,7 +582,7 @@ void FGTUIScreenKit::Wall()
 
 	// Leaderboard (Jake, 2026-12-02; ARCADE 2026-12-07): one page per mission, because a hard mission's score should not rank beside an easy one's. The page is the mission's two boards
 	// side by side, THIS WEEK (left) and ALL TIME (right), top 10 each (rank, initials, score), from the cabinet's own scores. The pages rotate every kLeaderPageSeconds. The panel is
-	// ALWAYS the same size (ten rows, two columns), so nothing moves when scores come in; an empty board says NO SCORES YET.
+	// ALWAYS the same size (ten rows, two columns), so nothing moves when scores come in.
 	if (!X.LeaderPages.empty())
 	{
 		Enter(2);
@@ -603,7 +603,11 @@ void FGTUIScreenKit::Wall()
 			P.Label(Col == 0 ? TEXT("THIS WEEK") : TEXT("ALL TIME"), FVector2f(X0, 124.0f), Amber);
 			float Yr = 172.0f;
 			const int32 N = FMath::Min<int32>(static_cast<int32>(Rows.size()), 10);
-			if (N == 0) { P.Label(TEXT("NO SCORES YET"), FVector2f(X0, Yr + 6.0f), Label); }
+			if (N == 0)
+			{
+				P.Label(TEXT("BE THE FIRST"), FVector2f(X0, Yr + 6.0f));
+				P.Label(TEXT("TO SET A RECORD"), FVector2f(X0, Yr + RowH + 6.0f));
+			}
 			for (int32 I = 0; I < N; ++I)
 			{
 				const FGTUILeaderEntry& E = Rows[static_cast<size_t>(I)];
