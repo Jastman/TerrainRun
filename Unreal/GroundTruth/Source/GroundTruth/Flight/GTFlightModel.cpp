@@ -76,10 +76,11 @@ void FGTFlightModel::Initialize(const FGTVec3& Location, const FGTVec3& Velocity
 	LastStall = 0.0;
 }
 
-bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPowered, double RudderYaw, double PullStick)
+bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPowered, double RudderYaw, double PullStick, double MultirotorBoost)
 {
 	using namespace GTFlightModelPrivate;
-	if (Command.ContainsNaN() || Up.ContainsNaN() || !Up.IsNormalized() || HeadingHint.ContainsNaN() || !GT::IsFinite(RudderYaw) || !GT::IsFinite(PullStick)) { return false; }
+	if (Command.ContainsNaN() || Up.ContainsNaN() || !Up.IsNormalized() || HeadingHint.ContainsNaN() ||
+		!GT::IsFinite(RudderYaw) || !GT::IsFinite(PullStick) || !GT::IsFinite(MultirotorBoost)) { return false; }
 	PreviousPositionM = PositionM;
 	PreviousAttitude = Attitude;
 
@@ -221,7 +222,8 @@ bool FGTFlightModel::Step(const FGTVec3& Command, const FGTVec3& Up, bool bPower
 		Force += Drag;
 		const FGTVec3 Acceleration = (Command - VelocityMps) * Params.VelocityResponse;
 		const double Vertical = GT::Clamp(Acceleration.Dot(Up), -Params.MaxDescentAccel, Params.MaxClimbAccel);
-		const FGTVec3 Lateral = Horizontal(Acceleration, Up).GetClampedToMaxSize(Params.MaxLateralAccel);
+		const double LateralLimit = Params.MaxLateralAccel * GT::Lerp(1.0, Params.MultirotorBoostAccelScale, GT::Clamp(MultirotorBoost, 0.0, 1.0));
+		const FGTVec3 Lateral = Horizontal(Acceleration, Up).GetClampedToMaxSize(LateralLimit);
 		const FGTVec3 RequiredForce = (Lateral + Up * (GT::Gravity + Vertical)) * Mass - Drag;
 		const FGTVec3 DesiredUp = RequiredForce.GetSafeNormal(1.e-8, Up);
 		const FGTVec3 CurrentHeading = HorizonDirection(Up, Forward, Attitude.GetSideVector().Cross(Up));

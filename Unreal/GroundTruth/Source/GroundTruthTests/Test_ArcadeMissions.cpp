@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Arcade/GTArcadeMissions.h"
+#include "Arcade/GTArcadeNightjar.h"
 #include "Flight/GTFlightRun.h"
 #include "Flight/GTRoutePilot.h"
 #include "GTTestHarness.h"
@@ -278,7 +279,7 @@ GT_TEST(arcade_missions_each_long_mission_loads_with_gates_checkpoints_and_a_clo
 // The game's own unattended pilot (GTFlowDirector: 20 m height hint, the gates, the radar floor as its ceiling), crashes on, radar rules off as in the packaged build: at
 // cruise (-GTAutopilotSpeed=1.0) and at its default speed (gt.Flow.AutopilotSpeed 1.5: the Wall's idle flight and the unattended soak, which boosts wherever the route is
 // not about to turn sharply and may go wide of a gate). It must finish every long mission, through every checkpoint, inside the clock: in about four to six minutes at
-// cruise, a little under four at the default (LANTERN flies its top speed at both).
+// cruise, a little under four at the default (the scripted copters keep their course pace in both cases).
 GT_TEST(arcade_missions_the_flow_autopilot_at_cruise_and_at_its_default_speed_completes_each_long_mission)
 {
 	const std::string BoothText = GTAMText("Config/missions.json");
@@ -305,6 +306,7 @@ GT_TEST(arcade_missions_the_flow_autopilot_at_cruise_and_at_its_default_speed_co
 			C.SpeedFraction = Fraction;
 			C.bFlyGates = true;
 			C.Ceiling = &Floor;
+			GTArcade::TuneRoutePilotFor(Spec.Aircraft, C);
 			FGTRoutePilot Pilot(Spec.Route, C);
 			double LeastClock = 1.e9;
 			while (Run.IsRunning())
@@ -326,6 +328,7 @@ GT_TEST(arcade_missions_the_flow_autopilot_at_cruise_and_at_its_default_speed_co
 			GT_CHECK_MSG(S.Outcome == EGTRunOutcome::Complete, "%s at %.1f x: %s", E.Id, Fraction, GTOutcomeText(S.Outcome));
 			GT_CHECK_EQ(Run.GetCheckpointsPassed(), Run.GetCheckpointCount());
 			GT_CHECK_MSG(S.GatesPassed * 100 >= S.GatesTotal * (Fraction > 1.0 ? 75 : 85), "%s at %.1f x: %d of %d gates", E.Id, Fraction, S.GatesPassed, S.GatesTotal);
+			if (Run.GetSpec().HasMultirotorBoost()) { GT_CHECK(S.FlightSeconds < S.ParSeconds); }
 			GT_CHECK_MSG(S.FlightSeconds >= 55.0 && S.FlightSeconds <= 150.0, "%s at %.1f x: %.1f s", E.Id, Fraction, S.FlightSeconds);
 			GT_CHECK_MSG(LeastClock > 15.0, "%s at %.1f x: the clock came down to %.1f s", E.Id, Fraction, LeastClock);
 		}

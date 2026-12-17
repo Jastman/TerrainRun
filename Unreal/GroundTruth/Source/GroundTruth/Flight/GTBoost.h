@@ -5,7 +5,7 @@
 /**
  * Boost energy (2026-11-28, Jake: "limit boosts to time limits"). Pure, Unreal-free; stepped by FGTFlightRun at the fixed 120 Hz tick.
  *
- * Energy is 0..1. Boosting (absolute throttle above 0, fixed wing only) drains it at Throttle / BoostSeconds per second, so a full bar is
+ * Energy is 0..1. A boost request (positive fixed-wing throttle or the multirotor boost button while moving) drains it at request / BoostSeconds per second, so a full bar is
  * BoostSeconds of full boost. At 0 the boost cuts out and the meter LOCKS: no boost until the bar has refilled completely. When not
  * boosting it refills at 1 / RefillSeconds per second after a short delay. Slow and cruise are never limited.
  */

@@ -185,9 +185,16 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 	// 2. Pilot input to flight command, then one fixed physics step.
 	FGTVec3 HeadingHint;
 	const FGTFlightFrame Frame = MakeFrame();
-	// Boost energy (2026-11-28): only the player's absolute throttle on a fixed wing is gated; scripted pilots and the autopilot nudge and are never limited.
 	FGTPilotInput Gated = Input;
+	double MultirotorBoost = 0.0;
 	if (Spec->IsFixedWing() && Input.bAbsoluteThrottle) { Gated.Forward = Boost.Step(StepSeconds, Input.Forward); }
+	else if (Spec->HasMultirotorBoost())
+	{
+		// Boost modifies horizontal stick travel, never commands movement by itself.
+		const bool bMoving = GT::Square(Input.Forward) + GT::Square(Input.Right) > GT::Square(0.02);
+		MultirotorBoost = Boost.Step(StepSeconds, Input.bMultirotorBoost && bMoving ? 1.0 : 0.0);
+		Pilot.SpeedScale *= GT::Lerp(1.0, Spec->BoostSpeedMps / Spec->MaxSpeedMps, MultirotorBoost);
+	}
 	else { Boost.Intensity = 0.0; }
 	const FGTVec3 Command = Pilot.Update(StepSeconds, Gated, Frame, AssistVertical, HeadingHint, GuardVertical);
 	FGTVec3 ScaledCommand = Command;
@@ -231,7 +238,8 @@ void FGTFlightRun::StepTick(const FGTPilotInput& Input)
 	}
 	Model.HeadingHint = HeadingHint;
 	// [Gemini GEM-FLIGHT] Pass structured flight demand carrying bounded rudder yaw alongside velocity command.
-	const FGTFlightDemand Demand = Pilot.MakeDemand(ScaledCommand);
+	FGTFlightDemand Demand = Pilot.MakeDemand(ScaledCommand);
+	Demand.MultirotorBoost = MultirotorBoost;
 	const bool bOk = Model.Step(Demand, Up, true);
 	if (Spec->TopMach > 0.0)
 	{

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "Arcade/GTArcadeNightjar.h"
 #include "Flight/GTFlightRun.h"
 #include "Flight/GTRoutePilot.h"
 #include "GTTestHarness.h"
@@ -338,6 +339,7 @@ namespace
 		C.SpeedFraction = SpeedFraction;
 		if (std::strcmp(E.Id, "real_lantern_manhattan") == 0)
 		{
+			GTArcade::TuneRoutePilotFor(Spec.Aircraft, C);   // Hold the original pace so the radar test varies height, not exposure speed.
 			C.LookaheadSeconds = 0.65;
 			C.LookaheadMinM = 22.0;
 			C.HeightLookaheadSeconds = 0.45;
@@ -658,7 +660,7 @@ GT_TEST(glass_canyon_scripted_pilot_flies_the_street_and_the_radar_exposure_matt
 			GTOutcomeText(R.Outcome), R.Seconds, R.ExposureSeconds, R.PeakLockSeconds, R.WallContacts, R.Contacts, R.NearMisses, R.MinClearanceM);
 		GT_CHECK(R.Outcome == EGTRunOutcome::Complete && R.WallContacts == 0 && R.Contacts == 0);
 		GT_CHECK(R.PeakLockSeconds < 4.0);
-		GT_CHECK_RANGE(R.Seconds, 55.0, 150.0);   // 1018 m at the stock 14 m/s top speed
+		GT_CHECK_RANGE(R.Seconds, 55.0, 150.0);
 		GT_CHECK(R.MinClearanceM > 0.5);
 	}
 	const FRunResult High = GTRMFly(*Found, 140.0, 1.0, true);

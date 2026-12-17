@@ -157,7 +157,7 @@ public:
 	FGTBoostState GetBoost() const
 	{
 		FGTBoostState B;
-		B.bEnabled = Boost.IsEnabled() && Spec && Spec->IsFixedWing();
+		B.bEnabled = Boost.IsEnabled() && Spec && (Spec->IsFixedWing() || Spec->HasMultirotorBoost());
 		B.Energy = Boost.Energy;
 		B.bLocked = Boost.bLocked;
 		B.bActive = Boost.IsActive();

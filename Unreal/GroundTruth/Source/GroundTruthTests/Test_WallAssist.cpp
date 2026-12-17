@@ -94,7 +94,10 @@ namespace
 		M.AssistMode = EGTAssistMode::Hug;   // since 2026-11-28 every aircraft defaults to Off; these tests are about the hold, set explicitly
 		FGTFlightRun Run;
 		Run.SetCorridor(&C);
-		Run.Start(M, &Ground, nullptr, Seed, false);
+		FGTAircraftSpec Tuning = GTGetAircraftSpec(Aircraft);
+		// Keep the narrow-slot assist comparison at its original physical stick scale.
+		if (bMulti) { Tuning.MaxSpeedMps = 14.0; }
+		Run.Start(M, &Ground, nullptr, Seed, false, bMulti ? &Tuning : nullptr);
 		FGTRoutePilotConfig PC;
 		if (Pilot == EPilot::Wander) { PC.Seed = Seed; PC.LateralWanderM = bMulti ? 4.0 : 10.0; PC.SpeedWanderFraction = 0.10; }
 		FGTRoutePilot Route(M.Route, PC);

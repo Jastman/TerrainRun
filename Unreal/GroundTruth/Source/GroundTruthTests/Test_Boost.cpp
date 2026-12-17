@@ -157,3 +157,40 @@ GT_TEST(boost_whole_run_spam_no_longer_beats_a_no_boost_run_by_much)
 		GT_CHECK(GainLimited < 10.0);
 	}
 }
+
+GT_TEST(boost_multirotor_increases_horizontal_pace_and_locks_without_consuming_at_hover)
+{
+	FFlatGround Ground(0.0);
+	for (const EGTAircraftId Id : {EGTAircraftId::Lantern, EGTAircraftId::Wren})
+	{
+		FGTFlightRun Run;
+		Run.Start(OpenAirMission(Id, 500.0), &Ground, nullptr);
+		const FGTAircraftSpec& S = Run.GetSpec();
+		GT_CHECK(Run.GetBoost().bEnabled);
+		FGTPilotInput In;
+		In.bMultirotorBoost = true;
+		for (int K = 0; K < 120; ++K) { Run.StepTick(In); }
+		GT_CHECK(!Run.GetBoost().bActive && Run.GetBoost().Energy == 1.0 && Run.GetSpeedMps() < 0.05);
+
+		In.bMultirotorBoost = false;
+		In.Right = 1.0;
+		for (int K = 0; K < 120 * 8; ++K) { Run.StepTick(In); }
+		const double Cruise = Run.GetVelocityMps().Size2D();
+		GT_CHECK_RANGE(Cruise, 21.0, 25.0);
+		In.bMultirotorBoost = true;
+		double Peak = Cruise;
+		for (int K = 0; K < 120 * 4 + 2; ++K)
+		{
+			Run.StepTick(In);
+			Peak = std::max(Peak, Run.GetVelocityMps().Size2D());
+		}
+		GT_INFO("%s: %.1f m/s normal, %.1f m/s boosted", S.Name, Cruise, Peak);
+		GT_CHECK(Peak > Cruise + 7.0 && Peak < S.BoostSpeedMps * 1.1);
+		GT_CHECK(Run.GetBoost().bLocked && !Run.GetBoost().bActive);
+		for (int K = 0; K < 120 * 4; ++K) { Run.StepTick(In); }
+		GT_CHECK(Run.GetBoost().bLocked && !Run.GetBoost().bActive);
+		GT_CHECK_NEAR(Run.GetVelocityMps().Size2D(), Cruise, 1.0);
+		for (int K = 0; K < 120 * 2 + 3; ++K) { Run.StepTick(In); }
+		GT_CHECK(!Run.GetBoost().bLocked && Run.GetBoost().bActive);
+	}
+}

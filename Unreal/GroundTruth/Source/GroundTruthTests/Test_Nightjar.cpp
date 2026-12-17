@@ -244,7 +244,7 @@ GT_TEST(nightjar_in_open_air_holds_its_cruise_turns_wide_boosts_past_mach_one_an
 	}
 }
 
-GT_TEST(nightjar_route_pilot_tune_changes_nightjars_pilot_and_nobody_elses)
+GT_TEST(nightjar_route_pilot_tune_changes_height_and_cruise_only_for_nightjar)
 {
 	GTTest::FFlatGround Ground{0.0};
 	struct FFloor final : IGTFloorQuery

@@ -48,7 +48,7 @@ namespace
 	}
 
 	/** TERRAIN RUN ARCADE (2026-12-07, Jake: "a cute small DJI-Spark-like quadcopter with Cesium branding"): the fourth aircraft, the easy one. A 0.3 m, 0.3 kg
-	 *  camera quad: quicker on the sticks than LANTERN (16 m/s, 5 m/s climb, 120 deg/s yaw, 1 g of tilt) but with a critically damped attitude loop so it never
+	 *  camera quad: quicker on the sticks than LANTERN (5 m/s climb, 120 deg/s yaw, 1 g of tilt) but with a critically damped attitude loop so it never
 	 *  twitches like MOTH, a hull half the size of its own airframe and a bump under 6 m/s only bounces. A multirotor: it may hover, strafe and reverse
 	 *  (FLIGHT.md); no height assist, like the others. Fictional and illustrative, like every aircraft here. */
 	FGTAircraftSpec MakeWren()
@@ -72,7 +72,11 @@ namespace
 		P.AttitudeStiffness = 60.0;
 		P.AttitudeDamping = 15.0;
 		P.MaxTorqueNm = 0.09;
-		S.MaxSpeedMps = 16.0;
+		S.MaxSpeedMps = 24.0;
+		S.BoostSpeedMps = 35.0;
+		S.BoostSeconds = 4.0;
+		S.BoostRefillSeconds = 5.5;
+		P.MultirotorBoostAccelScale = 1.4;
 		S.MaxClimbMps = 5.0;
 		S.TurnRateDegPerSec = 120.0;
 		S.ContactClearanceM = 0.12;     // the model is 6 cm tall: it touches down when its middle is this far above the ground
@@ -113,7 +117,11 @@ namespace
 		P.AttitudeStiffness = 35.0;
 		P.AttitudeDamping = 12.0;
 		P.MaxTorqueNm = 8.0;
-		S.MaxSpeedMps = 14.0;
+		S.MaxSpeedMps = 22.0;
+		S.BoostSpeedMps = 32.0;
+		S.BoostSeconds = 4.0;
+		S.BoostRefillSeconds = 5.5;
+		P.MultirotorBoostAccelScale = 1.4;
 		S.MaxClimbMps = 4.0;
 		S.TurnRateDegPerSec = 80.0;
 		S.ContactClearanceM = 0.55;

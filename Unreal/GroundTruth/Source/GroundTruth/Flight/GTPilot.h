@@ -20,7 +20,9 @@ struct FGTPilotInput
 	/** Fixed wing only (2026-11-10, the player's gamepad and keyboard path): Forward is an ABSOLUTE throttle, -1 full slow, 0 cruise, +1 full boost
 	 *  (FGTAircraftSpec::ThrottleTargetSpeedMps), so a released trigger returns to cruise. False (the default, the scripted pilots and the older
 	 *  tests): Forward nudges the airspeed setpoint up or down and it stays where it was left. */
-	bool bAbsoluteThrottle = false;};
+	bool bAbsoluteThrottle = false;
+	bool bMultirotorBoost = false;
+};
 
 /** Local frame and measurements at the aircraft (ENU, Z up, absolute heights). */
 struct FGTFlightFrame

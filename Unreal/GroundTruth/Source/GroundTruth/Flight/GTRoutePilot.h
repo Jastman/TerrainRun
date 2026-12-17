@@ -13,6 +13,8 @@ struct FGTRoutePilotConfig
 	double TurnTauSeconds = 1.5;
 	/** Fraction of the aircraft's cruise speed (wing) or maximum speed (multirotor) to hold. */
 	double SpeedFraction = 1.0;
+	/** Optional horizontal pace cap (m/s) for a scripted multirotor, before slowing for turns. */
+	double MultirotorPaceCapMps = 0.0;
 	/** Seeded wander (a deterministic function of sim time, never of frame time): lateral offset amplitude in metres and
 	 *  speed variation as a fraction. Zero for both gives the plain scripted line. */
 	uint32_t Seed = 0;

@@ -240,10 +240,13 @@ Jake flew the Waimea PETREL mission with an Xbox pad (`Scripts/play_petrel.sh`) 
 | faster (held) | RT | Shift or E |
 | slower (held) | LT | Ctrl or Q |
 | right stick | unused (no instant yaw) | |
-| Multirotor (LANTERN, MOTH): move and strafe | left stick | WASD or arrows |
+| Multirotor: move and strafe | left stick | WASD or arrows |
 | turn | right stick X | Q E |
 | up and down | RT up, LT down | Space or Shift up, Ctrl down |
+| boost (LANTERN and WREN) | hold X while moving | hold X while moving |
 | Screens: confirm | A | Enter or Space (or a click) |
+
+On the Arcade cabinet, hold **C** while moving to boost; **A/B** still climb and descend. LANTERN targets **22 m/s** normally and **32 m/s** on boost; WREN targets **24/35 m/s**. The shared HUD meter gives four seconds of full boost and, if emptied, locks until it refills (5.5 seconds after a half-second delay, faster while skimming). Boost increases horizontal acceleration and tilt, not the climb command, and spends no energy at neutral movement input. Use it on straights and let off before tight gates. Manhattan and Zion keep their existing pars and clocks, so boost isn't required.
 
 - Sticks: dead zone 0.15 per axis, then rescaled to the full range, then a mild expo (half stick gives about 0.33). Triggers: dead zone 0.06. A stick resting at up to 0.14 and triggers at 0.05 change nothing (test).
 - **Screens**: only the confirm button a screen shows moves it on. Wall and Recap: A, Enter, Space or a click. Brief: the same, or its timer. The left stick only steps the Choose highlight and the Debrief initials, where the prompts show the stick. It steps at 0.6 and re-arms under 0.35, so a stick resting near the threshold does not chatter. Mouse movement only highlights.

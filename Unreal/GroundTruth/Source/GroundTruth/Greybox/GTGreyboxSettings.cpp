@@ -22,7 +22,7 @@ namespace
 	TAutoConsoleVariable<int32> GTGBCVarPullUp(TEXT("gt.Flight.PullUp"), 0,
 		TEXT("Ground Truth: 1 = a LIGHT automatic pull-up in the last moments before a predicted terrain impact (never for a wall). Default 0. Also -GTPullUp."), ECVF_Default);
 	TAutoConsoleVariable<float> GTGBCVarBoostSeconds(TEXT("gt.Flight.BoostSeconds"), 0.0f,
-		TEXT("Ground Truth: seconds of full boost from a full boost bar (fixed wing). 0 = each aircraft's own value (PETREL and HALCYON 4). Read when a run starts."), ECVF_Default);
+		TEXT("Ground Truth: seconds of full boost from a full boost bar. 0 = each aircraft's own value. Read when a run starts."), ECVF_Default);
 	TAutoConsoleVariable<float> GTGBCVarBoostRefill(TEXT("gt.Flight.BoostRefillSeconds"), 0.0f,
 		TEXT("Ground Truth: seconds to refill the boost bar from empty; an emptied bar locks boost until full. 0 = each aircraft's own value (8). Read when a run starts."), ECVF_Default);
 	TAutoConsoleVariable<int32> GTGBCVarGates(TEXT("gt.Flight.Gates"), 1,

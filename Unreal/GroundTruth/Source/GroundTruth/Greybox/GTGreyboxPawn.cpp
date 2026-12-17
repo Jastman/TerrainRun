@@ -1013,6 +1013,11 @@ void AGTGreyboxPawn::GetControlHints(FString& OutGamepad, FString& OutKeyboard) 
 	{
 		OutGamepad = TEXT("LS: move & strafe   RS: turn & look   LB/RB: glance   RT: up   LT: down   Y: 1st/3rd view   A: launch, restart");
 		OutKeyboard = TEXT("WASD or arrows: move & strafe   Q/E: turn   IJKL: look   Space/Shift: up   Ctrl: down   V: 1st/3rd view   Enter: launch   Esc: quit (dev)");
+		if (Mission.IsValid() && GTGetAircraftSpec(Mission->Spec.Aircraft).HasMultirotorBoost())
+		{
+			OutGamepad += TEXT("   Hold X: boost");
+			OutKeyboard += TEXT("   Hold X: boost");
+		}
 	}
 }
 
