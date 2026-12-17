@@ -302,12 +302,14 @@ void FGTUIScreenKit::VersionTag()
 	static const FString VersionStr = U(GTArcade::BuildText(GTArcade::InstalledBuild()));
 	P.ClearGroup();
 	P.SetGroup(Alpha, 0.0f);
-	const FVector2f Pos(40.0f, kDesignHeight - 104.0f);
-	float Px = 28.0f;
-	while (Px > kMinTextPx && P.MeasureText(VersionStr, EGTUIFont::Mono, Px, 0.02f).X > 800.0f) { Px -= 1.0f; }
+	// Small and quiet (Jake, 2026-12-17): staff can read it, players are not drawn to it.
+	P.SetSmallTextAllowed(true);
+	const float Px = 16.0f, BoxH = 28.0f;
+	const FVector2f Pos(40.0f, kDesignHeight - 104.0f + 0.5f * (52.0f - BoxH));
 	const FVector2f Size = P.MeasureText(VersionStr, EGTUIFont::Mono, Px, 0.02f);
-	P.Rect(Pos, FVector2f(Size.X + 28.0f, 52.0f), WithAlpha(Night, 0.85f));
-	P.Text(VersionStr, EGTUIFont::Mono, Px, Pos + FVector2f(14.0f, (52.0f - Size.Y) * 0.5f), White, EGTUIAlign::Left, 0.02f);
+	P.Rect(Pos, FVector2f(Size.X + 20.0f, BoxH), WithAlpha(Night, 0.6f));
+	P.Text(VersionStr, EGTUIFont::Mono, Px, Pos + FVector2f(10.0f, (BoxH - Size.Y) * 0.5f), WithAlpha(Label, 0.85f), EGTUIAlign::Left, 0.02f);
+	P.SetSmallTextAllowed(false);
 	P.ClearGroup();
 }
 

@@ -15,7 +15,7 @@ HOW TO (delete nothing; this comment is dropped when the release is cut):
 - Results now add up to the in-flight score, with a breakdown of every point, even after a crash or time-out.
 - Easier to read: mission select shows aircraft and place together, dark aircraft stand out more, gate distances are larger, and empty leaderboards invite the first record.
 - Smoother flying: safer starts with a shorter retry wait, pickups that match their glowing spheres, Free Fly copters starting low among city buildings, new braking sounds per aircraft, and Button 1 skips a repeat globe dive.
-- A new Wall video loop, and the version and build date show on the boot screen, Wall, attract demo and Settings.
+- A new Wall video loop and a cleaner title screen (smaller leaderboard and logos, shorter Settings hint), with a small version and build date on the boot screen, Wall, attract demo and Settings.
 
 ## Known limits / not yet checked
 

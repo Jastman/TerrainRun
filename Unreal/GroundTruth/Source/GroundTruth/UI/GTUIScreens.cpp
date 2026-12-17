@@ -235,7 +235,8 @@ void FGTUIScreenKit::DevHints()
 		P.Circle(Gear, 11.0f, bFocus ? White : Label, 3.5f, 24);
 		P.Dot(Gear, 4.0f, bFocus ? White : Label);
 		P.Text(TEXT("SETTINGS"), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X + 62.0f, Pos.Y + 13.0f), bFocus ? White : Label, EGTUIAlign::Left, 0.08f);
-		P.Text(bFocus ? TEXT("A  OPEN     STICK UP  BACK") : (X.bSettingsChipFocusable ? TEXT("START+COIN  SETTINGS     STICK DOWN  SELECT") : TEXT("START+COIN  SETTINGS")), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X - 20.0f, Pos.Y + 13.0f), bFocus ? Amber : WithAlpha(Label, 0.9f), EGTUIAlign::Right, 0.04f);
+		// One short hint (Jake, 2026-12-17): the chip itself shows the stick can reach it, so the hint names only the button that opens Settings.
+		P.Text(bFocus ? TEXT("BUTTON 1  OPEN") : TEXT("START+COIN  SETTINGS"), EGTUIFont::Mono, kMinTextPx, FVector2f(Pos.X - 20.0f, Pos.Y + 13.0f), bFocus ? Amber : WithAlpha(Label, 0.9f), EGTUIAlign::Right, 0.04f);
 		return;
 	}
 	if (!X.bShowSettingsHint) { return; }   // ARCADE: the chip is the settings chip only (there is no separate quit hint); the cabinet profile turns it off
@@ -539,6 +540,15 @@ GTUI::FRgba FGTUIScreenKit::StructureColor(const FGTStructureInfo& Info) const
 
 // ---- 01 The wall -----------------------------------------------------------------------------------------------------------
 
+namespace
+{
+	// The Wall leaderboard (and the fun-fact card under it, which shares its width).
+	constexpr float kLeaderRowH = 32.0f;
+	constexpr float kLeaderColW = 264.0f;
+	constexpr float kLeaderPanelW = 2.0f * kLeaderColW + 48.0f;
+	constexpr float kLeaderRowsTop = 156.0f;
+}
+
 void FGTUIScreenKit::Wall()
 {
 	using namespace GTUI;
@@ -564,7 +574,7 @@ void FGTUIScreenKit::Wall()
 	P.FullBleedGradient(FVector2f(0.0f, 720.0f), FVector2f(1920.0f, 360.0f), WithAlpha(Night, 0.0f), WithAlpha(Night, 0.78f), true);
 
 	Enter(0);
-	DrawLogoPair(FVector2f(58.0f, 50.0f), 67.0f, 54.0f, EGTUIAlign::Left);
+	DrawLogoPair(FVector2f(58.0f, 50.0f), 46.0f, 37.0f, EGTUIAlign::Left);
 
 	Enter(1);
 	P.Text(TEXT("TERRAIN"), EGTUIFont::Display, 190.0f, FVector2f(58.0f, 210.0f), White, EGTUIAlign::Left, 0.0f, true);
@@ -589,10 +599,11 @@ void FGTUIScreenKit::Wall()
 		const int32 PageCount = static_cast<int32>(X.LeaderPages.size());
 		const int32 Cur = LeaderPageIndex(S.StateSeconds, PageCount);
 		const FGTUILeaderPage& Page = X.LeaderPages[static_cast<size_t>(Cur)];
-		const float RowH = 40.0f;
-		const float ColW = 344.0f;
-		const float Pw = 2.0f * ColW + 56.0f;
-		const float Ph = 172.0f + RowH * 10.0f + 36.0f;
+		// Compact (Jake, 2026-12-17): narrow enough to leave the TERRAIN RUN ARCADE title clear room.
+		const float RowH = kLeaderRowH;
+		const float ColW = kLeaderColW;
+		const float Pw = kLeaderPanelW;
+		const float Ph = (kLeaderRowsTop - 54.0f) + RowH * 10.0f + 36.0f;
 		const float Px0 = RightX(Pw);
 		P.Glass(FVector2f(Px0, 54.0f), FVector2f(Pw, Ph));
 		P.Label(U(Page.Title), FVector2f(Px0 + 28.0f, 78.0f));
@@ -600,8 +611,8 @@ void FGTUIScreenKit::Wall()
 		{
 			const std::vector<FGTUILeaderEntry>& Rows = Col == 0 ? Page.Rows : Page.Rows2;
 			const float X0 = Px0 + 28.0f + ColW * static_cast<float>(Col);
-			P.Label(Col == 0 ? TEXT("THIS WEEK") : TEXT("ALL TIME"), FVector2f(X0, 124.0f), Amber);
-			float Yr = 172.0f;
+			P.Label(Col == 0 ? TEXT("THIS WEEK") : TEXT("ALL TIME"), FVector2f(X0, 116.0f), Amber);
+			float Yr = kLeaderRowsTop;
 			const int32 N = FMath::Min<int32>(static_cast<int32>(Rows.size()), 10);
 			if (N == 0)
 			{
@@ -611,9 +622,9 @@ void FGTUIScreenKit::Wall()
 			for (int32 I = 0; I < N; ++I)
 			{
 				const FGTUILeaderEntry& E = Rows[static_cast<size_t>(I)];
-				P.Text(FString::FromInt(I + 1), EGTUIFont::Mono, 26.0f, FVector2f(X0 + 36.0f, Yr), I == 0 ? Amber : Label, EGTUIAlign::Right);
-				P.Text(U(E.Initials), EGTUIFont::Mono, 26.0f, FVector2f(X0 + 58.0f, Yr), White);
-				P.Text(U(FormatCount(E.Points)), EGTUIFont::Mono, 26.0f, FVector2f(X0 + ColW - 40.0f, Yr), White, EGTUIAlign::Right);
+				P.Text(FString::FromInt(I + 1), EGTUIFont::Mono, kMinTextPx, FVector2f(X0 + 30.0f, Yr), I == 0 ? Amber : Label, EGTUIAlign::Right);
+				P.Text(U(E.Initials), EGTUIFont::Mono, kMinTextPx, FVector2f(X0 + 48.0f, Yr), White);
+				P.Text(U(FormatCount(E.Points)), EGTUIFont::Mono, kMinTextPx, FVector2f(X0 + ColW - 32.0f, Yr), White, EGTUIAlign::Right);
 				Yr += RowH;
 			}
 		}
@@ -637,7 +648,7 @@ void FGTUIScreenKit::Wall()
 	// name) and the short label under it. Only the text changes between facts, and the large line shrinks only if a name would not fit the panel.
 	if (S.FunFact.bShow && !S.FunFact.Big.empty())
 	{
-		const float Pw = 2.0f * 344.0f + 56.0f;
+		const float Pw = kLeaderPanelW;
 		const float Px0 = RightX(Pw);
 		const float Py = 698.0f, Ph = 190.0f;
 		P.Glass(FVector2f(Px0, Py), FVector2f(Pw, Ph));
