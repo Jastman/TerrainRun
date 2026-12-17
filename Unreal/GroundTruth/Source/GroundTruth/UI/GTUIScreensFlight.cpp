@@ -1388,15 +1388,15 @@ void FGTUIScreenKit::Debrief()
 	const float StatPx = bScoreLines ? 56.0f : 72.0f;
 	const float Row2 = bScoreLines ? 100.0f : 125.0f;
 	DrawStatBlock(FVector2f(Rx0, Gy), TEXT("Flight time"), U(FormatClock(D.FlightSeconds)), White, StatPx);
-	// [Gemini GEM-UI] Always display Score + grade on ranked runs (use top-right when !GTRadarRules(), or bottom-left when GTRadarRules()).
 	const bool bHasRank = D.bRankKnown && D.Rank > 0;
-	if (GTRadarRules())
-	{
-		DrawStatBlock(FVector2f(Rx0 + ColW, Gy), TEXT("Seen"), U(FormatSeconds1(D.ExposureSeconds)), D.ExposureSeconds > 0.05 ? Red : Cyan, StatPx);
-	}
-	else if (bScoreLines)
+	const bool bShowScoreTop = bScoreLines && (!GTRadarRules() || (bHasRank && D.bHasClosestCall));
+	if (bShowScoreTop)
 	{
 		DrawStatBlock(FVector2f(Rx0 + ColW, Gy), TEXT("Score"), U(DebriefScoreTotal(D)), Amber, StatPx);
+	}
+	else if (GTRadarRules())
+	{
+		DrawStatBlock(FVector2f(Rx0 + ColW, Gy), TEXT("Seen"), U(FormatSeconds1(D.ExposureSeconds)), D.ExposureSeconds > 0.05 ? Red : Cyan, StatPx);
 	}
 	else if (D.ParSeconds > 0.0)
 	{
@@ -1430,7 +1430,7 @@ void FGTUIScreenKit::Debrief()
 	}
 	if (bScoreLines)
 	{
-		// The score lines, two to a row: relay, gates (only with gates), close and hidden, time, seen. Points right-aligned in each half.
+		// Score lines, two to a row with points right-aligned in each half.
 		const float Sy = Gy + 2.0f * Row2;
 		P.Label(D.ParSeconds > 0.0 ? TEXT("How the score adds up ") + U(kMiddleDot) + TEXT(" par ") + U(FormatPar(D.ParSeconds)) : FString(TEXT("How the score adds up")), FVector2f(Rx0, Sy));
 		for (size_t I = 0; I < Cells.size(); ++I)

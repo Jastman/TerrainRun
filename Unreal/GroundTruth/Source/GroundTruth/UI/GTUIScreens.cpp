@@ -1336,7 +1336,7 @@ void FGTUIScreenKit::Brief()
 			{ TEXT("brief_gates"),   TEXT("FLY THROUGH THE GATES"),     GatesSub },
 			{ TEXT("brief_terrain"), TEXT("AVOID THE TERRAIN"),         FString(TEXT("Stay clear of ridges & buildings")) },
 			{ TEXT("brief_clock"),   TEXT("BEAT THE CLOCK"),            ClockSub },
-			{ TEXT("brief_scan"),    TEXT("SCAN TARGET WITH COMBO"),    FString(TEXT("Enter the 4-button code at relay")) }
+			{ TEXT("brief_scan"),    TEXT("FINISH AT THE RELAY"),       FString(TEXT("Enter the 4-button code to scan")) }
 		};
 
 		constexpr float GridGap = 16.0f;
@@ -1385,10 +1385,19 @@ void FGTUIScreenKit::Brief()
 		}
 	}
 
-	// Action Pills (Y = 814..894): Primary "Start flight" + Secondary "Back to missions" + subtle auto-start timer.
+	Enter(2);
+	if (M.bValid)
+	{
+		const TCHAR* Finish = M.CheckpointsTotal > 0
+			? TEXT("Clear each checkpoint in order, then enter the relay ring before time runs out.")
+			: TEXT("Fly into the relay ring before time runs out to finish.");
+		P.Text(Finish, EGTUIFont::Sans, kMinTextPx, FVector2f(LeftX, 664.0f), White);
+		P.Text(TEXT("Keep gate points even if you don't finish. Reach the relay for finish bonuses."), EGTUIFont::Sans, kMinTextPx, FVector2f(LeftX, 692.0f), Label);
+	}
+
 	Enter(3);
 	{
-		constexpr float PillY = 690.0f;
+		constexpr float PillY = 733.0f;
 		const FVector2f StartSz = PromptPill(ActionPrompt("confirm"), TEXT("Start flight"), FVector2f(LeftX, PillY), GTUIMakeTarget(EGTUITargetKind::PromptA), true, true);
 
 		FPrompt BackPr = ActionPrompt("back");

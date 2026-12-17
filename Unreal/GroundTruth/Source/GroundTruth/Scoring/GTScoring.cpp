@@ -34,6 +34,16 @@ bool FGTRunSummary::operator==(const FGTRunSummary& O) const
 		&& AcquisitionMode == O.AcquisitionMode && AcquisitionSequence == O.AcquisitionSequence;
 }
 
+FGTInFlightScore GTScoreInFlight(int32_t LinePoints, int32_t CloseHiddenPoints, double ExposureSeconds)
+{
+	const bool bRadar = GTRadarRules();
+	return {
+		std::max(0, LinePoints),
+		bRadar ? std::clamp(CloseHiddenPoints, 0, GTCloseHiddenConstants::MaxPoints) : 0,
+		bRadar ? static_cast<int32_t>(std::lround(GTScoringConstants::ExposurePenaltyPerSecond * ExposureSeconds)) : 0
+	};
+}
+
 FGTRunScore GTScoreRun(const FGTRunSummary& Run)
 {
 	using namespace GTScoringConstants;
@@ -41,15 +51,11 @@ FGTRunScore GTScoreRun(const FGTRunSummary& Run)
 	const bool bAcq = Run.bAcquisitionAttempted;
 	// [Gemini GEM-FLIGHT] Gate CloseHidden MaxPoints on GTRadarRules() so disabled radar rules do not inject 3,000 unreachable phantom points into S/A/B/C/D grade thresholds.
 	S.MaxPoints = (bAcq ? RelayPartialPoints + AcquisitionMaxPoints : CompletionPoints) + 2 * TimeBonusAtPar + (GTRadarRules() ? HiddenBonusMax : 0) + GTMaxLinePoints(Run.GatesTotal) + (GTRadarRules() ? GTCloseHiddenConstants::MaxPoints : 0);
-	if (Run.Outcome == EGTRunOutcome::Crashed)
-	{
-		// A crash scores what was earned before it (the gates and the close-and-hidden line) and nothing for the relay, the clock or the hidden bonus.
-		S.LinePoints = std::max(0, Run.LinePoints);
-		S.CloseHiddenPoints = std::clamp(Run.CloseHiddenPoints, 0, GTCloseHiddenConstants::MaxPoints);
-		S.ExposurePenaltyPoints = static_cast<int32_t>(std::lround(ExposurePenaltyPerSecond * Run.ExposureSeconds));
-		S.Points = std::max(0, S.LinePoints + S.CloseHiddenPoints - S.ExposurePenaltyPoints);
-		return S;
-	}
+	const FGTInFlightScore InFlight = GTScoreInFlight(Run.LinePoints, Run.CloseHiddenPoints, Run.ExposureSeconds);
+	S.LinePoints = InFlight.LinePoints;
+	S.CloseHiddenPoints = InFlight.CloseHiddenPoints;
+	S.ExposurePenaltyPoints = InFlight.ExposurePenaltyPoints;
+	S.Points = std::max(0, InFlight.NetPoints());
 	if (Run.Outcome != EGTRunOutcome::Complete) { return S; }
 	S.CompletionPoints = bAcq ? RelayPartialPoints : CompletionPoints;
 	S.AcquisitionPoints = bAcq ? std::clamp(Run.AcquisitionPoints, 0, AcquisitionMaxPoints) : 0;
@@ -63,10 +69,7 @@ FGTRunScore GTScoreRun(const FGTRunSummary& Run)
 		S.TimeBonusPoints = static_cast<int32_t>(std::lround(TimeBonusAtPar * Scale));
 	}
 	S.HiddenBonusPoints = !GTRadarRules() ? 0 : static_cast<int32_t>(std::lround(HiddenBonusMax * std::max(0.0, 1.0 - Run.ExposureSeconds / HiddenBonusFullExposureSeconds)));
-	S.ExposurePenaltyPoints = static_cast<int32_t>(std::lround(ExposurePenaltyPerSecond * Run.ExposureSeconds));
-	S.LinePoints = std::max(0, Run.LinePoints);
-	S.CloseHiddenPoints = std::clamp(Run.CloseHiddenPoints, 0, GTCloseHiddenConstants::MaxPoints);
-	S.Points = std::max(0, S.CompletionPoints + S.AcquisitionPoints + S.LinePoints + S.CloseHiddenPoints + S.TimeBonusPoints + S.HiddenBonusPoints - S.ExposurePenaltyPoints);
+	S.Points = std::max(0, InFlight.NetPoints() + S.CompletionPoints + S.AcquisitionPoints + S.TimeBonusPoints + S.HiddenBonusPoints);
 	const double Fraction = static_cast<double>(S.Points) / std::max(1, S.MaxPoints);
 	S.Grade = Fraction >= GradeFractions[0] ? EGTGrade::S : Fraction >= GradeFractions[1] ? EGTGrade::A : Fraction >= GradeFractions[2] ? EGTGrade::B
 		: Fraction >= GradeFractions[3] ? EGTGrade::C : EGTGrade::D;

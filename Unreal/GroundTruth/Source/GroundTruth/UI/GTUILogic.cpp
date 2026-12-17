@@ -741,7 +741,7 @@ namespace GTUI
 		std::vector<FScoreCell> Out;
 		if (!D.bScore) { return Out; }
 		const bool bComplete = D.Outcome == EGTRunOutcome::Complete;
-		Out.push_back({bComplete ? "RELAY" : "RELAY NOT REACHED", SignedPoints(D.CompletionPoints), false});
+		Out.push_back(bComplete ? FScoreCell{"RELAY", SignedPoints(D.CompletionPoints), false} : FScoreCell{"RELAY NOT REACHED", "", false});
 		// [Gemini GEM-UI] Include Acquisition points cell when attempted so displayed score cells sum accurately to ScorePoints.
 		// 2026-12-02 (Jake): the bonus is the highlighted row on a full success (a gold band in the Debrief). The label stays "ACQUISITION" so the cell fits its half column at 22 px.
 		if (D.bAcquisitionAttempted)
@@ -751,10 +751,15 @@ namespace GTUI
 			Out.push_back(Cell);
 		}
 		if (D.bGates) { Out.push_back({"GATES " + std::to_string(D.GatesPassed) + "/" + std::to_string(D.GatesTotal), SignedPoints(D.LinePoints), false}); }
-		if (GTRadarRules()) { Out.push_back({"CLOSE " + GTUIPrintf1("%.1f", D.ScoreCloseHiddenSeconds) + " S", SignedPoints(D.CloseHiddenPoints), false}); }
-		Out.push_back({"TIME " + FormatClock(D.FlightSeconds), SignedPoints(D.TimePoints), false});
-		const int Seen = D.HiddenBonusPoints - D.ExposurePenaltyPoints;
-		if (GTRadarRules()) Out.push_back({"SEEN " + GTUIPrintf1("%.1f", D.ExposureSeconds) + " S", SignedPoints(Seen), Seen < 0});
+		if (GTRadarRules())
+		{
+			Out.push_back({"CLOSE " + GTUIPrintf1("%.1f", D.ScoreCloseHiddenSeconds) + " S", SignedPoints(D.CloseHiddenPoints), false});
+			Out.push_back({"SEEN " + GTUIPrintf1("%.1f", D.ExposureSeconds) + " S", SignedPoints(-D.ExposurePenaltyPoints), D.ExposurePenaltyPoints > 0});
+			if (bComplete) { Out.push_back({"HIDDEN BONUS", SignedPoints(D.HiddenBonusPoints), false}); }
+		}
+		if (bComplete) { Out.push_back({"TIME " + FormatClock(D.FlightSeconds), SignedPoints(D.TimePoints), false}); }
+		const int BeforeFloor = D.CompletionPoints + D.AcquisitionPoints + D.LinePoints + D.CloseHiddenPoints + D.TimePoints + D.HiddenBonusPoints - D.ExposurePenaltyPoints;
+		if (BeforeFloor < 0) { Out.push_back({"ZERO FLOOR", SignedPoints(-BeforeFloor), false}); }
 		return Out;
 	}
 

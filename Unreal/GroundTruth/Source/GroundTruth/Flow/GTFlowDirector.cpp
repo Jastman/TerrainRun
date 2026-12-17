@@ -1097,6 +1097,7 @@ void AGTFlowDirector::BuildBrief()
 	B.Label = M.Label;
 	B.Attribution = M.Attribution;
 	B.ObjectiveText = "Reach the relay and scan the site.";
+	B.CheckpointsTotal = static_cast<int>(M.Spec.Checkpoints.size());
 	B.RouteClaims = GTRouteClaims(M.RouteFacts, M.RouteClaims, Settings.bGates ? static_cast<int>(M.Spec.Gates.size()) : 0);
 	B.AircraftName = GTAircraftName(M.Spec.Aircraft);
 	B.bSynthetic = M.bSynthetic;
@@ -2196,14 +2197,12 @@ void AGTFlowDirector::FillLiveFor(FGTLiveFlight& L, const FGTFlightRun& R, const
 		Feed.Update(In);
 		L.ScorePops = Feed.Active(In.NowSeconds);
 		L.LastGateMultiplier = In.LastGateMultiplier;
-		L.ScoreLinePoints = std::max(0, G.LinePoints);
-		// The radar terms (close-and-hidden, the exposure penalty) only count when the radar rules are on (gt.Flow.RadarRules; Jake 2026-12-02: the radar / seen
-		// obstacle is no longer part of the game, so the live score is the gates alone).
-		const bool bRadar = GTRadarRules();
-		L.ScoreClosePoints = bRadar ? std::min(std::max(0, Ch.Points), GTCloseHiddenConstants::MaxPoints) : 0;
-		L.ScoreExposurePenalty = bRadar ? static_cast<int>(std::lround(GTScoringConstants::ExposurePenaltyPerSecond * E.ExposureSeconds)) : 0;
-		L.ScorePoints = std::max(0, L.ScoreLinePoints + L.ScoreClosePoints - L.ScoreExposurePenalty);
-		L.bCloseHiddenNow = bRadar && bRunning && Ch.bCloseNow;
+		const FGTInFlightScore InFlight = GTScoreInFlight(G.LinePoints, Ch.Points, E.ExposureSeconds);
+		L.ScoreLinePoints = InFlight.LinePoints;
+		L.ScoreClosePoints = InFlight.CloseHiddenPoints;
+		L.ScoreExposurePenalty = InFlight.ExposurePenaltyPoints;
+		L.ScorePoints = std::max(0, InFlight.NetPoints());
+		L.bCloseHiddenNow = GTRadarRules() && bRunning && Ch.bCloseNow;
 		L.CloseHiddenMultiplier = Ch.GetMultiplier();
 		L.bSkimActive = bRunning && R.GetSkim().IsActive();   // ARCADE terrain skim chip (Arcade/GTArcadeSkim.h)
 		L.SkimMultiplier = R.GetSkim().Multiplier();

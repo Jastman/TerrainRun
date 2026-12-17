@@ -157,6 +157,8 @@ See `UI_CONTRACT.md` for field-level detail. In short:
 - Keyboard and mouse behaviour, the credit band and the dev or kiosk quit rule are unchanged.
 
 ### 10.2 Brief
+
+- The Arcade briefing explains that any required checkpoints must be cleared in order before flying into the relay ring. Gate points still count without finishing; relay and finish bonuses require reaching the relay.
 - Title: `VisitorMissionName` now prefers the mission's `DisplayName`, then the card's `PlaceName`, then (old data) the terrain text. The long text ("slot canyon with walls close on both sides", tag removed, first letter capital) is a wrapped sub-line under the title (`MissionTerrainSubline`), and the text below moves down to make room. Both titles fit on one line (the longer one shrinks to about 64 px).
 - RADAR RANGE read 0.0 KM because the real missions have no `radar.max_range_m` (gt-radar invents none). **Chosen: show a computed value, labelled for what it is.** When the mission has a max range the tile reads "Radar range" as before; otherwise "Radar to route", the straight-line distance from the radar to the route point halfway along its length (`RadarToRouteMiddleM`, tested), from mission data. Seen: Snake 1.1 km, Zion 406 m (gt-radar's own note says 404 m for Zion, so it agrees). No radar means no tile.
 - Fly short labels: PETREL (STEER, SPEED, HUG TERRAIN) and LANTERN (MOVE AND STRAFE, TURN, CLIMB AND DESCEND) fit their pills in the Fly pictures.
@@ -193,7 +195,7 @@ The thumbnails next to real photographs or on the booth screen; readability at 3
 - **Debrief, score lines.** When `Debrief.bScore` is true (every run since this change; `GTBuildDebrief` fills it from `GTScoreRun`), the right column changes:
   - The two stat rows use 56 px values instead of 72.
   - The second row shows **Score** (points and grade, `DebriefScoreTotal`, amber) where Par time was. A known rank still wins that slot.
-  - Under them, "How the score adds up . par m:ss" heads up to five cells, two to a row (`DebriefScoreCells`): RELAY, GATES p/t (only with gates), CLOSE n.n S, TIME m:ss, and SEEN n.n S. Points are right-aligned, cyan, with the SEEN cell red with a real minus sign when the exposure penalty is larger than the hidden bonus. The cells add up to the total.
+  - Under them, "How the score adds up . par m:ss" heads the score cells, two to a row (`DebriefScoreCells`). Unfinished runs say RELAY NOT REACHED but keep their GATES points and, when radar is enabled, CLOSE points and the red SEEN deduction. Completed runs also show the relay, time, hidden (with radar), and acquisition (when attempted) awards. A ZERO FLOOR cell reconciles a negative sum to the displayed zero.
   - The facilities count becomes one mono line under the cells, and the initials stay where they were (y 640).
   - New fields (`FGTDebriefData`): `bScore`, `ScorePoints`, `ScoreMaxPoints`, `ScoreGrade`, `CompletionPoints`, `LinePoints`, `CloseHiddenPoints`, `TimePoints`, `HiddenBonusPoints`, `ExposurePenaltyPoints`, `bGates`, `GatesTotal`, `GatesPassed`, `GateBestStreak`, `GatePrecision`, `ScoreCloseHiddenSeconds`. The corridor-only fields are unchanged.
 - **Tests:** `ui_debrief_score_cells_add_up_and_hide_the_gates_line_without_gates` and `ui_gate_counter_streak_and_flash` (UI suite 35 of 35). The forbidden-words scan covers the new literals. The gallery samples were not changed, so the gallery does not show the new panel or cells.
