@@ -500,11 +500,11 @@ GT_TEST(arcade_freefly_cards_then_globe_then_aircraft_select_then_the_flight_wit
 	GT_CHECK(C.IsFreeFly() && C.GetSelectedAircraft() == Picked);
 }
 
-GT_TEST(arcade_freefly_any_button_picks_the_place_but_a_direction_or_back_never_does)
+GT_TEST(arcade_freefly_only_confirm_picks_the_place)
 {
 	FGTFlowController C = GTFFMake();
 	GTFFToGlobe(C);
-	FGTFlowInput Dir;                                                       // W, A, S, D and the arrows are buttons to the Wall's "any button" rule: here they only move the list
+	FGTFlowInput Dir;
 	Dir.bStartPress = true;
 	Dir.MoveY = -1;
 	GTFFTick(C, Dir);
@@ -515,7 +515,7 @@ GT_TEST(arcade_freefly_any_button_picks_the_place_but_a_direction_or_back_never_
 	GTFFTick(C, Dir);
 	GT_CHECK(C.IsFreeFlyGlobe());
 	GT_CHECK_EQ(C.GetFreeFly().LocationIndex, 2);
-	FGTFlowInput Leave;                                                     // B and Backspace are buttons too: Back wins
+	FGTFlowInput Leave;
 	Leave.bStartPress = true;
 	Leave.bBack = true;
 	GTFFTick(C, Leave);
@@ -526,9 +526,11 @@ GT_TEST(arcade_freefly_any_button_picks_the_place_but_a_direction_or_back_never_
 	GT_CHECK(C.IsFreeFlyGlobe());
 	GT_CHECK_EQ(C.GetFreeFly().LocationIndex, 2);                           // and the globe on the place the visitor left it
 	GTFFTick(C, FGTFlowInput(), 0.5);
-	FGTFlowInput Any;                                                       // any other button: this place
+	FGTFlowInput Any;
 	Any.bStartPress = true;
 	GTFFTick(C, Any);
+	GT_CHECK(C.IsFreeFlyGlobe());
+	GTFFTick(C, GTFFConfirm());
 	GT_CHECK(C.IsAircraftSelect());
 	GTFFTick(C, FGTFlowInput(), 0.5);
 	GTFFTick(C, Any);                                                       // the aircraft select takes the confirm button only (X, Y and the triggers must not launch by accident)
@@ -844,6 +846,7 @@ GT_TEST(arcade_versus_battle_is_open_with_or_without_the_preview_flag)
 GT_TEST(arcade_versus_preview_is_mission_list_then_brief_then_flight_with_two_players_on_one_aircraft)
 {
 	FGTFlowController C = GTFFMake(true, true);
+	C.Config.bSkipRecap = true;
 	GTFFToCards(C);
 	GT_CHECK(C.GetNumPlayers() == 1);                                       // nothing is chosen while the cards are up
 	GTFFTick(C, GTFFRight());
@@ -881,6 +884,14 @@ GT_TEST(arcade_versus_preview_is_mission_list_then_brief_then_flight_with_two_pl
 	Ready.Outcome = EGTRunOutcome::TimedOut;
 	GTFFTick(C, FGTFlowInput(), 1.0 / 60.0, Ready);
 	GT_CHECK(C.GetState() == EGTFlowState::Debrief && C.GetNumPlayers() == 2);
+	GTFFTick(C, {}, C.Config.DebriefGuardSeconds + 0.1, Ready);
+	FGTFlowController Exit = C;
+	const EGTAircraftId Aircraft = C.GetSelectedAircraft();
+	const FGTFlowEvents Rematch = GTFFTick(C, GTFFConfirm(), 0.01, Ready);
+	GT_CHECK(Rematch.bFlyAgain && !Rematch.bLoadMission && !Rematch.bEndSession);
+	GT_CHECK(C.GetState() == EGTFlowState::Launch && C.GetNumPlayers() == 2 && C.GetSelectedAircraft() == Aircraft);
+	const FGTFlowEvents Left = GTFFTick(Exit, GTFFBack(), 0.01, Ready);
+	GT_CHECK(Left.bEndSession && !Left.bFlyAgain && Exit.GetState() == EGTFlowState::Wall);
 }
 
 GT_TEST(arcade_versus_preview_back_steps_to_the_cards_and_the_wall_and_the_next_visitor_is_one_pilot)

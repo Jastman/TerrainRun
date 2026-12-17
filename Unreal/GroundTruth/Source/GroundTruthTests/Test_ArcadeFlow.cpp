@@ -1,4 +1,4 @@
-// TERRAIN RUN ARCADE Wall: "PRESS START" is shown, any button starts (Arcade/GTArcadeFlow.h, Flow/GTInputLayer.h GTIsStartButtonDown, Flow/GTFlowController.h bWallAnyButtonStarts).
+// TERRAIN RUN ARCADE title and menu navigation.
 #include <string>
 
 #include "Arcade/GTArcadeFlow.h"
@@ -8,10 +8,10 @@
 
 namespace
 {
-	FGTFlowController GTAFMakeWall(bool bAnyButtonStarts)
+	FGTFlowController GTAFMakeWall(bool bArcade)
 	{
 		FGTFlowController C;
-		C.Config.bWallAnyButtonStarts = bAnyButtonStarts;
+		C.Config.bModeSelect = bArcade;
 		C.SetFinishedAircraft({EGTAircraftId::Petrel, EGTAircraftId::Halcyon});
 		C.Reset();
 		return C;
@@ -27,10 +27,9 @@ namespace
 	}
 }
 
-GT_TEST(arcade_wall_prompt_says_press_start_and_blinks_like_the_classic_sign)
+GT_TEST(arcade_wall_prompt_names_button_one_and_blinks_like_the_classic_sign)
 {
-	GT_CHECK(std::string(GTArcade::kWallPrompt) == "PRESS START");
-	GT_CHECK(GTArcade::kWallAnyButtonStarts);
+	GT_CHECK(std::string(GTArcade::kWallPrompt) == "PRESS BUTTON 1 TO START");
 	GT_CHECK(GTArcade::PressStartTextVisible(0.0));
 	GT_CHECK(GTArcade::PressStartTextVisible(0.60));
 	GT_CHECK(!GTArcade::PressStartTextVisible(0.70));
@@ -40,19 +39,73 @@ GT_TEST(arcade_wall_prompt_says_press_start_and_blinks_like_the_classic_sign)
 	GT_CHECK(GTArcade::PressStartTextVisible(-0.20) == GTArcade::PressStartTextVisible(0.80));   // a negative clock still blinks, never throws
 }
 
-GT_TEST(arcade_wall_any_start_eligible_button_starts_after_the_guard)
+GT_TEST(arcade_flow_cabinet_confirm_and_back_traverse_title_mode_mission_and_brief)
 {
-	FGTFlowHostStatus Host;
-	FGTFlowInput Press;
-	Press.bStartPress = true;   // what the mapper makes of any button that is not a direction
+	using K = EGTControl;
 	FGTFlowController C = GTAFMakeWall(true);
+	FGTFlowInputMapper M;
+	const FGTFlowHostStatus Host;
+	auto Frame = [&](std::initializer_list<K> Keys, double Dt)
+	{
+		FGTRawInput Raw;
+		Raw.bArcadeProfile = true;
+		for (K Key : Keys) { Raw.Set(Key, true); }
+		return C.Tick(Dt, M.Update(Raw), Host);
+	};
+	auto Tap = [&](K Key) { Frame({}, 1.0); return Frame({Key}, 0.01); };
+
+	Frame({K::ArcP1B1}, 0.1);
 	GT_CHECK(C.GetState() == EGTFlowState::Wall);
-	C.Tick(0.1, Press, Host);                                   // inside the 0.4 s guard: ignored, nothing can skip the opening
+	Frame({K::ArcP1B1}, 1.0);
+	Tap(K::ArcP1Start);
 	GT_CHECK(C.GetState() == EGTFlowState::Wall);
-	C.Tick(1.0, FGTFlowInput(), Host);                          // past the guard, no input: still waiting (the Wall never times out)
+	Tap(K::ArcP1B1);
+	GT_CHECK(C.IsModeStage());
+	Tap(K::ArcP2B2);
 	GT_CHECK(C.GetState() == EGTFlowState::Wall);
-	C.Tick(1.0 / 60.0, Press, Host);
-	GT_CHECK(C.GetState() != EGTFlowState::Wall);               // any button: Choose
+	Tap(K::ArcP2B1);
+	Tap(K::ArcP1Right);
+	GT_CHECK(C.IsModeStage() && C.GetModeIndex() == 1);
+	Tap(K::ArcP1Left);
+	Tap(K::ArcP2B1);
+	GT_CHECK(C.GetState() == EGTFlowState::Choose && !C.IsModeStage());
+	const int Original = C.GetSelectedIndex();
+	Tap(K::ArcP1Right);
+	GT_CHECK(C.GetState() == EGTFlowState::Choose && C.GetSelectedIndex() != Original);
+	Tap(K::ArcP2B1);
+	GT_CHECK(C.GetState() == EGTFlowState::Brief);
+	Tap(K::ArcP1Right);
+	GT_CHECK(C.GetState() == EGTFlowState::Brief);
+	Tap(K::ArcP2B2);
+	GT_CHECK(C.GetState() == EGTFlowState::Choose && !C.IsModeStage());
+	Tap(K::ArcP2B2);
+	GT_CHECK(C.IsModeStage());
+	Tap(K::ArcP2B1);
+	Tap(K::ArcP2B1);
+	GT_CHECK(Tap(K::ArcP2B1).bLoadMission && C.GetState() == EGTFlowState::Drop);
+}
+
+GT_TEST(arcade_flow_attract_directions_do_not_advance_and_back_does_not_start_a_session)
+{
+	FGTFlowController C = GTAFMakeWall(true);
+	C.Config.IdleAttractSeconds = 1.0;
+	const FGTFlowHostStatus Host;
+	C.Tick(1.1, {}, Host);
+	GT_CHECK(C.IsAttractDemo());
+	FGTFlowInput Direction;
+	Direction.MoveX = 1;
+	C.Tick(0.1, Direction, Host);
+	GT_CHECK(C.IsAttractDemo());
+	FGTFlowInput Back;
+	Back.bBack = true;
+	const FGTFlowEvents Out = C.Tick(0.1, Back, Host);
+	GT_CHECK(Out.bSkipBoardRecord && !Out.bNewSession && C.GetState() == EGTFlowState::Wall);
+	C.Tick(1.1, {}, Host);
+	GT_CHECK(C.IsAttractDemo());
+	FGTFlowInput Confirm;
+	Confirm.bConfirm = true;
+	const FGTFlowEvents In = C.Tick(0.1, Confirm, Host);
+	GT_CHECK(In.bNewSession && !C.IsAttractDemo() && C.IsModeStage());
 }
 
 GT_TEST(booth_wall_still_needs_the_confirm_button_it_shows)
@@ -92,7 +145,7 @@ GT_TEST(arcade_wall_a_stick_or_a_direction_never_starts_it)
 	GT_CHECK(C.GetState() == EGTFlowState::Wall);
 }
 
-GT_TEST(arcade_wall_mapper_makes_a_start_press_from_any_button_on_the_press_edge)
+GT_TEST(booth_mapper_reports_generic_start_press_edges)
 {
 	using C_ = EGTControl;
 	for (const C_ Button : {C_::PadA, C_::PadB, C_::PadX, C_::PadY, C_::PadLB, C_::PadRB, C_::PadStart, C_::KeyEnter, C_::KeySpace, C_::KeyShift, C_::KeyCtrl, C_::KeyQ, C_::KeyE, C_::KeyW, C_::KeyI})

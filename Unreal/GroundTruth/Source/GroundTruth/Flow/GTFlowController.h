@@ -47,7 +47,7 @@ struct FGTFlowConfig
 	double WallLoopSeconds = 5.0;
 	double WallGuardSeconds = 0.4;
 	double WallAutoAdvanceSeconds = 0.0;      // 0 = wait for a button
-	/** ARCADE (Jake, 2026-12-07: the Wall shows PRESS START but any button starts the game): when true the Wall also leaves on FGTFlowInput::bStartPress, and the idle attract demo is interrupted by it. False = the
+	/** Legacy any-button title behavior: when true the Wall also leaves on FGTFlowInput::bStartPress, and booth attract is interrupted by it. False = the
 	 *  booth rule (only the confirm button the Wall shows: A, Enter, Space or a click). */
 	bool bWallAnyButtonStarts = false;
 	/** ARCADE (Jake, 2026-12-07: "if any part of game is left running, it reverts back to the wall after 5 minutes"): 0 = off (the booth). Above 0: on the screens that wait for a person (Choose, both
@@ -80,8 +80,7 @@ struct FGTFlowConfig
 	double FlyNominalSeconds = 47.0;
 	double FlyHardCapSeconds = 160.0;         // safety net above the core's own run limit (150 s)
 	bool bFlyAgainOnCrash = true;             // Debrief after a crash: confirm = fly again (the unattended autopilot sets this false so a soak test cannot loop)
-	bool bInstantRetry = false;               // ARCADE (2026-12-08): Fly again goes straight back to Fly at the start (no Brief, no Launch, no countdown, no reload); the crash screen's button 2 held RetryHoldSeconds does the same
-	double RetryHoldSeconds = 1.0;
+	bool bInstantRetry = false;               // ARCADE: Fly again goes straight back to Fly at the start (no Brief, no Launch, no countdown, no reload)
 	double CrashBeatSeconds = 1.8;           // a crash stays in the Fly view this long (impact effect, CRASHED text) before the Debrief
 	double ScanSeconds = 8.0;
 	bool bAcquisitionEnabled = true;          // false: Fly Complete goes straight to the Scan, as before the acquisition existed
@@ -127,7 +126,7 @@ struct FGTFlowInput
 {
 	bool bConfirm = false;        // A, Space, Enter
 	bool bAnyButton = false;      // a button or key was pressed (activity only; advances nothing since 2026-11-10; never a stick)
-	bool bStartPress = false;     // ARCADE: a start-eligible button was pressed (GTIsStartButtonDown: any button or key but a direction, Esc, Tab or Back); starts the Wall only when FGTFlowConfig::bWallAnyButtonStarts
+	bool bStartPress = false;     // Legacy booth start-eligible edge; the arcade input profile never emits it
 	int MoveX = 0;                // -1 left, +1 right (edge)
 	int MoveY = 0;                // +1 up, -1 down (edge)
 	bool bToggleFloor = false;    // Y
@@ -136,8 +135,7 @@ struct FGTFlowInput
 	bool bReplayPlayPause = false;
 	bool bReplayRate = false;     // cycles 1x, 2x, 4x
 	int ReplayScrub = 0;          // held: -1 back, +1 forward
-	bool bBack = false;           // B or Esc: the loop has no use for it today (quit is the input layer's)
-	bool bBackHeld = false;       // ARCADE: the Back button (pad B, or the cabinet's button 2) is DOWN this frame (not an edge): the crash screen's hold-to-retry
+	bool bBack = false;           // B, Backspace or Esc in the booth; cabinet button 2 in Arcade
 	bool bOpenSettings = false;   // Tab, or the pad's Start alone: the director opens the settings menu (never the controller's business)
 	int SelectIndex = -1;         // pointer: choose aircraft card N (Choose)
 	int ChoosePin = -1;           // pointer: highlight location row N (Choose; the director consumes it, the controller never sees it)
@@ -471,18 +469,25 @@ public:
 		bHostGlobeView = Host.bGlobeViewKnown;
 		HostGlobeLatDeg = Host.GlobeViewLatDeg;
 		HostGlobeLonDeg = Host.GlobeViewLonDeg;
-		// [Gemini GEM-UI] During an idle booth attract demo, ANY button/stick/click immediately interrupts cleanly to Choose (and flags bSkipBoardRecord).
+		// Booth attract wakes on activity; arcade attract starts a session on confirm or returns to the title on back.
 		if (bAttractDemo)
 		{
-			const bool bVisitorInterrupt = Input.bAttractInterrupt || Input.bConfirm || Input.bAnyButton || Input.bBack || (Config.bWallAnyButtonStarts && Input.bStartPress)
+			const bool bBoothInterrupt = Input.bAttractInterrupt || Input.bAnyButton || (Config.bWallAnyButtonStarts && Input.bStartPress)
 				|| Input.bCycleLens || Input.bToggleFloor || Input.MoveX != 0 || Input.MoveY != 0
 				|| Input.ReplayScrub != 0 || Input.ReplaySeek >= 0.0 || Input.SelectIndex >= 0 || Input.InitialsCursor >= 0;
-			if (bVisitorInterrupt)
+			if (Input.bBack || Input.bConfirm || (!Config.bModeSelect && bBoothInterrupt))
 			{
 				if (State == EGTFlowState::Fly) { Events.bAbortRun = true; }
 				bAttractDemo = false;
 				Events.bSkipBoardRecord = true;
 				bSkipBoardRecord = false;
+				if (Config.bModeSelect && Input.bBack)
+				{
+					IdleInputSeconds = 0.0;
+					Events.bEndSession = true;
+					Move(EGTFlowState::Wall, Events);
+					return Events;
+				}
 				Events.bNewSession = true;
 				LeaveWallToChooseOrDrop(Events);
 				return Events;
@@ -873,8 +878,8 @@ private:
 	}
 
 	/** ARCADE Free Fly: the two stages of Choose after the FREE FLY card (Arcade/GTArcadeFreeFly.h holds their state and rules).
-	 *  The globe: the trackball turns it and the highlight follows the nearest place; the stick, the d-pad, the arrow keys or the pointer move through the list; ANY button picks the
-	 *  highlighted place (a frame that carries a direction never confirms: on a keyboard the direction keys are buttons too); Back returns to the mode cards.
+	 *  The globe: the trackball turns it and the highlight follows the nearest place; the stick, the d-pad, the arrow keys or the pointer move through the list; confirm picks the
+	 *  highlighted place; Back returns to the mode cards.
 	 *  The aircraft select: left and right (or the pointer) move the cursor, confirm flies the highlighted aircraft (a locked one only shakes), Back returns to the globe. */
 	void TickFreeFlyStage(const FGTFlowInput& Input, FGTFlowEvents& Events)
 	{
@@ -884,8 +889,7 @@ private:
 			if (Input.bBack) { EnterModeStage(); return; }
 			const int Step = Input.MoveY != 0 ? -Input.MoveY : Input.MoveX;   // down or right: the next place
 			FreeFly.GlobeInput(Step, Input.ChoosePin, Input.GlobeSpinX, Input.GlobeSpinY);
-			const bool bAnyButton = Input.bConfirm || (Input.bStartPress && Input.MoveX == 0 && Input.MoveY == 0);
-			if (bAnyButton && bGuardOver)
+			if (Input.bConfirm && bGuardOver)
 			{
 				FreeFly.EnterAircraft();
 				StageStartSeconds = StateSeconds;
@@ -921,7 +925,7 @@ private:
 		bFreeFlyCrashMenu = bCrashEnd && FlyEndedSeconds >= Config.CrashBeatSeconds;
 		if (bFreeFlyCrashMenu && FlyEndedSeconds >= Config.CrashBeatSeconds + Config.DebriefGuardSeconds)
 		{
-			if (Input.bConfirm)
+			if (Input.bConfirm && !Input.bBack)
 			{
 				Events.bFreeFlyRestart = true;
 				bFreeFlyCrashMenu = false;
@@ -937,7 +941,7 @@ private:
 				return;
 			}
 		}
-		if (Input.bBack || (Host.bRunFinished && !bCrashEnd && FlyEndedSeconds >= Config.CrashBeatSeconds))
+		if (!bCrashEnd && (Input.bBack || (Host.bRunFinished && FlyEndedSeconds >= Config.CrashBeatSeconds)))
 		{
 			Events.bEndFreeFlight = true;
 			Move(EGTFlowState::Choose, Events);   // Choose opens on the mode cards (EnterModeStage) ...
@@ -1083,30 +1087,24 @@ private:
 			if (ReplayTime > FlightLength) { ReplayTime = 0.0; }
 			if (ReplayTime < 0.0) { ReplayTime = 0.0; }
 		}
-		// ARCADE: button 2 (Back) held for RetryHoldSeconds on the crash screen is a retry too; counted from the end of the guard, on the crash screen only.
-		const bool bCrashRetry = Host.Outcome == EGTRunOutcome::Crashed && Config.bFlyAgainOnCrash && !Finished.empty();
-		const double BackHeldBefore = RetryHoldElapsed;
-		if (bCrashRetry && Config.bInstantRetry && StateSeconds >= Config.DebriefGuardSeconds && Input.bBackHeld) { RetryHoldElapsed += Dt; } else { RetryHoldElapsed = 0.0; }
-		if (bCrashRetry && Config.bInstantRetry && BackHeldBefore > 0.0 && !Input.bBackHeld && BackHeldBefore < Config.RetryHoldSeconds)
+		const bool bGuardOver = StateSeconds >= Config.DebriefGuardSeconds;
+		if (bGuardOver && !Input.bBack && Input.bConfirm && !bAttractDemo && PlayMode == EGTPlayMode::VersusBattle)
 		{
-			// ARCADE (2026-12-11): on the crash screen a TAP of Back (released before the retry hold completes) is EXIT, back to the Wall; holding it is the retry.
-			RetryHoldElapsed = 0.0;
-			IdleInputSeconds = 0.0;
-			Events.bEndSession = true;
-			Move(EGTFlowState::Wall, Events);
+			Events.bFlyAgain = true;
+			Move(EGTFlowState::Launch, Events);   // same mission, fresh countdown for both pilots
 			return;
 		}
-		if (bCrashRetry && Config.bInstantRetry && ((Input.bConfirm && StateSeconds >= Config.DebriefGuardSeconds) || RetryHoldElapsed >= Config.RetryHoldSeconds))
+		const bool bCrashRetry = Host.Outcome == EGTRunOutcome::Crashed && Config.bFlyAgainOnCrash && !Finished.empty();
+		if (bCrashRetry && Config.bInstantRetry && bGuardOver && Input.bConfirm && !Input.bBack)
 		{
 			// "Fly again", instantly: the mission is loaded and the world is warm, so the run starts again at once; the host resets the run, the ghost and the clock.
-			RetryHoldElapsed = 0.0;
 			Events.bFlyAgain = true;
 			Events.bInstantRetry = true;
 			Events.bStartRun = true;
 			Move(EGTFlowState::Fly, Events);
 			return;
 		}
-		if (Input.bConfirm && StateSeconds >= Config.DebriefGuardSeconds && Host.Outcome == EGTRunOutcome::Crashed && Config.bFlyAgainOnCrash && !Finished.empty())
+		if (Input.bConfirm && !Input.bBack && bGuardOver && bCrashRetry)
 		{
 			// "Fly again": the same aircraft and mission, straight to the Brief (which skips Drop -> Launch since the mission is already loaded).
 			Events.bFlyAgain = true;
@@ -1137,23 +1135,22 @@ private:
 	void TickDebriefEnd(const FGTFlowInput& Input, const FGTFlowHostStatus& Host, FGTFlowEvents& Events)
 	{
 		const bool bGuardOver = StateSeconds >= Config.DebriefGuardSeconds;
-		const bool bSigning = Config.bArcadeInitials && DebriefTakesInitials(Host.Outcome);
+		const bool bSigning = Config.bArcadeInitials && PlayMode != EGTPlayMode::VersusBattle && DebriefTakesInitials(Host.Outcome);
 		if (bSigning && bGuardOver)
 		{
-			// The cabinet's entry: the button accepts the letter and steps to the next (on the third it finishes, below); Back steps one letter back and never leaves.
-			if (Input.bConfirm && Cursor < 2) { ++Cursor; DebriefIdleSeconds = 0.0; return; }
+			// Back steps to the previous letter, or exits from the first.
 			if (Input.bBack && Cursor > 0) { --Cursor; DebriefIdleSeconds = 0.0; return; }
+			if (!Input.bBack && Input.bConfirm && Cursor < 2) { ++Cursor; DebriefIdleSeconds = 0.0; return; }
 		}
 		const bool bConfirmed = Input.bConfirm && bGuardOver;
-		const bool bBackIsRetry = Config.bInstantRetry && Host.Outcome == EGTRunOutcome::Crashed && Config.bFlyAgainOnCrash && !Finished.empty();   // ARCADE: on the crash screen Back is the hold-to-retry (TickDebrief), not a way out
-		const bool bLeft = Input.bBack && bGuardOver && !bBackIsRetry && !DebriefTakesInitials(Host.Outcome);   // nothing to sign (a crash, a lock, a time-out): Back leaves for the Wall
+		const bool bLeft = Input.bBack && bGuardOver;
 		const bool bTimedOut = Config.PostMissionReturnSeconds <= 0.0 && DebriefIdleSeconds >= Config.DebriefSeconds;
 		if (bConfirmed || bLeft || bTimedOut)
 		{
 			IdleInputSeconds = 0.0;
 			// ARCADE unlock (Config.bDebriefContinuesSession): the session has earned the locked aircraft, so the player's press leads back to the cards with the session
 			// open. Only a press does it: the Debrief's time-out here and the walk-away (in Tick) still end the session at the Wall.
-			if (Config.bDebriefContinuesSession && !bTimedOut && !Finished.empty())
+			if (Config.bDebriefContinuesSession && bConfirmed && !bLeft && !bTimedOut && !Finished.empty())
 			{
 				bMissionFailed = false;
 				Initials[0] = Initials[1] = Initials[2] = 'A';
@@ -1224,6 +1221,5 @@ private:
 	bool bSkipBoardRecord = false;
 	// [Gemini GEM-R2] True while Brief was entered from Debrief crash-retry (mission already loaded; confirming skips Drop straight to Launch).
 	bool bFlyAgainPending = false;
-	double RetryHoldElapsed = 0.0;
 	int AttractMissionIndex = 0;
 };

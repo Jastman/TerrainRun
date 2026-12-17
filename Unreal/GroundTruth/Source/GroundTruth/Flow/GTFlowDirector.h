@@ -229,7 +229,7 @@ private:
 	bool bLaunchGateStarted = false;
 	bool bPreloadForWall = false;   // BuildPreloadViews adds the early-dive views (Wall preload only)
 	bool bLoadingClipHold = false;     // ARCADE loading cutscene: the UI is playing a clip that has not ended; the reveal and the Drop wait (Arcade/GTArcadeLoadingClip.h)
-	bool bLoadingClipSkip = false;     // any button since the load began
+	bool bLoadingClipSkip = false;     // confirm since the load began
 	double LoadingClipHoldSeconds = 0.0;
 	double LoadRevealSeconds = -1.0;  // counts up after the gate is ready (the loading screen fades out over GTLoadRevealSeconds), -1 while loading
 	std::string PrestreamMissionId;   // the mission whose start area the Choose/Brief prestream views stream ("" = none set)

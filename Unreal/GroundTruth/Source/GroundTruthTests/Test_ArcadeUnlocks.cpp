@@ -461,7 +461,7 @@ GT_TEST(arcade_unlock_the_attract_flight_is_not_a_session)
 	GT_CHECK(!S.IsUnlocked());
 	// A visitor interrupts it: now there is a player, so the session begins (locked).
 	FGTFlowInput Press;
-	Press.bStartPress = true;
+	Press.bConfirm = true;
 	Press.bAnyButton = true;
 	const FGTFlowEvents E = GTAUTick(C, S, 1.0 / 60.0, Press);
 	GT_CHECK(E.bNewSession);

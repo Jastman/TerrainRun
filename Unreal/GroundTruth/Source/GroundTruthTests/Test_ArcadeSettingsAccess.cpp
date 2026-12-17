@@ -30,7 +30,7 @@ GT_TEST(start_coin_pair_ignores_a_slow_or_one_sided_press)
 	GT_CHECK(C.Update(0.0, true, true));         // pressed in the same frame
 }
 
-GT_TEST(start_coin_pair_is_per_side_in_the_fold)
+GT_TEST(start_coin_pair_is_per_side_and_never_confirms)
 {
 	using namespace GTArcade;
 	FGTRawInput Raw;
@@ -40,7 +40,7 @@ GT_TEST(start_coin_pair_is_per_side_in_the_fold)
 	GT_CHECK(!StartCoinDown(Raw, 0) && !StartCoinDown(Raw, 1));
 	FGTRawInput Scratch;
 	const FGTRawInput& Folded = FoldForFlow(Raw, -1, false, Scratch);
-	GT_CHECK(Folded.bAnyStartKeyDown || Folded.IsDown(EGTControl::KeyEnter));   // each alone still starts the Wall
+	GT_CHECK(!Folded.bAnyStartKeyDown && !Folded.IsDown(EGTControl::KeyEnter) && !Folded.IsDown(EGTControl::PadA));
 	FGTRawInput Pair;
 	Pair.bArcadeProfile = true;
 	Pair.Set(SideControl(0, SideStart), true);

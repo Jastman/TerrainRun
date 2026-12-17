@@ -96,7 +96,6 @@ inline void GTMergeFlowInput(FGTFlowInput& A, const FGTFlowInput& B)
 	A.bReplayRate = A.bReplayRate || B.bReplayRate;
 	if (B.ReplayScrub != 0) { A.ReplayScrub = B.ReplayScrub; }
 	A.bBack = A.bBack || B.bBack;
-	A.bBackHeld = A.bBackHeld || B.bBackHeld;
 	A.AcqPressMask |= B.AcqPressMask;
 	if (B.SelectIndex >= 0) { A.SelectIndex = B.SelectIndex; }
 	if (B.ChoosePin >= 0) { A.ChoosePin = B.ChoosePin; }
@@ -180,7 +179,6 @@ public:
 		In.ReplayScrub = (bScrubForward ? 1 : 0) - (bScrubBack ? 1 : 0);
 		// [Gemini GEM-R2] Backspace backs out cleanly on keyboard without triggering dev-mode Esc quit.
 		In.bBack = Edge(C::PadB) || Edge(C::KeyEsc) || Edge(C::KeyBackspace);
-		In.bBackHeld = Now.IsDown(C::PadB) || Now.IsDown(C::KeyBackspace);   // ARCADE: button 2 on the cabinet folds to PadB (Esc is the quit, never a hold)
 		// bAnyButton: a BUTTON or KEY was pressed this frame (activity only: the kiosk cursor and the logs may use it). Since 2026-11-10 it advances
 		// nothing: the Wall and the Recap move on only with the confirm button they show (A, Enter or Space, or a click). Stick movement is never
 		// part of it, nor the staff-only buttons (Start, Back), Esc (quit in development) or the modifier keys (the staff chord, the flight keys).
@@ -192,7 +190,7 @@ public:
 			bAny = Edge(Control);
 		}
 		In.bAnyButton = bAny;
-		In.bStartPress = GTIsStartButtonDown(Now) && !GTIsStartButtonDown(Prev);   // an edge: holding a button does not start the next run
+		In.bStartPress = !Device.bArcadeProfile && GTIsStartButtonDown(Now) && !GTIsStartButtonDown(Prev);
 		// TARGET ACQUISITION presses (the flow reads them only in Acquire). Bit order is EGTAcqInput: A B X Y LB RB LT RT. Pad buttons and the keyboard keys
 		// I J K L U O N M both map, whichever the visitor holds. The triggers go through FGTAcqTriggerEdge (hysteresis, one press per pull; a trigger held
 		// from the flight must be released first). A stick is never an acquisition input. AcqDevice follows the last device touched, for the glyphs.

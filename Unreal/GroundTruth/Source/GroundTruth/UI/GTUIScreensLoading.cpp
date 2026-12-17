@@ -274,7 +274,7 @@ void FGTUIScreenKit::Loading()
 	{
 		P.ClearGroup();
 		P.SetGroup(ClipA * Content, 0.0f);
-		if (C.Logos.bLoadingClipSkipHint) { P.Text(TEXT("PRESS ANY BUTTON TO SKIP"), EGTUIFont::Mono, 24.0f, FVector2f(kDesignWidth - 58.0f, 964.0f), WithAlpha(White, 0.80f), EGTUIAlign::Right, 0.06f); }
+		if (C.Logos.bLoadingClipSkipHint) { P.Text(CabinetPrompts() ? TEXT("PRESS BUTTON 1 TO SKIP") : TEXT("PRESS CONFIRM TO SKIP"), EGTUIFont::Mono, 24.0f, FVector2f(kDesignWidth - 58.0f, 964.0f), WithAlpha(White, 0.80f), EGTUIAlign::Right, 0.06f); }
 		if (bPlaceLoad) { P.Text(TEXT("Imagery: Google Photorealistic 3D Tiles via Cesium"), EGTUIFont::Sans, 22.0f, FVector2f(58.0f, 964.0f), WithAlpha(White, 0.60f), EGTUIAlign::Left); }
 	}
 	if (L.bTimedOut)

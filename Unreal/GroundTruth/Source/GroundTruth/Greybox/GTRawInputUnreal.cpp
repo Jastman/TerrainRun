@@ -211,10 +211,8 @@ void GTFillRawInput(const APlayerController* Controller, FGTRawInput& Raw)
 	{
 		for (const FGTArcadeKey& K : GTArcadeKeys()) { if (Controller->IsInputKeyDown(K.Key)) { Raw.Set(K.Control, true); } }
 	}
-	// ARCADE (Press Start): a key or pad button that no control above names (the cabinet's buttons: LAlt, Z, C, 1, 2 ...). Same exclusions as GTIsStartButtonDown (Flow/GTInputLayer.h):
-	// no mouse (a click is the pointer path), no analog axis, no direction (arrows, D-pad, stick and trigger keys), no Esc, Tab or the staff Back button.
-	// With the cabinet profile on, the keys of the key-map table are not candidates either: each is a control of its own above (an admin button must not start a game, a stick
-	// must not either), so what is left is a key the table does not know. It still starts the Wall, which keeps a cabinet with a wrong table playable.
+	// Legacy booth activity scan. The arcade profile reads only the explicit cabinet keys above.
+	if (!bArcade)
 	{
 		static TArray<FKey> StartCandidates;
 		if (StartCandidates.Num() == 0)
@@ -227,7 +225,6 @@ void GTFillRawInput(const APlayerController* Controller, FGTRawInput& Raw)
 				if (Key == EKeys::Up || Key == EKeys::Down || Key == EKeys::Left || Key == EKeys::Right || Key == EKeys::Escape || Key == EKeys::Tab || Key == EKeys::Gamepad_Special_Left) { continue; }
 				const FString Name = Key.GetFName().ToString();
 				if (Name.Contains(TEXT("DPad")) || Name.Contains(TEXT("Stick_")) || Name.Contains(TEXT("Trigger"))) { continue; }
-				if (bArcade && GTArcadeKeys().ContainsByPredicate([&Key](const FGTArcadeKey& K) { return K.Key == Key; })) { continue; }
 				StartCandidates.Add(Key);
 			}
 		}

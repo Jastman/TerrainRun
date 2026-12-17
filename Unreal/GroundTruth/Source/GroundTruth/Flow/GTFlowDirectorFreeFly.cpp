@@ -109,8 +109,9 @@ void AGTFlowDirector::PollFreeFlyInput(const APlayerController* Controller, floa
 			X += static_cast<double>(Devices->GetRawKeyValue(EKeys::MouseX)) * BallScale;
 			Y -= static_cast<double>(Devices->GetRawKeyValue(EKeys::MouseY)) * BallScale;   // Unreal's MouseY is up positive; the ball's travel is down positive, as a pointer moves
 		}
-		// Any button picks the place, the ball's own buttons included (there is no pointer on this stage to click with).
-		if (Controller->WasInputKeyJustPressed(EKeys::LeftMouseButton) || Controller->WasInputKeyJustPressed(EKeys::RightMouseButton) || Controller->WasInputKeyJustPressed(EKeys::MiddleMouseButton))
+		// There is no pointer on this stage; the booth mouse can select, but cabinet trackball buttons do not.
+		if (!GTArcadeCabinetProfileOn() && (Controller->WasInputKeyJustPressed(EKeys::LeftMouseButton)
+			|| Controller->WasInputKeyJustPressed(EKeys::RightMouseButton) || Controller->WasInputKeyJustPressed(EKeys::MiddleMouseButton)))
 		{
 			Input.bConfirm = true;
 			Input.bAnyButton = true;

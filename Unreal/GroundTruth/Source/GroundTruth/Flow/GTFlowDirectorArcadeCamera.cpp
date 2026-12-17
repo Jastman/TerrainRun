@@ -93,7 +93,7 @@ void AGTFlowDirector::UpdateGhostIntro(float RealDt, const FGTFlowEvents& Events
 	const bool bWasActive = GhostIntro.IsActive();
 	if (bWasActive)
 	{
-		const bool bSkip = !Settings.bFlowAutopilot && (Input.bConfirm || Input.bAnyButton || Input.bStartPress);   // any button
+		const bool bSkip = !Settings.bFlowAutopilot && Input.bConfirm;
 		GhostIntro.Tick(RealDt, bSkip);
 		if (!GhostIntro.IsActive()) { UE_LOG(LogGroundTruth, Display, TEXT("GTINTRO ghost intro ends: the countdown starts.")); }
 	}

@@ -1515,18 +1515,21 @@ void FGTUIScreenKit::Debrief()
 			P.Text(TEXT("TRY AGAIN?"), EGTUIFont::Display, 64.0f, FVector2f(Rx0 + 0.5f * Rw, TryY + 10.0f), Amber, EGTUIAlign::Center, 0.02f, true);
 			P.Text(TEXT("PRESS"), EGTUIFont::Mono, 32.0f, FVector2f(Rx0 + 30.0f, TryY + TryH - 66.0f), White, EGTUIAlign::Left, 0.08f);
 			PromptPill(Next, FString(), FVector2f(Rx0 + 150.0f, TryY + TryH - 82.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
-			// ARCADE (2026-12-11): the way out next to TRY AGAIN. A tap of BUTTON 2 leaves for the Wall (holding it is the retry).
+			// Back always exits; only confirm retries.
 			const float ExitY = TryY + TryH + 14.0f;
 			P.RoundRect(FVector2f(Rx0, ExitY), FVector2f(Rw, 96.0f), 18.0f, WithAlpha(Night, 0.80f), WithAlpha(White, 0.45f), 2.0f);
 			P.Text(TEXT("EXIT"), EGTUIFont::Display, 44.0f, FVector2f(Rx0 + 0.5f * Rw, ExitY + 8.0f), White, EGTUIAlign::Center, 0.02f, true);
-			P.Text(TEXT("TAP"), EGTUIFont::Mono, 28.0f, FVector2f(Rx0 + 30.0f, ExitY + 58.0f), White, EGTUIAlign::Left, 0.08f);
+			P.Text(TEXT("PRESS"), EGTUIFont::Mono, 28.0f, FVector2f(Rx0 + 30.0f, ExitY + 58.0f), White, EGTUIAlign::Left, 0.08f);
 			FPrompt ExitPr = ActionPrompt("back");
 			PromptPill(ExitPr, FString(), FVector2f(Rx0 + 120.0f, ExitY + 46.0f), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
 		}
 		else
 		{
 			// ARCADE: no Recap follows, so the booth's "What you just saw" is gone. One short label that is the same for every letter of the initials and for the last press.
-			PromptPill(Next, U(GTArcade::kResultConfirmLabel), FVector2f(Rx0, GTUIFlightBottom - 80.0f), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+			const float PromptY = GTUIFlightBottom - 80.0f;
+			const FVector2f NextSize = PromptPill(Next, U(GTArcade::kResultConfirmLabel), FVector2f(Rx0, PromptY), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+			const bool bPreviousLetter = GTArcade::ShowsInitials(D.Outcome == EGTRunOutcome::Complete) && D.InitialsCursor > 0;
+			PromptPill(ActionPrompt("back"), bPreviousLetter ? TEXT("Back") : TEXT("Exit"), FVector2f(Rx0 + NextSize.X + 18.0f, PromptY), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
 		}
 	}
 	// ARCADE unlock (Arcade/GTArcadeUnlocks.h): the run that earned the locked aircraft says so in one line, in a fixed place over the top of the map. Drawn last; nothing

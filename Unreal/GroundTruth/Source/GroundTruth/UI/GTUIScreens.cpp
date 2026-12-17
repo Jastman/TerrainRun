@@ -576,8 +576,8 @@ void FGTUIScreenKit::Wall()
 
 	Enter(3);
 	{
-		// ARCADE (Jake, 2026-12-07): the traditional blinking PRESS START button; any button or a click starts (FGTFlowConfig::bWallAnyButtonStarts). The whole Wall is the click target (WallStart above).
-		GTArcade::DrawPressStart(P, FString(UTF8_TO_TCHAR(GTArcade::kWallPrompt)), EGTUIFont::Mono, S.StateSeconds, FVector2f(58.0f, kContentBottom - 112.0f), false);
+		const FString Label = CabinetPrompts() ? U(GTArcade::kWallPrompt) : FString(TEXT("PRESS CONFIRM TO START"));
+		GTArcade::DrawPressStart(P, Label, EGTUIFont::Mono, S.StateSeconds, FVector2f(58.0f, kContentBottom - 112.0f), false);
 	}
 
 	// Leaderboard (Jake, 2026-12-02; ARCADE 2026-12-07): one page per mission, because a hard mission's score should not rank beside an easy one's. The page is the mission's two boards
@@ -785,6 +785,7 @@ void FGTUIScreenKit::ModeSelect()
 		FPrompt MovePr = ActionPrompt("choose");
 		MovePr.KeyHint = "Left / right or click";
 		const FPrompt ConfirmPr = ActionPrompt("confirm");
+		const FPrompt BackPr = ActionPrompt("back");
 		auto PillWidth = [&](const FPrompt& Pr, const FString& Lab)
 		{
 			std::string G, Sc;
@@ -792,12 +793,13 @@ void FGTUIScreenKit::ModeSelect()
 			Sc = KioskSecondLine(Sc, X.bKeyboardActive, X.bHideSecondaryHints);
 			return P.MeasurePrompt(U(G), Lab, U(Sc)).X;
 		};
-		const FString MoveLab = TEXT("Choose"), GoLab = TEXT("Select");
+		const FString MoveLab = TEXT("Choose"), GoLab = TEXT("Select"), BackLab = TEXT("Back");
 		const float W1 = PillWidth(MovePr, MoveLab), W2 = PillWidth(ConfirmPr, GoLab), Gap = 28.0f;
-		const float X0 = 0.5f * (kDesignWidth - (W1 + Gap + W2));
+		const float X0 = 0.5f * (kDesignWidth - (W1 + W2 + PillWidth(BackPr, BackLab) + 2.0f * Gap));
 		const float PillY = kContentBottom - 74.0f;
 		PromptPill(MovePr, MoveLab, FVector2f(X0, PillY), FGTUITarget(), false, false);
 		PromptPill(ConfirmPr, GoLab, FVector2f(X0 + W1 + Gap, PillY), GTUIMakeTarget(EGTUITargetKind::PromptA), false, true);
+		PromptPill(BackPr, BackLab, FVector2f(X0 + W1 + W2 + 2.0f * Gap, PillY), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
 	}
 	EndEnter();
 }
@@ -1084,7 +1086,9 @@ void FGTUIScreenKit::Choose()
 	}
 	FPrompt Choose = ActionPrompt("choose");
 	Choose.KeyHint = "Up / down or click";
-	PromptPill(Choose, TEXT("Choose"), FVector2f(kMargin, kContentBottom - 84.0f), FGTUITarget(), false, false);   // bottom left, under the list
+	const float ListFooterY = kContentBottom - 84.0f;
+	const FVector2f ChooseSize = PromptPill(Choose, TEXT("Choose"), FVector2f(kMargin, ListFooterY), FGTUITarget(), false, false);
+	PromptPill(ActionPrompt("back"), TEXT("Back"), FVector2f(kMargin + ChooseSize.X + 18.0f, ListFooterY), GTUIMakeTarget(EGTUITargetKind::PromptB), false, false);
 	EndEnter();
 }
 
@@ -1467,13 +1471,13 @@ void GTUIPaintScreen(FGTUIPainter& Painter, const FGTUIPaintContext& Context)
 		if (Context.Snapshot.State == EGTFlowState::Debrief || Context.Snapshot.State == EGTFlowState::Recap) { Kit.PostMissionCountdown(); }
 		if (Context.Snapshot.bAttractDemo)
 		{
-			// [Gemini GEM-UI] Idle booth attract banner: click or press any button to interrupt cleanly to Choose.
 			using namespace GTUI;
 			Painter.ClearGroup();
 			Painter.RegisterTarget(GTUIMakeTarget(EGTUITargetKind::WallStart), FVector2f(0.0f, 0.0f), FVector2f(kDesignWidth, kDesignHeight));
 			// A clear, solid button (no countdown or timer anywhere): the whole screen is the click target and any pad, key or stick input also ends the demo.
-			// ARCADE: the same blinking PRESS START button as the Wall, centred at the bottom (any button starts).
-			GTArcade::DrawPressStart(Painter, FString(UTF8_TO_TCHAR(GTArcade::kWallPrompt)), EGTUIFont::Mono, Context.Anim.TimeSeconds, FVector2f(0.5f * kDesignWidth, kContentBottom - 106.0f), true, 40.0f);
+			// The unattended demo can start a session or return to the title without starting one.
+			const FString Prompt = GTUI::CabinetPrompts() ? FString(TEXT("BUTTON 1: START     BUTTON 2: BACK")) : FString(TEXT("PRESS CONFIRM TO START"));
+			GTArcade::DrawPressStart(Painter, Prompt, EGTUIFont::Mono, Context.Anim.TimeSeconds, FVector2f(0.5f * kDesignWidth, kContentBottom - 106.0f), true, 40.0f);
 		}
 	}
 	Kit.Loading();

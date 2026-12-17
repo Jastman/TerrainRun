@@ -175,7 +175,7 @@ void UGTArcadeVersusSubsystem::BeginRound(AGTGreyboxPawn& P)
 	const int Gates = static_cast<int>(Run.GetGates().size());
 	const std::string MissionId = M ? M->MissionId : std::string();
 	const int Aircraft = static_cast<int>(Run.GetMission().Aircraft);
-	// A new match when there is none, the last one is over (Start in the Debrief = rematch), or the mission or aircraft changed.
+	// A new match when there is none, the last one is over (confirm on the Debrief), or the mission or aircraft changed.
 	if (!bMatchLive || Match.bOver || MatchMission != MissionId || MatchAircraft != Aircraft || Match.GateCount != Gates)
 	{
 		Match.Start(Gates);
@@ -273,7 +273,7 @@ void UGTArcadeVersusSubsystem::EndRound()
 	if (AGTGreyboxPawn* WP = Pawn.Get()) { MarkWinner(*WP); }
 	if (true)   // elimination, both finished the (shortened) course, or the clock ran out: pilot 1's run ends here either way
 	{
-		// A pilot lost the last life: the screen goes to the results at once. Pilot 1's run ends as a crash (the results screen: A = rematch, a tap of B = exit).
+		// A pilot lost the last life: the screen goes to the results at once. Pilot 1's run ends as a crash.
 		if (AGTGreyboxPawn* P = Pawn.Get()) { P->VersusEnd(EGTRunOutcome::Crashed); }
 	}
 	// the closed round stays in Match.LastRound for the screens; the next run (the Debrief's retry) opens a fresh one
@@ -475,14 +475,14 @@ void UGTArcadeVersusSubsystem::TickPauseDemo(float RealDt, const FGTFlightRun& R
 {
 	static const bool bDemo = FParse::Param(FCommandLine::Get(), TEXT("GTVersusPauseDemo"));
 	if (!bDemo || bRoundClosed || DemoStage >= 3) { return; }
-	if (DemoStage == 0 && Run.GetElapsedSeconds() >= 2.0) { Pause.StartPressed(1); DemoStage = 1; DemoRealS = 0.0; UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS pause demo: paused by pilot 2 (duck target 0.5).")); return; }
+	if (DemoStage == 0 && Run.GetElapsedSeconds() >= 2.0) { Pause.Pause(1); DemoStage = 1; DemoRealS = 0.0; UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS pause demo: paused by pilot 2 (duck target 0.5).")); return; }
 	if (DemoStage == 0) { return; }
 	DemoRealS += RealDt;
 	if (DemoStage == 1)
 	{
 		static bool bShot = false;
 		if (!bShot && DemoRealS >= 1.5) { bShot = true; FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("GroundTruth/FlowShots/versus_pause.png"), true, false); UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS pause demo: picture requested, music duck %.2f, sim paused %d."), V::MusicDuckRef(), Pause.bPaused ? 1 : 0); }
-		if (DemoRealS >= 3.0) { Pause.StartPressed(0); DemoStage = 2; DemoRealS = 0.0; UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS pause demo: resumed by pilot 1.")); }
+		if (DemoRealS >= 3.0) { Pause.Back(); DemoStage = 2; DemoRealS = 0.0; UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS pause demo: resumed.")); }
 	}
 	else if (DemoStage == 2 && DemoRealS >= 2.5) { DemoStage = 3; UE_LOG(LogGroundTruth, Display, TEXT("GTVERSUS pause demo: resumed, paused %d, music duck %.2f."), Pause.bPaused ? 1 : 0, V::MusicDuckRef()); }
 }
@@ -498,27 +498,32 @@ void UGTArcadeVersusSubsystem::TickPause(AGTGreyboxPawn& P, float RealDt)
 	for (int Who = 0; Who < 2; ++Who)
 	{
 		const bool bStart = Raw.IsDown(GTArcade::SideControl(Who, GTArcade::SideStart));
-		if (bStart && !bPrevStart[Who]) { Pause.StartPressed(Who); }
+		if (bStart && !bPrevStart[Who] && !GTArcade::StartCoinDown(Raw, Who) && !GTArcade::StaffModifierDown(Raw) && !GTArcade::StaffChordDown(Raw))
+		{
+			Pause.Pause(Who);
+		}
 		bPrevStart[Who] = bStart;
-		const bool bNav[3] = { Raw.IsDown(GTArcade::SideControl(Who, GTArcade::SideUp)), Raw.IsDown(GTArcade::SideControl(Who, GTArcade::SideDown)), Raw.IsDown(GTArcade::SideControl(Who, GTArcade::SideButton1)) };
+		PauseInput[Who].ArcadePlayer = Who;
+		PauseInput[Who].bArcadeDevDevices = false;
+		const FGTFlowInput In = PauseInput[Who].Update(Raw);
 		if (Pause.bPaused)
 		{
-			if (bNav[0] && !bPrevNav[Who][0]) { Pause.Move(Who, -1); }
-			if (bNav[1] && !bPrevNav[Who][1]) { Pause.Move(Who, +1); }
-			if (bNav[2] && !bPrevNav[Who][2])
+			if (In.bBack) { Pause.Back(); }
+			else
 			{
+				if (In.MoveY != 0) { Pause.Move(Who, -In.MoveY); }
+				if (!In.bConfirm) { continue; }
 				const V::EPauseAction A = Pause.Confirm(Who);
 				if (A == V::EPauseAction::InvertToggled) { GTArcade::InvertPitchSession(Who) = Pause.bInvertPitch[Who]; }
 				if (A == V::EPauseAction::Restart || A == V::EPauseAction::Exit)
 				{
-					// Both lead to the results screen (A = rematch, a tap of B = exit): pilot 1's run ends as a crash, nothing is credited, and the next run is a fresh battle.
+					// Both lead to the results screen: pilot 1's run ends as a crash, nothing is credited, and the next run is a fresh battle.
 					bMatchLive = false;
 					bRoundClosed = true;
 					P.VersusEnd(EGTRunOutcome::Crashed);
 				}
 			}
 		}
-		for (int K = 0; K < 3; ++K) { bPrevNav[Who][K] = bNav[K]; }
 	}
 	SetSimPaused(Pause.bPaused && !bRoundClosed);
 }

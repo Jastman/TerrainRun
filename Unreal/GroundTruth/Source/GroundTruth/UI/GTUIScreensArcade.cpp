@@ -178,7 +178,7 @@ void FGTUIScreenKit::FreeFlyGlobe()
 	// The highlighted place, large, under the globe's middle: one size and one position for every name.
 	P.Text(U(GTArcade::Location(Sel).Name).ToUpper(), EGTUIFont::Display, 88.0f, FVector2f(Centre.X, kNameY), Amber, EGTUIAlign::Center, 0.02f, true);
 
-	// Spin (the ball; the stick and the arrow keys step through the list as well), select (any button), back. No pointer targets here.
+	// Spin (the ball; the stick steps through the list), select, back. No pointer targets here.
 	{
 		const FPrompt GoPr = ActionPrompt("confirm");
 		FPrompt BackPr = ActionPrompt("back");
@@ -619,7 +619,7 @@ void FGTUIScreenKit::DrawVersusHud()
 	const float PauseDx = St.bSplit ? 0.5f * (SplitCanvasW(P) - kDesignWidth) : 0.0f;
 	if (St.bPaused)
 	{
-		// The pause: everything is frozen, each pilot has their own column and cursor (stick up/down, B1 to choose; START resumes). The music is ducked to half.
+		// Each pilot has their own pause cursor; back resumes. The music is ducked to half.
 		P.FullBleed(WithAlpha(Hex(0x05080C), 0.62f));
 		P.Text(TEXT("PAUSED"), EGTUIFont::Display, 92.0f, FVector2f(0.5f * kDesignWidth + PauseDx, 150.0f), White, EGTUIAlign::Center, 0.04f, true);
 		static const TCHAR* Items[4] = { TEXT("RESUME"), TEXT("INVERT PITCH"), TEXT("RESTART BATTLE"), TEXT("EXIT TO MENU") };
@@ -638,7 +638,7 @@ void FGTUIScreenKit::DrawVersusHud()
 				P.Text(ItemLabel, EGTUIFont::Mono, 22.0f, FVector2f(Ip.X + 130.0f, Ip.Y + 20.0f), bSel ? Colour : White, EGTUIAlign::Center, 0.05f, bSel);
 			}
 		}
-		P.Text(TEXT("STICK: MOVE    BUTTON A: CHOOSE    START: RESUME"), EGTUIFont::Mono, 22.0f, FVector2f(0.5f * kDesignWidth + PauseDx, 880.0f), WithAlpha(White, 0.8f), EGTUIAlign::Center, 0.06f);
+		P.Text(TEXT("STICK: MOVE    BUTTON 1: SELECT    BUTTON 2: RESUME"), EGTUIFont::Mono, 22.0f, FVector2f(0.5f * kDesignWidth + PauseDx, 880.0f), WithAlpha(White, 0.8f), EGTUIAlign::Center, 0.06f);
 	}
 }
 

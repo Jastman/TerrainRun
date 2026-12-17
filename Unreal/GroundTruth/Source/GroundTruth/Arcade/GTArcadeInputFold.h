@@ -5,13 +5,13 @@
 //
 // The idea: the cabinet never gets logic of its own. While FGTRawInput::bArcadeProfile is set, a mapper first TRANSLATES its side of the cabinet into the controls the booth's mapper
 // already understands, and then runs unchanged:
-//   menus and the finale scan   stick -> the D-pad; buttons 1..8 -> A B X Y LB RB LT RT (FGTArcadeProfile::MenuButtons); Start -> confirm; coin -> a start press
+//   menus and the finale scan   stick -> the D-pad; buttons 1..8 -> A B X Y LB RB LT RT (FGTArcadeProfile::MenuButtons); Start and coin are not menu actions
 //   flight, fixed wing          stick -> the arrow keys (the ramped digital path), yoke pitch by default; Faster / Slower -> the speed keys; Left / Right -> the bounded rudder
 //   flight, multirotor          stick -> forward, back and strafe; Faster / Slower -> climb and descend; Left / Right -> turn (or the other way round: bMultirotorStickTurns)
 // So every rule the booth's mappers already keep (edges not repeats, the guard times, one scan press per push, the ramp, no instant anything) holds for the cabinet too, per side.
 // The admin buttons are never translated: alone they do nothing, together for 2 s they are the staff exit (FGTQuitGuard).
 //
-// Which SIDE a mapper reads is its ArcadePlayer: -1 both (one loop and one aircraft that either side works: the single-player default until the flow knows who pressed Start),
+// Which SIDE a mapper reads is its ArcadePlayer: -1 both (one loop and one aircraft that either side works),
 // 0 = P1 (left), 1 = P2 (right). The development gamepad and scripted booth keys stay live beside the cabinet when bDevDevices is set.
 
 #include <cmath>
@@ -65,11 +65,11 @@ namespace GTArcade
 		return (Raw.IsDown(EGTControl::ArcAdminA) && Raw.IsDown(EGTControl::ArcAdminB)) || (Raw.IsDown(EGTControl::PadBack) && Raw.IsDown(EGTControl::PadStart));
 	}
 
-	/** One side's START and COIN both down: the players' Settings shortcut (GTArcade::FStartCoinCombo). While the pair is held the menu fold ignores both, so it cannot also start the Wall. */
+	/** One side's START and COIN both down: the players' Settings shortcut (GTArcade::FStartCoinCombo). */
 	inline bool StartCoinDown(const FGTRawInput& Raw, int Side) { return Raw.bArcadeProfile && Raw.IsDown(SideControl(Side, SideStart)) && Raw.IsDown(SideControl(Side, SideCoin)); }
 
 	/** ADMIN A down and ADMIN B up: the first half of the staff's Settings combo (Arcade/GTArcadeSettings.h). While it is held every player control is ignored, so the two coin buttons
-	 *  of the combo do not start the Wall. Both admin buttons together are the staff exit instead, which this never is. */
+	 *  of the combo do not affect the menu. Both admin buttons together are the staff exit instead, which this never is. */
 	inline bool StaffModifierDown(const FGTRawInput& Raw) { return Raw.bArcadeProfile && Raw.IsDown(EGTControl::ArcAdminA) && !Raw.IsDown(EGTControl::ArcAdminB); }
 
 	/** The profile's fixed stick rates in the form the flight mapper's ramped key path takes. */
@@ -130,13 +130,6 @@ namespace GTArcade
 				case EGTArcadePad::RT: Scratch.Set(C::KeyM, true); Scratch.Set(C::KeyPeriod, true); break;
 				}
 			}
-			if (StartCoinDown(Device, Side)) { continue; }   // START+COIN together is the players' Settings shortcut (Flow/GTFlowDirectorArcadeSettings.cpp): neither press may also start the Wall or confirm
-			if (Device.IsDown(SideControl(Side, SideStart)))
-			{
-				if (P.bStartConfirms) { Scratch.Set(C::KeyEnter, true); }   // confirm, and start-eligible; never a scan input
-				else { Scratch.bAnyStartKeyDown = true; }                   // only a start press
-			}
-			if (Device.IsDown(SideControl(Side, SideCoin))) { Scratch.bAnyStartKeyDown = true; }   // free play: a coin is one more button that starts the Wall
 		}
 		return Scratch;
 	}

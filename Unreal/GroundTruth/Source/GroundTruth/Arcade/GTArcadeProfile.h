@@ -47,8 +47,6 @@ struct FGTArcadeProfile
 	 *  Button 4 changes the view through its menu role (Y); the rest do nothing in flight. Which caps these are on the panel is NOT known yet. */
 	std::array<EGTArcadeFlight, 8> FlightButtons = {EGTArcadeFlight::Faster, EGTArcadeFlight::Slower, EGTArcadeFlight::None, EGTArcadeFlight::None,
 		EGTArcadeFlight::Left, EGTArcadeFlight::Right, EGTArcadeFlight::None, EGTArcadeFlight::None};
-	/** A side's Start button also confirms on the menu screens. It always counts as a start press on the Wall, and the per-player mapper reports it on its own (1P or 2P, joining). */
-	bool bStartConfirms = true;
 };
 
 namespace GTArcade
