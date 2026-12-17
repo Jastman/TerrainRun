@@ -52,7 +52,7 @@ inline void GTBuildDebrief(const FGTRunSummary& Summary, const FGTTrack& Track, 
 		Out.bScore = true;
 		Out.ScorePoints = Score.Points;
 		Out.ScoreMaxPoints = Score.MaxPoints;
-		Out.ScoreGrade = Summary.Outcome == EGTRunOutcome::Complete ? GTGradeText(Score.Grade) : "";   // a partial (crashed) result carries no grade
+		Out.ScoreGrade = Summary.Outcome == EGTRunOutcome::Complete ? GTGradeText(Score.Grade) : "";
 		Out.CompletionPoints = Score.CompletionPoints;
 		Out.bAcquisitionAttempted = Summary.bAcquisitionAttempted && Summary.Outcome == EGTRunOutcome::Complete;
 		Out.bAcquisitionSuccess = Out.bAcquisitionAttempted && Summary.bAcquisitionSuccess;

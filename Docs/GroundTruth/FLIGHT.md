@@ -184,7 +184,9 @@ Cruise went from 25 to 28 m/s; nothing else changed (bank limit 0.85 rad = 48.7 
 2. **Line**: the gate points recorded in flight (they depend on order, so they are recorded, not recomputed).
 3. **Close and hidden**, every mission (`FGTCloseHiddenTracker`): seconds within 1.6 s of travel of a blocking corridor wall, where there is corridor data, or under the ceiling by at most 1.6 s of full climb (PETREL 9.6 m), while hidden. It pays 100 per second times the streak multiplier, up to 3, capped at 3000 (the corridor term's constants). The streak resets on any lock build-up or contact.
 4. **Time against par**: as before, 5000 at par, doubling at 0.7 times par.
-5. **Hidden bonus** minus the **exposure penalty** (1000 per second seen): as before.
+5. **Hidden bonus** and the **exposure penalty** (1000 per second seen).
+
+The HUD and results share the same in-flight scoring: gate points plus close-and-hidden points minus exposure. With radar off, only gate points count in flight. An unfinished run keeps that subtotal (floored at zero) but earns no relay, acquisition, time or hidden bonus and no grade. A completed run adds its bonuses before applying the zero floor.
 
 `MaxPoints` is the most a mission can pay: completion, twice the par bonus, the hidden bonus, every gate a bullseye in one streak, and the close cap. The grade is points over `MaxPoints`, with thresholds in data (`GTScoringConstants::GradeFractions` 0.80 / 0.65 / 0.50 / 0.35 for S / A / B / C). **The rank changed:** completed first, then more points, then less exposure, then less time (was completed, exposure, time). All deterministic: two runs of the same inputs give identical summaries and points (test).
 

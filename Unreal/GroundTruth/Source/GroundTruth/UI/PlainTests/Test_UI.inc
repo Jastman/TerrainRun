@@ -840,21 +840,18 @@ GT_TEST(ui_debrief_score_cells_add_up_and_hide_the_gates_line_without_gates)
 	D.ScoreGrade = "A";
 	D.bGates = true; D.GatesPassed = 5; D.GatesTotal = 6;
 	const std::vector<FScoreCell> Cells = DebriefScoreCells(D);
-	GT_CHECK_EQ(Cells.size(), 5);
+	GT_CHECK_EQ(Cells.size(), 6);
 	GT_CHECK(Cells[0].Text == "RELAY" && Cells[0].Points == "+10,000");
 	GT_CHECK(Cells[1].Text == "GATES 5/6" && Cells[1].Points == "+5,900");
 	GT_CHECK(Cells[2].Text == "CLOSE 12.3 S" && Cells[2].Points == "+2,460");
-	GT_CHECK(Cells[3].Text == "TIME 0:51" && Cells[3].Points == "+5,600");
-	GT_CHECK(Cells[4].Text == "SEEN 1.2 S" && Cells[4].Points == "+1,800" && !Cells[4].bPenalty);
+	GT_CHECK(Cells[3].Text == "SEEN 1.2 S" && Cells[3].Points == std::string(kMinus) + "1,200" && Cells[3].bPenalty);
+	GT_CHECK(Cells[4].Text == "HIDDEN BONUS" && Cells[4].Points == "+3,000");
+	GT_CHECK(Cells[5].Text == "TIME 0:51" && Cells[5].Points == "+5,600");
 	GT_CHECK(DebriefScoreTotal(D) == "25,760 A");
-	// Seen longer than the hidden bonus pays: a red line with a real minus sign.
-	D.HiddenBonusPoints = 0; D.ExposurePenaltyPoints = 3400; D.ExposureSeconds = 3.4;
-	const std::vector<FScoreCell> Seen = DebriefScoreCells(D);
-	GT_CHECK(Seen.back().bPenalty && Seen.back().Points == std::string(kMinus) + "3,400");
 	// No gates on the mission: no gates line.
-	D.bGates = false;
+	D.bGates = false; D.LinePoints = 0;
 	const std::vector<FScoreCell> NoGates = DebriefScoreCells(D);
-	GT_CHECK_EQ(NoGates.size(), 4);
+	GT_CHECK_EQ(NoGates.size(), 5);
 	for (const FScoreCell& C : NoGates) { GT_CHECK(C.Text.find("GATES") == std::string::npos); }
 	// A run that did not complete shows no grade.
 	D.Outcome = EGTRunOutcome::Locked; D.ScoreGrade.clear(); D.ScorePoints = 0;
@@ -862,6 +859,52 @@ GT_TEST(ui_debrief_score_cells_add_up_and_hide_the_gates_line_without_gates)
 	GT_CHECK(DebriefScoreCells(D)[0].Text == "RELAY NOT REACHED");
 	// Every cell fits one half of the right column at the 22 px minimum (mono, about 0.62 em per character, 273 px).
 	for (const FScoreCell& C : Cells) { GT_CHECK_MSG((C.Text.size() + C.Points.size() + 2) * 0.62 * kMinTextPx <= 273.0, "%s %s", C.Text.c_str(), C.Points.c_str()); }
+}
+
+GT_TEST(ui_debrief_score_keeps_the_hud_breakdown_without_finishing)
+{
+	using namespace GTUI;
+	struct FRadarGuard
+	{
+		bool bPrev = GTRadarRules();
+		~FRadarGuard() { GTRadarRules() = bPrev; }
+	} RadarGuard;
+	FGTRunSummary Run;
+	Run.GatesTotal = 6;
+	Run.GatesPassed = 1;
+	Run.LinePoints = 549;
+	Run.CloseHiddenPoints = 200;
+	Run.CloseHiddenSeconds = 2.0;
+	Run.ExposureSeconds = 1.0;
+	Run.ParSeconds = Run.FlightSeconds = 60.0;
+	FGTDebriefData D;
+	GTRadarRules() = false;
+	for (const EGTRunOutcome Outcome : {EGTRunOutcome::None, EGTRunOutcome::TimedOut, EGTRunOutcome::Locked, EGTRunOutcome::Faulted, EGTRunOutcome::Crashed})
+	{
+		Run.Outcome = Outcome;
+		GTBuildDebrief(Run, FGTTrack{}, {}, D);
+		GT_CHECK(DebriefScoreTotal(D) == "549");
+		const auto Cells = DebriefScoreCells(D);
+		GT_CHECK_EQ(Cells.size(), 2);
+		GT_CHECK(Cells[0].Text == "RELAY NOT REACHED" && Cells[0].Points.empty());
+		GT_CHECK(Cells[1].Text == "GATES 1/6" && Cells[1].Points == "+549");
+	}
+
+	GTRadarRules() = true;
+	Run.Outcome = EGTRunOutcome::TimedOut;
+	Run.ExposureSeconds = 0.2;
+	GTBuildDebrief(Run, FGTTrack{}, {}, D);
+	GT_CHECK(DebriefScoreTotal(D) == "549");
+	const auto Partial = DebriefScoreCells(D);
+	GT_CHECK_EQ(Partial.size(), 4);
+	GT_CHECK(Partial[2].Text == "CLOSE 2.0 S" && Partial[2].Points == "+200");
+	GT_CHECK(Partial[3].Text == "SEEN 0.2 S" && Partial[3].Points == std::string(kMinus) + "200" && Partial[3].bPenalty);
+
+	Run.ExposureSeconds = 1.0;
+	GTBuildDebrief(Run, FGTTrack{}, {}, D);
+	GT_CHECK(DebriefScoreTotal(D) == "0");
+	const auto Floored = DebriefScoreCells(D);
+	GT_CHECK(Floored.back().Text == "ZERO FLOOR" && Floored.back().Points == "+251");
 }
 
 GT_TEST(ui_crashed_debrief_data_and_proximity_snapshot_fields)

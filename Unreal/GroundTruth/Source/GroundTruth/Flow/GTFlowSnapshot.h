@@ -171,6 +171,7 @@ struct FGTMissionBrief
 	std::vector<FGTMapPoint> Route;
 	/** Gate centres in flight order (empty when gates are off); the Brief map numbers them 1..N. */
 	std::vector<FGTMapPoint> Gates;
+	int CheckpointsTotal = 0;
 	/** Coarse picture of the ILLUSTRATIVE radar floor for the HUD map (built once in BuildBrief; empty without a floor). */
 	FGTCoverageRaster Coverage;
 	std::vector<FGTStructureInfo> Structures;

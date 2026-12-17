@@ -13,6 +13,7 @@
 #include "Arcade/GTArcadeVersus.h"
 #include "Flight/GTFlightRun.h"
 #include "Flight/GTRoutePilot.h"
+#include "Flow/GTDebriefBuilder.h"
 #include "GTTestHarness.h"
 #include "Greybox/GTGreyboxMission.h"
 #include "Scoring/GTScoring.h"
@@ -144,6 +145,10 @@ GT_TEST(arcade_checkpoints_missed_mean_the_clock_runs_out_and_the_goal_never_cou
 	// Off the line: never passed. With a clock the run times out when the START clock is gone, long before the goal.
 	FGTMissionSpec M = GTAMStraight();
 	M.ClockSeconds = 45.0;
+	M.Gates.resize(1);
+	M.Gates[0].CentreM = FGTVec3(0.0, 500.0, 100.0);
+	M.Gates[0].RadiusM = 60.0;
+	M.Gates[0].Forward = FGTVec3(0.0, 1.0, 0.0);
 	M.Checkpoints.resize(1);
 	M.Checkpoints[0].EastM = 600.0; M.Checkpoints[0].NorthM = 1000.0; M.Checkpoints[0].RadiusM = 100.0; M.Checkpoints[0].BonusSeconds = 100.0;
 	FGTFlightRun Run;
@@ -151,6 +156,14 @@ GT_TEST(arcade_checkpoints_missed_mean_the_clock_runs_out_and_the_goal_never_cou
 	GT_CHECK(S.Outcome == EGTRunOutcome::TimedOut);
 	GT_CHECK_NEAR(S.FlightSeconds, 45.0, 0.02);
 	GT_CHECK_EQ(Run.GetCheckpointsPassed(), 0);
+	GT_CHECK_EQ(S.GatesPassed, 1);
+	const int GatePoints = Run.GetGateTracker().LinePoints;
+	GT_CHECK(GatePoints > 0);
+	FGTDebriefData Debrief;
+	GTBuildDebrief(S, Run.GetTrack(), {}, Debrief);
+	GT_CHECK_EQ(Debrief.ScorePoints, GatePoints);
+	GT_CHECK_EQ(Debrief.LinePoints, GatePoints);
+	GT_CHECK(Debrief.ScoreGrade.empty() && Debrief.CompletionPoints == 0);
 	// Without a clock the same miss still keeps the goal shut: the aircraft flies through the goal circle and the run only ends at its hard limit.
 	M.ClockSeconds = 0.0;
 	S = GTAMFly(M, Run);

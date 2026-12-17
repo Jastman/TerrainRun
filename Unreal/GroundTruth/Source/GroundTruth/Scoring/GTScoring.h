@@ -4,6 +4,15 @@
 
 enum class EGTGrade : uint8_t { S, A, B, C, D };
 
+struct FGTInFlightScore
+{
+	int32_t LinePoints;
+	int32_t CloseHiddenPoints;
+	int32_t ExposurePenaltyPoints;
+
+	int32_t NetPoints() const { return LinePoints + CloseHiddenPoints - ExposurePenaltyPoints; }
+};
+
 /**
  * Run scoring, DRAFT and tunable (2026-11-09: the valley-run lines of SKILL_CONTENT.md 6.7). Lines, in debrief order:
  *   Completion (reached the relay), Line (gates: pass, precision and streak, recorded in flight), Close and hidden (seconds close to a wall
@@ -52,6 +61,7 @@ namespace GTScoringConstants
  *  (margin gauge, coverage bands, radar copy, SEEN/CLOSE rows) is hidden. Set once by the greybox pawn from gt.Flow.RadarRules; default on (tests). */
 inline bool& GTRadarRules() { static bool bOn = true; return bOn; }
 
+FGTInFlightScore GTScoreInFlight(int32_t LinePoints, int32_t CloseHiddenPoints, double ExposureSeconds);
 FGTRunScore GTScoreRun(const FGTRunSummary& Run);
 /** Negative when A ranks above B, positive when B ranks above A, zero when they tie. Per aircraft: never compare runs of
  *  different aircraft (the booth keeps one leaderboard per aircraft). */
